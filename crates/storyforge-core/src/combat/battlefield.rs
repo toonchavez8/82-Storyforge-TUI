@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::OpponentId;
 use crate::{
     CombatActor, CombatTarget, CompanionStatus, ContentId, GameState, MoraleState,
     TacticalDefinition,
@@ -14,6 +15,8 @@ pub enum BattlefieldActor {
     Player,
     /// The duel's primary opponent.
     Opponent,
+    /// An additional opponent with a stable encounter-local ID.
+    AdditionalOpponent(OpponentId),
     /// An identified companion.
     Companion(ContentId),
     /// Another identified combatant.
@@ -87,6 +90,19 @@ impl GameState {
                 acted,
                 actor,
                 hit_points: None,
+            });
+        }
+        for additional in &combat.additional_opponents {
+            if additional.hit_points <= 0 {
+                continue;
+            }
+            let actor = BattlefieldActor::AdditionalOpponent(additional.id);
+            snapshots.push(CombatantSnapshot {
+                position_feet: position(&actor),
+                hit_points: Some(additional.hit_points),
+                cover: combat.cover_between_actors(&BattlefieldActor::Player, &actor),
+                acted: None,
+                actor,
             });
         }
         snapshots

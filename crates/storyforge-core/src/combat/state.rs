@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BattlefieldActor, BattlefieldState, CombatArea, CombatAreaKind, CombatLifeState, CombatOutcome,
-    CombatTarget, DroppedDuelObject, DuelHostileSpellAction, DuelSetup, HeldDuelObject,
+    AdditionalOpponentState, BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatArea,
+    CombatAreaKind, CombatLifeState, CombatOutcome, CombatTarget, DroppedDuelObject,
+    DuelHostileSpellAction, DuelSetup, HeldDuelObject,
 };
 use crate::{ContentId, SpellDelayedDamage};
 
@@ -26,6 +27,9 @@ pub struct CombatState {
     /// Objects still held by the opponent during this duel.
     #[serde(default)]
     pub enemy_held_objects: Vec<HeldDuelObject>,
+    /// Independent saved hit points and life states for added opponents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_opponents: Vec<AdditionalOpponentState>,
     /// Objects dropped by duel participants and still on the ground.
     #[serde(default)]
     pub dropped_objects: Vec<DroppedDuelObject>,
@@ -331,15 +335,32 @@ impl CombatState {
     #[must_use]
     pub fn from_setup(setup: DuelSetup) -> Self {
         let enemy_held_objects = setup.enemy_held_objects.clone();
-        let battlefield = setup
-            .battlefield
-            .as_ref()
-            .zip(setup.opponent)
-            .map(|(field, opponent)| BattlefieldState::new(field, opponent.distance_feet));
+        let additional_opponents = setup
+            .additional_opponents
+            .iter()
+            .map(AdditionalOpponentState::from_definition)
+            .collect();
+        let battlefield = setup.opponent.and_then(|opponent| {
+            if setup.battlefield.is_none() && setup.additional_opponents.is_empty() {
+                return None;
+            }
+            let mut battlefield = setup.battlefield.as_ref().map_or_else(
+                || BattlefieldState::new(&BattlefieldDefinition::default(), opponent.distance_feet),
+                |definition| BattlefieldState::new(definition, opponent.distance_feet),
+            );
+            for additional in &setup.additional_opponents {
+                battlefield.positions.insert(
+                    BattlefieldActor::AdditionalOpponent(additional.id),
+                    additional.position_feet,
+                );
+            }
+            Some(battlefield)
+        });
         Self {
             prepared_counter: None,
             battlefield,
             enemy_held_objects,
+            additional_opponents,
             dropped_objects: Vec::new(),
             enemy_hp: setup.enemy_hp,
             player_life_state: Some(CombatLifeState::Conscious),
@@ -425,7 +446,7 @@ impl CombatState {
             let position = |actor: &BattlefieldActor| match actor {
                 BattlefieldActor::Player | BattlefieldActor::Companion(_) => Some(0),
                 BattlefieldActor::Opponent => Some(i32::from(opponent.distance_feet)),
-                BattlefieldActor::Other(_) => None,
+                BattlefieldActor::AdditionalOpponent(_) | BattlefieldActor::Other(_) => None,
             };
             let (Some(source), Some(target)) = (position(from), position(to)) else {
                 return true;

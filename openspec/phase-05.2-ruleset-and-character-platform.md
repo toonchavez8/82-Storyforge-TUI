@@ -768,19 +768,23 @@ campaign fingerprint is `56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b8156043
 
 The current duel keeps its primary-opponent fields and event identity for
 existing content and saves. New encounters may add a validated, stable-ID
-opponent roster. Each added opponent stores its own current hit points, life
-state, position, size, visibility, hostility, armor class, and attack profile.
-Targeted events carry the stable opponent ID, so replay and saved prompts do
-not depend on list positions. Existing one-opponent content deserializes with
-an empty additional roster; content updates still use the exact fingerprint
-migration path.
+opponent roster. Additional opponents have nonzero encounter-local numeric IDs,
+independent HP/AC/basic attack profiles, movement speeds, signed battlefield
+positions, target facts, and saving throw modifiers. The authored vector order
+is the response order; stable IDs never derive from vector positions. Runtime
+state initializes each opponent's current HP and life state and records its
+position in the saved battlefield. Existing one-opponent content and saves
+decode with an empty additional roster. Exact content-fingerprint migration is
+required when authored campaign data first uses the roster.
 
 The player's turn remains followed by the encounter's opponent response phase.
-Each living opponent gets its response in authored stable-ID order. Its
-movement, conditions, attack roll, and damage are resolved against its own
-snapshot. This extends the existing one-on-one duel loop without inventing
-initiative rolls. The actor-turn order is part of encounter data and is
-validated as unique and complete.
+Each living opponent gets its response in authored roster order. Its movement,
+conditions, attack roll, and damage are resolved against its own snapshot.
+This extends the existing one-on-one duel loop without inventing initiative
+rolls. Roster validation rejects missing primary-target facts, duplicate or
+zero IDs, invalid attack profiles, and initial positions that disagree with
+the authored target distance. Target-specific events still need to carry the
+stable opponent ID before the response loop or Cleave can ship.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

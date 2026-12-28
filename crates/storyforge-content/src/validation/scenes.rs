@@ -8,6 +8,7 @@ mod conditions;
 mod duels;
 mod effects;
 mod navigation;
+mod opponents;
 
 use super::scene_rules::{
     validate_magic_sense_scene, validate_magical_aging, validate_substance_interactions,

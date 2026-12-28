@@ -94,11 +94,18 @@ their first class level. The existing save field can store those rolls.
       offer one extra melee attack per turn after a hit, against a distinct
       opponent within 5 feet of the hit target and within the weapon's reach;
       on hit, omit a positive ability modifier from the extra damage.
-    - [ ] Add defaulted, stable-ID opponent records while retaining the legacy
-      primary opponent fields and old-save compatibility path. Validate IDs,
-      response order, and exact content-fingerprint migrations.
-    - [ ] Persist each opponent's HP, life state, position, and authored target
-      facts. Replay attacks and damage against the selected stable ID.
+    - [x] Add a defaulted additional-opponent roster with stable nonzero IDs,
+      independent HP/AC/basic attack profiles, movement speed, position, target
+      facts, and saving throw modifiers. Keep the legacy primary-opponent
+      fields and old-save compatibility path. The authored roster vector is
+      response order; duplicate IDs and inconsistent positions fail setup and
+      content validation.
+    - [x] Initialize each additional opponent's saved HP/life state and stable
+      battlefield position from content. Old saves without the roster resume
+      with no additional opponents; new combat saves round-trip.
+    - [ ] Add the exact content-fingerprint migration when a multi-opponent
+      campaign fixture is introduced. Replay individual damage and movement by
+      stable opponent ID.
     - [ ] Resolve living opponents in validated authored order during the
       response phase, with independent movement, attacks, damage, conditions,
       and defeat handling. Preserve the one-opponent transcript route.

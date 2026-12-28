@@ -1052,6 +1052,92 @@ mod tests {
         }
     }
 
+    fn additional_opponent_definition(
+        primary: storyforge_core::DuelOpponent,
+    ) -> storyforge_core::DuelOpponentDefinition {
+        storyforge_core::DuelOpponentDefinition {
+            id: storyforge_core::OpponentId(7),
+            name: "Second practice shade".to_owned(),
+            hit_points: 12,
+            armor_class: 13,
+            attack: storyforge_core::DuelOpponentAttack {
+                attack_bonus: 3,
+                damage: storyforge_core::DiceRollRequest {
+                    label: "second shade damage".to_owned(),
+                    dice: vec![storyforge_core::DiceGroup { count: 1, sides: 4 }],
+                    modifier: 2,
+                    mode: storyforge_core::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+            },
+            movement_speed_feet: 30,
+            attack_range_feet: 5,
+            position_feet: i32::from(primary.distance_feet),
+            targeting: primary,
+            saving_throw_modifiers: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn additional_opponent_roster_rejects_duplicate_stable_ids() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| {
+                choice
+                    .combat
+                    .as_mut()
+                    .filter(|duel| duel.opponent.is_some())
+            })
+            .expect("academy fixture has a duel with a primary opponent");
+        let primary = duel.opponent.expect("selected duel has an opponent");
+        let definition = additional_opponent_definition(primary);
+        duel.additional_opponents = vec![definition.clone()];
+        assert!(duel.has_valid_additional_opponents());
+        duel.additional_opponents = vec![definition.clone(), definition];
+
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.invalid-opponent-roster"
+                && diagnostic.message.contains("additional-opponent roster")
+        }));
+    }
+
+    #[test]
+    fn additional_opponent_roster_rejects_unknown_saving_throw_abilities() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| {
+                choice
+                    .combat
+                    .as_mut()
+                    .filter(|duel| duel.opponent.is_some())
+            })
+            .expect("academy fixture has a duel with a primary opponent");
+        let primary = duel.opponent.expect("selected duel has an opponent");
+        let mut definition = additional_opponent_definition(primary);
+        definition.saving_throw_modifiers.insert(
+            ContentId::new("test.ability.unknown").expect("valid content ID"),
+            2,
+        );
+        duel.additional_opponents.push(definition);
+
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.invalid-opponent-roster"
+                && diagnostic
+                    .message
+                    .contains("unknown opponent saving-throw ability")
+        }));
+    }
+
     #[test]
     fn duel_held_objects_require_nonblank_titles_and_unique_ids() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");

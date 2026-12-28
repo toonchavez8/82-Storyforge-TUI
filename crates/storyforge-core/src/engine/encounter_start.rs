@@ -34,6 +34,7 @@ pub(super) fn start_duel(
         || setup.item_heal <= 0
         || setup.item_name.trim().is_empty()
         || !setup.enemy_damage.is_valid()
+        || !setup.has_valid_additional_opponents()
         || !setup.has_valid_movement()
         || !setup.has_valid_battlefield(ruleset)
     {
@@ -60,6 +61,7 @@ pub(super) fn append_encounter_start(
         || setup.item_heal <= 0
         || setup.item_name.trim().is_empty()
         || !setup.enemy_damage.is_valid()
+        || !setup.has_valid_additional_opponents()
         || !setup.has_valid_movement()
         || !setup.has_valid_battlefield(ruleset)
         || state.combat.is_some()

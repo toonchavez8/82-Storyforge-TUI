@@ -3594,3 +3594,22 @@ independent saved state, targeted replay, deterministic authored response
 order, and per-opponent movement and attacks. Legacy primary-opponent fields
 remain the compatibility path. This is a design decision only; runtime,
 content validation, save/replay tests, and terminal playtest remain open.
+
+## Additional-opponent state foundation — 2026-12-28
+
+Implemented the first multi-opponent runtime slice for Phase 5.2. The
+defaulted encounter roster has stable nonzero numeric IDs, individual combat
+profiles, target facts, and authored response order. Setup and content
+validation check IDs, attack data, starting positions, and saving-throw ability
+references. `CombatState` initializes per-opponent HP/life state and stores
+stable battlefield positions. Legacy no-roster saves decode with no additional
+opponents, and new state round-trips through RON.
+
+Focused `storyforge-core` opponent tests and the `storyforge-content`
+duplicate-ID validation test pass. This does not yet implement opponent
+targeting, attack/damage replay, independent response turns, a migrated content
+fixture, or a playable TUI encounter. Those remain open before Cleave or 2024
+Fighter can be enabled. Formatting, locked workspace check, strict Clippy, and
+the all-features workspace suite pass. Strict validation passes for all three
+rulesets and all bundled campaigns; the Academy and 2014/2024 Wizard doctors
+report `ok`.

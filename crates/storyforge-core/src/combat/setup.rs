@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::DuelOpponentDefinition;
 use super::{BattlefieldDefinition, Cover};
 use crate::{ContentId, DiceRollRequest, ItemInstance};
 
@@ -249,6 +250,12 @@ pub struct DuelSetup {
     /// Targeting facts, when authored for the encounter.
     #[serde(default)]
     pub opponent: Option<DuelOpponent>,
+    /// Additional opponents in authored response order.
+    ///
+    /// Older encounters omit this roster and keep their primary opponent in
+    /// the legacy fields above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_opponents: Vec<DuelOpponentDefinition>,
     /// Objects the opponent holds when the duel begins.
     #[serde(default)]
     pub enemy_held_objects: Vec<HeldDuelObject>,
@@ -402,6 +409,21 @@ impl DuelMovementEnvironment {
 }
 
 impl DuelSetup {
+    /// Checks additional opponent identity, profile, and initial position data.
+    #[must_use]
+    pub fn has_valid_additional_opponents(&self) -> bool {
+        if self.additional_opponents.is_empty() {
+            return true;
+        }
+        if self.opponent.is_none() {
+            return false;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        self.additional_opponents
+            .iter()
+            .all(|opponent| opponent.is_valid() && seen.insert(opponent.id))
+    }
+
     /// Checks the optional battlefield against movement and the active ruleset.
     #[must_use]
     pub fn has_valid_battlefield(&self, rules: &crate::RulesetCatalog) -> bool {

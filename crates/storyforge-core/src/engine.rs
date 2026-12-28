@@ -22402,6 +22402,7 @@ mod tests {
             escape_target: Some(ContentId::new("test.escape").unwrap()),
             defeat_target: Some(ContentId::new("test.defeat").unwrap()),
             item_name: "Test tonic".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             enemy_held_objects: Vec::new(),
             item_heal: 4,

@@ -1789,6 +1789,7 @@ mod tests {
                 drop_highest: 0,
                 d20_floor: None,
             },
+            additional_opponents: Vec::new(),
             opponent: None,
             escape_dc: 12,
             victory_target: None,
@@ -2583,6 +2584,7 @@ mod tests {
                 },
                 enemy_basic_attack_damage_type: None,
                 enemy_basic_attack_magical: false,
+                additional_opponents: Vec::new(),
                 opponent: Some(storyforge_core::DuelOpponent {
                     kind: storyforge_core::DuelCreatureKind::Living,
                     distance_feet: 30,
@@ -2844,6 +2846,7 @@ mod tests {
                 drop_highest: 0,
                 d20_floor: None,
             },
+            additional_opponents: Vec::new(),
             opponent: None,
             escape_dc: 10,
             victory_target: None,
@@ -3056,6 +3059,7 @@ mod tests {
                 drop_highest: 0,
                 d20_floor: None,
             },
+            additional_opponents: Vec::new(),
             opponent: Some(storyforge_core::DuelOpponent {
                 visible: true,
 
@@ -4612,6 +4616,7 @@ mod tests {
                 drop_highest: 0,
                 d20_floor: None,
             },
+            additional_opponents: Vec::new(),
             opponent: Some(storyforge_core::DuelOpponent {
                 kind: storyforge_core::DuelCreatureKind::Living,
                 distance_feet: 30,
@@ -4997,6 +5002,7 @@ mod tests {
                 drop_highest: 0,
                 d20_floor: None,
             },
+            additional_opponents: Vec::new(),
             opponent: None,
             escape_dc: 12,
             victory_target: None,
@@ -10947,6 +10953,7 @@ mod tests {
             escape_target: None,
             defeat_target: None,
             item_name: "Tonic".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             item_heal: 4,
         });
@@ -11194,6 +11201,7 @@ mod tests {
             escape_target: None,
             defeat_target: None,
             item_name: "Tonic".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             item_heal: 4,
         });
@@ -26088,6 +26096,7 @@ mod tests {
             escape_target: None,
             defeat_target: None,
             item_name: "Tonic".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             item_heal: 4,
         });
@@ -27336,6 +27345,7 @@ mod tests {
             escape_target: None,
             defeat_target: None,
             item_name: "Potion".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             item_heal: 4,
         }));

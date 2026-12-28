@@ -9,6 +9,7 @@ mod counter;
 mod hostile_spells;
 mod morale;
 mod objective;
+mod opponents;
 mod reaction;
 mod setup;
 mod state;
@@ -42,6 +43,9 @@ pub use morale::{
 pub use objective::{
     CombatObjectiveDefinition, CombatObjectiveKind, HazardDefinition, InteractableDefinition,
     MagicalHazardCondition, TacticalDefinition,
+};
+pub use opponents::{
+    AdditionalOpponentState, DuelOpponentAttack, DuelOpponentDefinition, OpponentId,
 };
 pub(crate) use reaction::reaction_accepts;
 pub use reaction::{CombatReactionPrompt, CombatReactionTrigger};
@@ -230,6 +234,7 @@ mod tests {
             escape_target: None,
             defeat_target: None,
             item_name: "Tonic".to_owned(),
+            additional_opponents: Vec::new(),
             opponent: None,
             enemy_held_objects: Vec::new(),
             item_heal: 4,
@@ -275,6 +280,8 @@ mod tests {
         assert!(restored.setup.enemy_basic_attack_damage_type.is_none());
         assert!(restored.setup.enemy_spell_action.is_none());
         assert!(restored.setup.opponent.is_none());
+        assert!(restored.setup.additional_opponents.is_empty());
+        assert!(restored.additional_opponents.is_empty());
         assert!(restored.setup.enemy_held_objects.is_empty());
         assert!(restored.enemy_held_objects.is_empty());
         assert!(restored.dropped_objects.is_empty());
@@ -361,6 +368,127 @@ mod tests {
             CombatLifeState::Conscious,
             "positive hit points restore consciousness"
         );
+    }
+
+    #[test]
+    fn combat_state_preserves_authored_additional_opponent_order_and_positions() {
+        let setup = DuelSetup {
+            rest_interruption: None,
+            enemy_aura: None,
+            player_surprised: false,
+            battlefield: None,
+            encounter_id: ContentId::new("test.encounter.multiple-opponents")
+                .expect("valid encounter ID"),
+            enemy_name: "Primary shade".to_owned(),
+            enemy_hp: 20,
+            enemy_ac: 12,
+            enemy_attack_bonus: 2,
+            enemy_saving_throw_modifiers: BTreeMap::new(),
+            enemy_damage_resistances: Vec::new(),
+            enemy_damage_immunities: Vec::new(),
+            enemy_damage_vulnerabilities: Vec::new(),
+            enemy_ability_check_modifiers: BTreeMap::new(),
+            enemy_damage: DiceRollRequest {
+                label: "primary shade damage".to_owned(),
+                dice: Vec::new(),
+                modifier: 1,
+                mode: crate::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            enemy_basic_attack_damage_type: None,
+            enemy_basic_attack_magical: false,
+            opponent: Some(DuelOpponent {
+                kind: DuelCreatureKind::Humanoid,
+                distance_feet: 15,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: Some(CreatureSize::Medium),
+                on_ground: Some(true),
+                wearing_shoes: None,
+            }),
+            additional_opponents: vec![additional_opponent(9, 10), additional_opponent(2, 20)],
+            enemy_held_objects: Vec::new(),
+            movement: None,
+            enemy_spell_action: None,
+            escape_dc: 12,
+            victory_target: None,
+            escape_target: None,
+            defeat_target: None,
+            item_name: "Tonic".to_owned(),
+            item_heal: 4,
+        };
+        assert!(setup.has_valid_additional_opponents());
+
+        let combat = CombatState::from_setup(setup);
+        assert_eq!(
+            combat
+                .additional_opponents
+                .iter()
+                .map(|opponent| opponent.id)
+                .collect::<Vec<_>>(),
+            [OpponentId(9), OpponentId(2)]
+        );
+        assert!(combat.additional_opponents.iter().all(|opponent| {
+            opponent.hit_points == 12 && opponent.life_state == Some(CombatLifeState::Conscious)
+        }));
+        let positions = &combat
+            .battlefield
+            .as_ref()
+            .expect("additional opponents need saved positions")
+            .positions;
+        assert_eq!(
+            positions[&BattlefieldActor::AdditionalOpponent(OpponentId(9))],
+            10
+        );
+        assert_eq!(
+            positions[&BattlefieldActor::AdditionalOpponent(OpponentId(2))],
+            20
+        );
+        let saved = ron::ser::to_string(&combat).expect("multi-opponent combat should save");
+        let restored: CombatState =
+            ron::from_str(&saved).expect("multi-opponent combat should resume");
+        assert_eq!(restored, combat);
+    }
+
+    fn additional_opponent(id: u16, position_feet: i32) -> DuelOpponentDefinition {
+        let distance_feet = u16::try_from(position_feet.unsigned_abs()).unwrap();
+        DuelOpponentDefinition {
+            id: OpponentId(id),
+            name: format!("Shade {id}"),
+            hit_points: 12,
+            armor_class: 13,
+            attack: DuelOpponentAttack {
+                attack_bonus: 3,
+                damage: DiceRollRequest {
+                    label: format!("shade {id} damage"),
+                    dice: vec![crate::DiceGroup { count: 1, sides: 4 }],
+                    modifier: 2,
+                    mode: crate::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+            },
+            movement_speed_feet: 30,
+            attack_range_feet: 5,
+            position_feet,
+            targeting: DuelOpponent {
+                kind: DuelCreatureKind::Humanoid,
+                distance_feet,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: Some(CreatureSize::Medium),
+                on_ground: Some(true),
+                wearing_shoes: None,
+            },
+            saving_throw_modifiers: BTreeMap::new(),
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use super::super::scene_rules::{HostileSpellActionValidation, validate_hostile_spell_action};
 use super::super::tactics::validate_tactical_retrievals;
+use super::opponents::validate_additional_opponents;
 use crate::{ChoiceDefinition, Diagnostic, LoadedCampaign, SceneDefinition, Severity};
 use std::collections::BTreeSet;
 
@@ -24,6 +25,7 @@ pub(super) fn validate_setup(
             path: None,
         });
     }
+    validate_additional_opponents(campaign, scene, choice, diagnostics);
     if let Some(rest) = choice
         .combat
         .as_ref()
@@ -150,6 +152,7 @@ pub(super) fn validate_routes(
             || combat.item_heal <= 0
             || combat.item_name.trim().is_empty()
             || !combat.enemy_damage.is_valid()
+            || !combat.has_valid_additional_opponents()
             || invalid_held_object
         {
             diagnostics.push(Diagnostic {

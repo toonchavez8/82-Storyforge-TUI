@@ -337,3 +337,28 @@ replayable damage. They resolve during the existing response phase in validated
 authored order; the engine will not invent initiative rolls. Cleave remains
 unimplemented and its tasklist stays open. The next slice is the roster,
 target/replay path, opponent turns, and a terminal Cleave playtest.
+
+## Phase 5.2 additional-opponent state foundation — 2026-12-28
+
+Added a defaulted additional-opponent roster while preserving the legacy
+primary-opponent fields. Each record has an authored nonzero `u16` ID, name,
+HP/AC/basic attack, movement speed, attack range, signed initial position,
+target facts, and saving throw modifiers. The authored vector is the response
+order. Content validation rejects duplicate or zero IDs, invalid profiles,
+missing primary target facts, inconsistent positions, and unknown saving-throw
+abilities.
+
+`CombatState` now initializes per-opponent HP and life state and saves their
+positions as `BattlefieldActor::AdditionalOpponent(id)`. Legacy saves decode
+with an empty roster, and a new two-opponent state round-trips through RON.
+Focused core roster tests and the content duplicate-ID test pass. Individual
+target selection, event/replay identity, HP changes, opponent response turns,
+content fingerprint migration for a live fixture, and terminal playtest remain
+open. Do not enable 2024 Fighter until those paths are complete.
+
+Verification for this slice: `cargo fmt --all`, locked workspace check, strict
+all-target/all-feature Clippy, and the all-features workspace tests pass. The
+suite includes 575 TUI tests, the accessibility snapshot regression, and 107
+transcript playthroughs. Strict 2014/2024 SRD and Wands & Wizards ruleset
+validation, strict validation for every bundled campaign, and the Academy plus
+2014/2024 Wizard doctors all pass without warnings or errors.
