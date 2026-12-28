@@ -468,6 +468,18 @@ mod tests {
     }
 
     #[test]
+    fn combat_log_names_stable_additional_opponent_attacks() {
+        let line = combat_event_line(&GameEvent::CombatOpponentAttackResolved {
+            attacker: storyforge_core::OpponentId(7),
+            total: 18,
+            target_ac: 15,
+            hit: true,
+        });
+
+        assert_eq!(line, "Opponent 7 attack 18 vs AC 15 (hit)");
+    }
+
+    #[test]
     fn combat_log_describes_a_spell_attack_stopped_by_a_ward() {
         let line = game_event_line(
             &GameEvent::CombatHostileSpellCast(Box::new(HostileSpellCast {

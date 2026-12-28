@@ -265,10 +265,21 @@ pub(in crate::ui) fn render_pending_combat_reaction(
     pending: &storyforge_core::PendingEnemyAttack,
     mut lines: Vec<String>,
 ) -> String {
+    let attacker_name = pending
+        .attacker_opponent
+        .and_then(|id| {
+            combat
+                .setup
+                .additional_opponents
+                .iter()
+                .find(|opponent| opponent.id == id)
+                .map(|opponent| opponent.name.as_str())
+        })
+        .unwrap_or(combat.setup.enemy_name.as_str());
     lines.push(String::new());
     lines.push(format!(
         "REACTION: {} hit ({} vs AC {}).",
-        combat.setup.enemy_name, pending.roll.total, pending.target_ac
+        attacker_name, pending.roll.total, pending.target_ac
     ));
     lines.push("Available reactions:".to_owned());
     lines.extend(

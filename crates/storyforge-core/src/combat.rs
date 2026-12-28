@@ -315,6 +315,7 @@ mod tests {
             },
             target_ac: 12,
             available_spells: vec![ContentId::new("test.spell.protego").expect("valid spell ID")],
+            attacker_opponent: None,
         });
         let paused_save = ron::ser::to_string(&paused).expect("paused combat should serialize");
         let paused_restored: CombatState =

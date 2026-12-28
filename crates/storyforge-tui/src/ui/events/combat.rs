@@ -190,6 +190,18 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
             target_ac,
             if *hit { "hit" } else { "miss" }
         ),
+        GameEvent::CombatOpponentAttackResolved {
+            attacker,
+            total,
+            target_ac,
+            hit,
+        } => format!(
+            "Opponent {} attack {} vs AC {} ({})",
+            attacker.0,
+            total,
+            target_ac,
+            if *hit { "hit" } else { "miss" }
+        ),
         GameEvent::CombatReactionOffered { pending } => combat_reaction_event_line(pending),
         GameEvent::CombatHostileSpellCast(cast) => cast
             .casting_save
@@ -439,8 +451,11 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
 pub(in crate::ui) fn combat_reaction_event_line(
     pending: &storyforge_core::PendingEnemyAttack,
 ) -> String {
+    let attacker = pending
+        .attacker_opponent
+        .map_or_else(|| "Opponent".to_owned(), |id| format!("Opponent {}", id.0));
     format!(
-        "Incoming hit paused: {} vs AC {}. Reaction available.",
+        "Incoming hit from {attacker} paused: {} vs AC {}. Reaction available.",
         pending.roll.total, pending.target_ac
     )
 }

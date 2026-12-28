@@ -75,10 +75,12 @@ Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
 weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, Push, and Nick now
 resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated.
-Core now saves added opponents by stable ID and replays target-specific damage
-and life-state changes while preserving the legacy primary opponent. The
-terminal still attacks only that primary opponent; the multi-opponent target
-picker, movement, response turns, and a playable Cleave run remain open. The
+Core now saves added opponents by stable ID, replays target-specific damage and
+life-state changes, and resolves their movement and response turns in authored
+order while preserving the legacy primary opponent. The terminal still offers
+player attacks against only that primary opponent. A live multi-opponent
+content fixture, exact fingerprint migration, terminal target picker, and
+playable Cleave run remain open. The
 source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -291,7 +293,27 @@ matches, and the move stays within authored Speed. It then updates the saved
 battlefield position and current target distance. Existing player and primary
 opponent movement also refreshes added-opponent distances.
 
-This slice has no terminal control yet. The next response-phase work will
-produce these events in an isolated multi-opponent fixture and document its
-interactive controls. Run the focused replay coverage with
+This movement replay slice did not add a player-controlled movement action.
+Added-opponent movement now runs automatically during the response phase; the
+live content fixture and manual terminal check remain pending. Run the focused
+movement replay coverage with
 `cargo test -p storyforge-core --lib combat_opponent_movement_tests --locked`.
+
+## Authored-order opponent response turns (2026-12-29)
+
+Each living added opponent now moves toward its authored attack reach and
+resolves its basic attack after the legacy primary opponent. Conditions use the
+opponent's stable ID. A successful attack pauses for the player's available
+reaction, then resumes at the next roster ID after the attack resolves. The TUI
+transcript names the attacker, and the reaction prompt uses its authored name.
+
+Run the automated response and save coverage with:
+
+```powershell
+cargo test -p storyforge-core additional_opponent_turn_tests -- --nocapture
+cargo test -p storyforge-tui combat_log_names_stable_additional_opponent_attacks -- --nocapture
+```
+
+The manual terminal run remains pending until an isolated content fixture and
+its exact fingerprint migration are added. Player-facing multi-opponent target
+selection and Cleave remain gated.

@@ -111,13 +111,16 @@ their first class level. The existing save field can store those rolls.
       and update target distance without relying on roster order.
     - [ ] Add the exact content-fingerprint migration when a multi-opponent
       campaign fixture is introduced.
-    - [ ] Resolve living opponents in validated authored order during the
-      response phase, with independent movement, attacks, damage, conditions,
-      and defeat handling. Preserve the one-opponent transcript route.
+    - [x] Resolve living opponents in validated authored order after the
+      primary response, with independent movement, basic attacks, damage,
+      conditions, defeat handling, and stable-ID reaction continuation.
+      Preserve the existing one-opponent transcript route.
     - [x] Add focused content validation, target-specific damage replay, and
       save/resume coverage for the stable-ID roster.
-    - [ ] Add response-order, movement, and playable terminal coverage. Record
-      the multi-opponent fixture and controls before enabling Fighter.
+    - [ ] Add a live multi-opponent content fixture, exact fingerprint
+      migration, and manual terminal playthrough. Core response-order,
+      movement, damage, save/resume, defeat, and reaction-continuation tests
+      pass; record player target controls before enabling Fighter.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -133,23 +136,24 @@ The 2024 SRD is `0.1.43`; the Wizard campaign is `0.1.12`. Ruleset `0.1.42`
 and campaign `0.1.11` saves migrate exactly without changing save schema 11.
 Nick uses the Sickle's typed Light and mastery metadata. When the selected,
 equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
-available and remains usable if that Bonus Action was spent. Cleave is the
-remaining mastery gate because player-facing targeting and the response loop
-still use only the primary opponent.
+available and remains usable if that Bonus Action was spent. Cleave remains a
+mastery gate because player-facing targeting still selects only the primary
+opponent; the live fixture and target picker must be completed first.
 
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on Cleave; Nick now resolves in the Attack action. The saved
-multi-opponent roster and target-specific damage replay are not yet reachable
-through player-facing combat, and combined casting remains open. The 2024 SRD
-catalog models the Longsword's 1d8 one-hand
-and 1d10 two-hand damage; its grip is stored on each combat action so existing
-saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
-are now 0.1.43 and 0.1.12. The exact 0.1.42 / 0.1.11 predecessor is registered
-for save upgrades.
+remains gated on Cleave; Nick now resolves in the Attack action. The opponent
+response phase now resolves saved additional opponents in authored order.
+Player targeting still selects only the primary opponent, and a live
+multi-opponent fixture with exact fingerprint migration is needed before
+terminal playtesting and Fighter entry. Combined casting remains open. The
+2024 SRD catalog models the Longsword's 1d8 one-hand and 1d10 two-hand damage;
+its grip is stored on each combat action, so existing saves need no equipment
+migration. The 2024 ruleset and Wizard campaign are now 0.1.43 and 0.1.12.
+The exact 0.1.42 / 0.1.11 predecessor is registered for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
 

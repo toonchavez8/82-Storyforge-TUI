@@ -3650,3 +3650,27 @@ No added-opponent movement action is exposed in the terminal yet. Independent
 authored-order response turns, the live content fixture and fingerprint
 migration, and terminal target selection remain open. Cleave and 2024 Fighter
 remain gated.
+
+## Authored-order opponent response turns - 2026-12-29
+
+Phase 5.2 response resolution now follows the validated authored roster order
+after the existing primary opponent response. Each living additional opponent
+uses its stable ID for condition start/end, movement, movement saves, attack,
+and damage. Speed restrictions cap movement; target-specific cover is used for
+attack availability and player AC. Downed added opponents are skipped and do
+not end the duel. Pending attacks persist the stable attacker ID, resolve once,
+and resume at the next roster entry. `None` defaults preserve serialized
+pending attacks from the primary-opponent flow. The TUI reaction prompt uses the
+authored opponent name and its combat log entry records the numeric ID.
+
+Six focused core tests cover order, movement and state replay, rejection of
+damage from unknown or downed attackers, downed-member skipping, continuation
+while the primary opponent is down, reaction continuation, and pending-attack
+serialization. A focused TUI test checks the attack log text. Formatting,
+locked workspace check, strict Clippy, and the all-features workspace suite
+pass: 820 core, 342 content, 576 TUI (one ignored),
+one terminal lifecycle, and 107 transcript tests, plus the release audit.
+Strict Academy and Wands & Wizards validation and the Academy doctor pass. The
+isolated content fixture, exact fingerprint migration, manual TUI response
+playthrough, and player-facing target picker remain open; Cleave and 2024
+Fighter stay gated.

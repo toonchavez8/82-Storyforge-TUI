@@ -370,6 +370,40 @@ pub(super) fn apply(
                 combat.pending_enemy_attack = None;
             }
         }
+        GameEvent::CombatOpponentAttackResolved { attacker, hit, .. } => {
+            if !state.combat.as_ref().is_some_and(|combat| {
+                combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == *attacker && opponent.hit_points > 0)
+            }) {
+                return ReplayStep::Stop;
+            }
+            let target = CombatTarget::AdditionalOpponent(*attacker);
+            let declared = events[..event_index].iter().any(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatActionDeclared { .. }
+                        | GameEvent::CombatReactionChosen { .. }
+                        | GameEvent::CombatReactionDeclined
+                        | GameEvent::TargetedSpellCast(_)
+                )
+            });
+            if declared && *hit {
+                *pending_attack_condition_spend = Some(target);
+            } else if declared {
+                spend_next_attack_conditions(state, ruleset_catalog, target);
+                *pending_attack_condition_spend = None;
+            }
+            if let Some(combat) = state.combat.as_mut()
+                && combat
+                    .pending_enemy_attack
+                    .as_ref()
+                    .is_some_and(|pending| pending.attacker_opponent == Some(*attacker))
+            {
+                combat.pending_enemy_attack = None;
+            }
+        }
         _ => unreachable!("event routed to the wrong replay handler"),
     }
     ReplayStep::Applied

@@ -133,6 +133,15 @@ pub(in crate::ui) fn recent_combat_updates(
                 total,
                 target_ac
             )),
+            GameEvent::CombatOpponentAttackResolved {
+                attacker,
+                total,
+                target_ac,
+                hit: false,
+            } => Some(format!(
+                "Opponent {} misses with an attack against AC {} ({}).",
+                attacker.0, target_ac, total
+            )),
             GameEvent::CombatPlayerHealed { hp } => Some(format!("You recover to {hp} HP.")),
             GameEvent::CombatEscapeResolved { total, dc, success } => Some(format!(
                 "Escape check: {} vs DC {}. {}.",

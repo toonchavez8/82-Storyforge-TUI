@@ -1311,3 +1311,16 @@ refreshes added-opponent distances. Four focused core tests and the locked
 workspace check pass. Ordered response turns, a live multi-opponent fixture and
 fingerprint migration, and the terminal target picker remain open; Cleave and
 2024 Fighter stay gated.
+
+## Authored-order opponent response turns - 2026-12-29
+
+Living additional opponents now take independent response turns in authored
+roster order after the primary opponent. Their movement, basic attacks, damage,
+condition turn processing, defeat, and paused-reaction continuation use stable
+IDs. A defaulted pending attacker field preserves old pending attack saves. The
+TUI transcript and reaction prompt identify the added attacker. Six focused
+core tests cover response order, movement and replay, invalid-attacker replay,
+downed-opponent skipping, primary-down continuation, reaction continuation,
+and pending-attack RON save/resume. A focused TUI test covers the attack
+transcript. The live fixture and exact content-fingerprint migration, manual
+terminal playthrough, and player target picker remain open.

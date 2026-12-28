@@ -2,15 +2,16 @@
 
 use super::{
     Ability, ChaCha8Rng, CharacterResource, CombatActor, CombatOutcome, CombatState, CombatTarget,
-    ContentId, GameEvent, GameState, RulesetCatalog, ability_modifier, append_combat_end,
-    append_condition_turn_end, append_downed_enemy_turn, append_enemy_basic_attack_damage_event,
-    append_enemy_turn, append_round_advance, apply_combat_condition_resisted_event,
-    armor_class_with_conditions, attack_hits, configured_ability_modifier,
-    configured_derived_value, derive_current_character, duel_stabilization_available,
-    event_batch_downed_target, finish_hazard_reaction, hostile_spell_interruption_options,
-    player_can_react, rejected_command, resolve_hostile_spell_cast,
-    resolve_hostile_spell_deflection, roll_attack_with_mode, roll_dice, spell_deflection_options,
-    spell_target_armor_class,
+    ContentId, GameEvent, GameState, RulesetCatalog, ability_modifier,
+    append_additional_opponent_responses, append_combat_end, append_condition_turn_end,
+    append_downed_enemy_turn, append_enemy_basic_attack_damage_event, append_enemy_turn,
+    append_pending_additional_opponent_attack_resolution, append_round_advance,
+    apply_combat_condition_resisted_event, armor_class_with_conditions, attack_hits,
+    configured_ability_modifier, configured_derived_value, derive_current_character,
+    duel_stabilization_available, event_batch_downed_target, finish_hazard_reaction,
+    has_living_additional_opponents, hostile_spell_interruption_options, player_can_react,
+    rejected_command, resolve_hostile_spell_cast, resolve_hostile_spell_deflection,
+    roll_attack_with_mode, roll_dice, spell_deflection_options, spell_target_armor_class,
 };
 
 pub(super) fn counter_ability_modifier(
@@ -231,6 +232,16 @@ pub(super) fn append_pending_hostile_spell_turn_resolution(
     if ended {
         return Ok(events);
     }
+    if !combat.setup.additional_opponents.is_empty() {
+        return append_additional_opponent_responses(
+            events,
+            state,
+            combat,
+            ruleset_catalog,
+            rng,
+            None,
+        );
+    }
     Ok(append_round_advance(events, combat, state))
 }
 
@@ -375,6 +386,15 @@ pub(super) fn append_pending_enemy_attack_resolution(
         .combat
         .as_ref()
         .ok_or_else(|| "the pending enemy attack has no active duel".to_owned())?;
+    if pending.attacker_opponent.is_some() {
+        return append_pending_additional_opponent_attack_resolution(
+            events,
+            state,
+            pending,
+            ruleset_catalog,
+            rng,
+        );
+    }
     let player = state
         .player_character
         .as_ref()
@@ -423,6 +443,16 @@ pub(super) fn append_pending_enemy_attack_resolution(
     if ended {
         return Ok(events);
     }
+    if !combat.setup.additional_opponents.is_empty() {
+        return append_additional_opponent_responses(
+            events,
+            state,
+            combat,
+            ruleset_catalog,
+            rng,
+            None,
+        );
+    }
     Ok(append_round_advance(events, combat, state))
 }
 
@@ -437,6 +467,9 @@ pub(super) fn append_combat_response(
         return Ok(events);
     };
     if combat.enemy_hp <= 0 {
+        if has_living_additional_opponents(&events, combat) {
+            return append_downed_enemy_turn(events, state, combat, ruleset_catalog, rng);
+        }
         if event_batch_downed_target(&events, CombatTarget::Enemy) {
             return Ok(events);
         }

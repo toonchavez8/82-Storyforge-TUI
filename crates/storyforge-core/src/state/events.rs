@@ -595,6 +595,17 @@ pub enum GameEvent {
         /// Whether the attack hit.
         hit: bool,
     },
+    /// An additional opponent resolved a basic attack against the player.
+    CombatOpponentAttackResolved {
+        /// Stable encounter-local identity of the attacker.
+        attacker: crate::OpponentId,
+        /// Final attack total.
+        total: i16,
+        /// Defense that was tested.
+        target_ac: u8,
+        /// Whether the attack hit.
+        hit: bool,
+    },
     /// A mastered Sap weapon imposed disadvantage on the opponent's next attack.
     CombatWeaponMasterySapApplied {
         /// Equipment slot used for the attack.
@@ -1401,6 +1412,9 @@ impl GameEvent {
     /// Returns the target of an attack record, including inference for old logs.
     #[must_use]
     pub fn combat_attack_target(&self) -> Option<CombatTarget> {
+        if matches!(self, Self::CombatOpponentAttackResolved { .. }) {
+            return Some(CombatTarget::Player);
+        }
         let Self::CombatAttackResolved {
             attacker, target, ..
         } = self

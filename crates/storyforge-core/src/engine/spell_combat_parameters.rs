@@ -195,19 +195,7 @@ pub(super) fn spell_target_armor_class(
             duel_armor_class(opponent.armor_class, combat, ruleset, target)
         }
         CombatTarget::Player => {
-            let player = state
-                .player_character
-                .as_ref()
-                .ok_or_else(|| "a player character is required for a spell attack".to_owned())?;
-            let derived = derive_current_character(state, ruleset)?;
-            let dexterity_modifier =
-                configured_ability_modifier(derived.as_ref(), Ability::Dexterity)?
-                    .unwrap_or_else(|| i16::from(ability_modifier(player.abilities.dexterity)));
-            let armor_class =
-                configured_derived_value(derived.as_ref(), "core.derived.armor_class")
-                    .unwrap_or_else(|| 10 + i32::from(dexterity_modifier))
-                    .try_into()
-                    .map_err(|_| "derived armor class exceeds the supported range".to_owned())?;
+            let armor_class = player_base_armor_class(state, ruleset)?;
             if let Some(combat) = state.combat.as_ref() {
                 duel_armor_class(armor_class, combat, ruleset, CombatTarget::Player)
             } else {
@@ -215,6 +203,23 @@ pub(super) fn spell_target_armor_class(
             }
         }
     }
+}
+
+pub(super) fn player_base_armor_class(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+) -> Result<u8, String> {
+    let player = state
+        .player_character
+        .as_ref()
+        .ok_or_else(|| "a player character is required for a spell attack".to_owned())?;
+    let derived = derive_current_character(state, ruleset)?;
+    let dexterity_modifier = configured_ability_modifier(derived.as_ref(), Ability::Dexterity)?
+        .unwrap_or_else(|| i16::from(ability_modifier(player.abilities.dexterity)));
+    configured_derived_value(derived.as_ref(), "core.derived.armor_class")
+        .unwrap_or_else(|| 10 + i32::from(dexterity_modifier))
+        .try_into()
+        .map_err(|_| "derived armor class exceeds the supported range".to_owned())
 }
 
 pub(super) fn ranged_spell_target_armor_class(

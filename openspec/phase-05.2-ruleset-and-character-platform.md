@@ -729,8 +729,9 @@ catalogs. Its offhand attack is included in the Attack action and does not
 spend the Bonus Action; the action remains available after the Bonus Action is
 spent. Other offhand attacks retain their Bonus Action cost. Replay derives
 the cost from the selected, equipped Nick weapon while preserving the existing
-attack marker and save schema. Cleave remains open because its second target
-requires a multi-opponent combat model, so 2024 Fighter entry stays gated. The
+attack marker and save schema. Cleave remains open until player-facing target
+selection and a live multi-opponent terminal fixture exercise its second
+target, so 2024 Fighter entry stays gated. The
 [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
@@ -791,9 +792,14 @@ target from the attacker so old enemy attacks continue to target the player.
 position snapshots. Replay checks the authored identity, prior saved position,
 living state, and movement-speed ceiling, then refreshes its target distance.
 Legacy player and primary-opponent movement also refreshes added opponents'
-distances from the saved battlefield. Independent response turns, the
-content-fingerprint migration for a live roster fixture, and the terminal
-target picker remain open before Cleave or 2024 Fighter can ship.
+distances from the saved battlefield. Living added opponents now respond in
+authored order after the primary opponent, with independent movement, basic
+attack and damage, condition start/end processing, defeat handling, and stable
+reaction continuation. A defaulted attacker ID keeps old pending attack saves
+readable, and the TUI transcript identifies added-opponent attacks. The live
+content fixture and exact fingerprint migration, manual terminal playthrough,
+and player-facing target picker remain open before Cleave or 2024 Fighter can
+ship.
 
 Cleave is available only after a qualifying hit with an equipped, selected
 Cleave mastery. The player can make one extra melee attack per turn against a

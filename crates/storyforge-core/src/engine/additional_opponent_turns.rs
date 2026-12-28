@@ -1,0 +1,220 @@
+//! Resolve added opponents in the authored order after the legacy opponent.
+//!
+//! Each response uses the stable encounter ID for movement, conditions, attack
+//! replay, and reaction continuation. The primary opponent remains on its
+//! existing tactical and spell-capable path in `enemy_turns`.
+
+use super::{
+    ChaCha8Rng, CombatOutcome, CombatState, CombatTarget, GameEvent, GameState, RulesetCatalog,
+    append_combat_end, append_condition_action_save, append_condition_turn_end,
+    append_condition_turn_start, append_round_advance, condition_prevents_actions,
+    event_batch_downed_target, project_conditions_from_events,
+};
+use crate::{DuelOpponentDefinition, OpponentId};
+
+mod attack;
+mod movement;
+mod pending_attack;
+
+use attack::append_opponent_attack;
+use movement::{move_opponent_toward_player, opponent_can_attack_player};
+pub(super) use pending_attack::append_pending_additional_opponent_attack_resolution;
+
+pub(super) fn has_living_additional_opponents(events: &[GameEvent], combat: &CombatState) -> bool {
+    let mut projected = combat.clone();
+    project_opponent_hit_points(events, &mut projected);
+    projected
+        .additional_opponents
+        .iter()
+        .any(|opponent| opponent.hit_points > 0)
+}
+
+/// Resolves each added opponent after `after`, then advances the round once.
+///
+/// A paused attack returns without ending its turn; reaction resolution calls
+/// this again with that attacker's ID so the roster resumes at the next entry.
+pub(super) fn append_additional_opponent_responses(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    combat: &CombatState,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+    after: Option<OpponentId>,
+) -> Result<Vec<GameEvent>, String> {
+    let definitions = combat.setup.additional_opponents.clone();
+    let start_index = match after {
+        Some(id) => definitions
+            .iter()
+            .position(|definition| definition.id == id)
+            .map(|index| index + 1)
+            .ok_or_else(|| "the pending attacker is not in the encounter roster".to_owned())?,
+        None => 0,
+    };
+    let mut projected_combat = combat.clone();
+    project_opponent_hit_points(&events, &mut projected_combat);
+    let mut projected_state = state.clone();
+    projected_state.combat = Some(projected_combat.clone());
+
+    for definition in definitions.iter().skip(start_index) {
+        let target = CombatTarget::AdditionalOpponent(definition.id);
+        if opponent_hit_points(&projected_combat, definition.id) <= 0 {
+            continue;
+        }
+
+        let (next_events, mut turn_combat) = append_condition_turn_start(
+            events,
+            &projected_state,
+            &projected_combat,
+            target,
+            ruleset,
+            rng,
+        )?;
+        events = next_events;
+        turn_combat.conditions =
+            project_conditions_from_events(&events, target, turn_combat.conditions);
+        project_opponent_hit_points(&events, &mut turn_combat);
+        projected_state.combat = Some(turn_combat.clone());
+
+        if append_additional_opponent_turn(
+            &mut events,
+            &mut projected_state,
+            &mut turn_combat,
+            definition,
+            ruleset,
+            rng,
+        )? {
+            return Ok(events);
+        }
+
+        if event_batch_downed_target(&events, CombatTarget::Player) {
+            return Ok(append_combat_end(
+                events,
+                &turn_combat,
+                CombatOutcome::Defeat,
+                &projected_state,
+            ));
+        }
+        let (next_events, ended) = append_condition_turn_end(
+            events,
+            &projected_state,
+            &turn_combat,
+            CombatTarget::AdditionalOpponent(definition.id),
+            ruleset,
+            rng,
+        )?;
+        events = next_events;
+        if ended {
+            return Ok(events);
+        }
+        turn_combat.conditions = project_conditions_from_events(
+            &events,
+            CombatTarget::AdditionalOpponent(definition.id),
+            turn_combat.conditions,
+        );
+        project_opponent_hit_points(&events, &mut turn_combat);
+        projected_combat = turn_combat;
+        projected_state.combat = Some(projected_combat.clone());
+        if event_batch_downed_target(&events, CombatTarget::Player) {
+            return Ok(append_combat_end(
+                events,
+                &projected_combat,
+                CombatOutcome::Defeat,
+                &projected_state,
+            ));
+        }
+    }
+
+    Ok(append_round_advance(
+        events,
+        &projected_combat,
+        &projected_state,
+    ))
+}
+
+fn append_additional_opponent_turn(
+    events: &mut Vec<GameEvent>,
+    state: &mut GameState,
+    combat: &mut CombatState,
+    definition: &DuelOpponentDefinition,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<bool, String> {
+    let id = definition.id;
+    if opponent_hit_points(combat, id) <= 0 {
+        return Ok(false);
+    }
+    move_opponent_toward_player(events, combat, id, ruleset, rng, state)?;
+    combat.conditions = project_conditions_from_events(
+        events,
+        CombatTarget::AdditionalOpponent(id),
+        combat.conditions.clone(),
+    );
+    project_opponent_hit_points(events, combat);
+    state.combat = Some(combat.clone());
+    if opponent_hit_points(combat, id) <= 0 {
+        return Ok(false);
+    }
+    let target = CombatTarget::AdditionalOpponent(id);
+    if condition_prevents_actions(combat, target, ruleset) {
+        let (next_events, _action_spent) = append_condition_action_save(
+            std::mem::take(events),
+            state,
+            combat,
+            target,
+            ruleset,
+            rng,
+        )?;
+        *events = next_events;
+        return Ok(false);
+    }
+    if opponent_can_attack_player(combat, id)
+        && append_opponent_attack(events, state, combat, definition, ruleset, rng)?
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn project_opponent_hit_points(events: &[GameEvent], combat: &mut CombatState) {
+    for event in events {
+        if let GameEvent::CombatDamageApplied {
+            target: CombatTarget::AdditionalOpponent(id),
+            remaining_hp,
+            ..
+        } = event
+            && let Some(opponent) = combat
+                .additional_opponents
+                .iter_mut()
+                .find(|opponent| opponent.id == *id)
+        {
+            opponent.hit_points = *remaining_hp;
+        }
+    }
+}
+
+fn opponent_hit_points(combat: &CombatState, id: OpponentId) -> i32 {
+    combat
+        .additional_opponents
+        .iter()
+        .find(|opponent| opponent.id == id)
+        .map_or(0, |opponent| opponent.hit_points)
+}
+
+fn player_hit_points(events: &[GameEvent], state: &GameState) -> i32 {
+    let mut hit_points = state
+        .player_character
+        .as_ref()
+        .map_or(0, |player| player.hp);
+    for event in events {
+        match event {
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::Player,
+                remaining_hp,
+                ..
+            }
+            | GameEvent::CombatPlayerHealed { hp: remaining_hp } => hit_points = *remaining_hp,
+            _ => {}
+        }
+    }
+    hit_points
+}

@@ -241,9 +241,9 @@ mod spell_combat_parameters;
 #[cfg(test)]
 use spell_combat_parameters::spell_attack_modifier;
 use spell_combat_parameters::{
-    apply_combat_damage, attack_hits, ranged_spell_target_armor_class, roll_concentration_save,
-    spell_attack_modifier_for_cast, spell_attack_on_hit_effects, spell_target_armor_class,
-    spellcasting_attack_modifier,
+    apply_combat_damage, attack_hits, player_base_armor_class, ranged_spell_target_armor_class,
+    roll_concentration_save, spell_attack_modifier_for_cast, spell_attack_on_hit_effects,
+    spell_target_armor_class, spellcasting_attack_modifier,
 };
 mod combat_reactions;
 use combat_reactions::{
@@ -303,6 +303,11 @@ mod enemy_turns;
 #[cfg(test)]
 use enemy_turns::append_enemy_action;
 use enemy_turns::{append_downed_enemy_turn, append_enemy_turn, append_enemy_turn_inner};
+mod additional_opponent_turns;
+use additional_opponent_turns::{
+    append_additional_opponent_responses, append_pending_additional_opponent_attack_resolution,
+    has_living_additional_opponents,
+};
 mod hostile_spells;
 use condition_projection::append_condition_turn_start;
 #[cfg(test)]
@@ -316,6 +321,7 @@ use hostile_spells::{
 mod condition_projection;
 use condition_projection::{
     append_condition_action_save, append_condition_saves_with_limit, append_condition_turn_end,
+    project_conditions_from_events,
 };
 mod delayed_spells;
 use delayed_spells::{
@@ -1824,6 +1830,7 @@ pub use replay::{
 
 #[cfg(test)]
 mod tests {
+    mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
     mod level_up_style_replacement_tests;
     mod thrown_weapon_tests;

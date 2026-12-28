@@ -2,14 +2,15 @@
 
 use super::{
     ChaCha8Rng, CombatActor, CombatOutcome, CombatState, CombatTarget, EnemyAttackRoll, GameEvent,
-    GameState, RulesetCatalog, append_combat_end, append_condition_action_save,
-    append_condition_turn_end, append_condition_turn_start, append_enemy_attack_roll,
-    append_enemy_basic_attack_damage_event, append_enemy_escape, append_enemy_movement,
-    append_enemy_spell_reaction_offer, append_movement_condition_saves, append_round_advance,
-    append_tactical_objectives, apply_enemy_movement, available_reaction_spells,
-    clear_harm_bound_conditions, combat_ai, condition_action_removal_event, condition_has_tag,
-    condition_prevents_actions, cover_bonus, delayed_action_spell_minimum, duel_cover,
-    enemy_zone_move, event_batch_downed_target, hostile_spell_cast_resolution,
+    GameState, RulesetCatalog, append_additional_opponent_responses, append_combat_end,
+    append_condition_action_save, append_condition_turn_end, append_condition_turn_start,
+    append_enemy_attack_roll, append_enemy_basic_attack_damage_event, append_enemy_escape,
+    append_enemy_movement, append_enemy_spell_reaction_offer, append_movement_condition_saves,
+    append_round_advance, append_tactical_objectives, apply_enemy_movement,
+    available_reaction_spells, clear_harm_bound_conditions, combat_ai,
+    condition_action_removal_event, condition_has_tag, condition_prevents_actions, cover_bonus,
+    delayed_action_spell_minimum, duel_cover, enemy_zone_move, event_batch_downed_target,
+    has_living_additional_opponents, hostile_spell_cast_resolution,
     hostile_spell_was_used_in_current_duel, prepare_tactical_turn, rejected_command,
     resolve_hostile_spell_cast, resolve_hostile_spellcasting_save, roll_attack_with_mode,
     roll_dice, spell_target_armor_class, within_basic_duel_range,
@@ -204,7 +205,7 @@ pub(super) fn append_enemy_turn_inner(
     }) {
         return append_combat_end(events, &turn_combat, CombatOutcome::OpponentEscaped, state);
     }
-    if turn_combat.enemy_hp <= 0 {
+    if turn_combat.enemy_hp <= 0 && !has_living_additional_opponents(&events, &turn_combat) {
         return append_combat_end(events, &turn_combat, CombatOutcome::Victory, state);
     }
     if event_batch_downed_target(&events, CombatTarget::Player) {
@@ -221,6 +222,7 @@ pub(super) fn append_enemy_turn_inner(
                     roll: attack.roll,
                     target_ac: attack.target_ac,
                     available_spells,
+                    attacker_opponent: None,
                 }),
             });
             return events;
@@ -280,7 +282,19 @@ pub(super) fn append_enemy_turn_inner(
     if ended {
         return events;
     }
-    append_round_advance(events, &turn_combat, state)
+    if turn_combat.setup.additional_opponents.is_empty() {
+        append_round_advance(events, &turn_combat, state)
+    } else {
+        append_additional_opponent_responses(
+            events,
+            state,
+            &turn_combat,
+            ruleset_catalog,
+            rng,
+            None,
+        )
+        .unwrap_or_else(rejected_command)
+    }
 }
 
 pub(super) fn append_downed_enemy_turn(
@@ -306,11 +320,13 @@ pub(super) fn append_downed_enemy_turn(
         ruleset_catalog,
         rng,
     )?;
-    Ok(if ended {
-        events
-    } else {
-        append_round_advance(events, combat, state)
-    })
+    if ended {
+        return Ok(events);
+    }
+    if combat.setup.additional_opponents.is_empty() {
+        return Ok(append_round_advance(events, combat, state));
+    }
+    append_additional_opponent_responses(events, state, &turn_combat, ruleset_catalog, rng, None)
 }
 
 #[expect(

@@ -1821,6 +1821,7 @@ mod tests {
             },
             target_ac: 12,
             available_spells: vec![protego.clone()],
+            attacker_opponent: None,
         });
         state.combat = Some(combat);
         let engine = campaign_engine(state, &campaign).expect("campaign engine should build");

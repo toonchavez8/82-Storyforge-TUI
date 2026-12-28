@@ -405,3 +405,36 @@ is ready for the response loop, but there is still no terminal movement action
 for added opponents. Continue with ordered response turns, then add the live
 fixture and its exact fingerprint migration before building the terminal
 target picker and Cleave path. Keep 2024 Fighter gated.
+
+## Phase 5.2 authored-order opponent response turns - 2026-12-29
+
+Living additional opponents now resolve after the legacy primary response in
+the authored roster order. Each added opponent processes its own condition
+turn start, movement toward authored attack reach, movement-triggered saves,
+action restrictions, basic attack, and condition turn end. Basic attack and
+damage events use the stable opponent ID. Downed opponents are skipped without
+ending the duel. Full cover prevents the basic attack, and individual cover
+sets the player's effective AC.
+
+An attack that offers a player reaction saves the attack roll and stable
+attacker ID in `PendingEnemyAttack`. Reaction resolution applies that attack
+once and resumes at the next authored roster member. The optional ID defaults
+to `None`, preserving old pending attack saves and the primary opponent flow.
+The terminal reaction prompt uses the added opponent's content name and the
+combat log names the stable ID.
+
+Six focused core tests cover authored movement/attack order, replay equality,
+rejection of damage from unknown or downed attackers, downed-opponent skipping,
+stable reaction continuation, and pending attack RON round-trip plus
+missing-field compatibility, including continuation while the primary
+opponent is down. A focused TUI test checks the new attack line.
+Manual playthrough still needs the isolated multi-opponent content fixture and
+its exact fingerprint migration; player-facing targeting and Cleave remain
+blocked on that fixture and target picker.
+
+Verification passes: `cargo fmt --all -- --check`, `cargo check --workspace
+--locked`, strict workspace Clippy, and `cargo test --workspace --all-features
+--locked`. The run reports 820 core, 342 content, 576 TUI (one ignored), one
+terminal lifecycle, and 107 transcript tests, plus the release audit. Strict
+Academy and Wands & Wizards validation and the Academy doctor also pass. The
+CI accessibility snapshot passes with its CRLF normalization.

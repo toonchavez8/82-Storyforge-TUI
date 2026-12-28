@@ -260,7 +260,8 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatReactionOffered { .. }
             | GameEvent::CombatHostileSpellReactionOffered { .. }
             | GameEvent::CombatReactionDeclined
-            | GameEvent::CombatAttackResolved { .. } => {
+            | GameEvent::CombatAttackResolved { .. }
+            | GameEvent::CombatOpponentAttackResolved { .. } => {
                 boss_objectives::apply(&mut context, index, event)
             }
         };

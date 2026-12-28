@@ -1004,6 +1004,17 @@ pub fn apply_events_with_campaign_rules(
             index += 1;
             continue;
         }
+        if let Some(GameEvent::CombatOpponentAttackResolved { attacker, .. }) = events.get(index)
+            && !state.combat.as_ref().is_some_and(|combat| {
+                combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == *attacker && opponent.hit_points > 0)
+            })
+        {
+            // Stop before replaying the attack's following damage event.
+            return;
+        }
         apply_events_with_magic_rules_and_shop_locations(
             state,
             &events[index..=index],

@@ -129,6 +129,10 @@ pub struct PendingEnemyAttack {
     pub target_ac: u8,
     /// Known or prepared reaction spells with a currently available slot.
     pub available_spells: Vec<ContentId>,
+    /// Stable identity when an additional opponent owns the paused attack.
+    /// Missing values retain the legacy primary opponent behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacker_opponent: Option<crate::OpponentId>,
 }
 
 /// An enemy spell paused while the character may use a spell reaction.
