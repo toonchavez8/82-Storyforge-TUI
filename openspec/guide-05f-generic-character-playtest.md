@@ -73,12 +73,32 @@ survived resume. The terminal exchange does not change the spellbook.
 
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
-weapon deals no miss damage. Other mastery properties are listed in the
-catalog but do not yet resolve at runtime, so this playtest does not enable
-2024 Fighter entry. The source rules are in the [Fighter progression on page
+weapon deals no miss damage. Graze and Sap resolve at runtime; Cleave, Nick,
+Push, Slow, Topple, and Vex remain listed but unimplemented, so 2024 Fighter
+entry stays gated. The source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [weapon table on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91).
+
+## 2024 Sap weapon mastery combat run
+
+Create a disposable Wizard save with a selected Sap Longsword and a practice
+duel:
+
+```powershell
+./scripts/prepare-2024-sap-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-sap-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-sap-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-sap-playtest
+```
+
+Scroll the Actions list to `Weapon strike` and press Enter. The seeded attack
+hits the Practice Echo for 6 damage. Its next attack uses Disadvantage; the
+saved combat event log contains `CombatWeaponMasterySapApplied` followed by the
+enemy's two-die attack roll with one die dropped. Quit and reopen the same
+isolated pack to confirm the schema-11 save resumes at round two. The script
+refuses to replace an existing destination, so choose another destination for
+an additional run.
 
 ## Manual character creation and spell-order run (2026-12-02)
 

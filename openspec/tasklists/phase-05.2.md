@@ -68,9 +68,12 @@ their first class level. The existing save field can store those rolls.
       preserve the remaining choices and validate the exchange on replay.
     - [x] Apply and replay-check Graze on a miss with a mastered weapon. The
       miss deals only the nonnegative attack ability modifier.
+    - [x] Apply and replay-check Sap on a hit with a mastered weapon. The
+      target has Disadvantage on its next attack roll before the wielder's next
+      turn; the isolated duel verifies the terminal action and enemy roll.
     - [ ] Implement the remaining mastery properties before enabling 2024
-      Fighter entry. The current six catalog options carry source properties,
-      but only Graze resolves at runtime.
+      Fighter entry. The current six catalog options carry source properties;
+      Graze and Sap resolve at runtime.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -91,8 +94,8 @@ remains gated on the remaining weapon mastery runtime properties, and combined
 casting remains open. The 2024 SRD catalog models the Longsword's 1d8 one-hand
 and 1d10 two-hand damage; its grip is stored on each combat action so existing
 saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
-advanced to 0.1.37 and 0.1.6. The exact 0.1.36 / 0.1.5 predecessor is
-registered for save upgrades.
+are now 0.1.38 and 0.1.7. The exact 0.1.37 / 0.1.6 predecessor is registered
+for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
 

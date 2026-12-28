@@ -105,6 +105,17 @@ pub(super) fn append_offhand_weapon_attack(
                 immune: defenses.immune,
             })),
         });
+        if remaining_hp.saturating_sub(amount) > 0
+            && let Some(character) = state.character.as_ref()
+            && let Some(event) = crate::weapon_mastery::sap_application_event(
+                character,
+                catalog,
+                context.weapon_item_id,
+                slot,
+            )
+        {
+            events.push(event);
+        }
     }
     Ok(())
 }

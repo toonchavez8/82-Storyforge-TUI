@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::{CheckResult, StealthOpeningOutcome};
 use crate::{
     Ability, CharacterAggregate, CombatAction, CombatActor, CombatCondition, CombatOutcome,
-    CombatState, CombatTarget, ContentId, CraftingEvent, DiceRoll, DuelSetup,
+    CombatState, CombatTarget, ContentId, CraftingEvent, DiceRoll, DuelSetup, EquipmentSlot,
     FlexibleCastingResolution, ItemEvent, JourneyState, MagicEvent, PlayerCharacter,
     ScheduleHookSetup, TargetedSpellCast, TravelEventSetup, WorldState,
 };
@@ -574,6 +574,15 @@ pub enum GameEvent {
         target_ac: u8,
         /// Whether the attack hit.
         hit: bool,
+    },
+    /// A mastered Sap weapon imposed disadvantage on the opponent's next attack.
+    CombatWeaponMasterySapApplied {
+        /// Equipment slot used for the attack.
+        slot: EquipmentSlot,
+        /// Weapon whose selected Sap mastery resolved.
+        weapon: ContentId,
+        /// Replayable condition snapshot for the opponent.
+        condition: CombatCondition,
     },
     /// A player grapple contest resolved against the duel opponent.
     ///

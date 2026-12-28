@@ -3356,31 +3356,33 @@ and Glass Observatory validation reported 0 warnings and 0 errors. Academy and
 Glass Observatory doctors passed. The source rule is in the [SRD 5.2.1
 Fighter section](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47).
 
-## 2024 weapon mastery choices and Graze - 2026-12-23
+## 2024 weapon mastery choices, Graze, and Sap - 2026-12-28
 
 The 2024 SRD catalogs now contain six typed Weapon Mastery choices and Fighter
 progression of three choices at level 1, then one each at levels 4, 10, and 16.
 Content validation requires each option to reference a unique item with a
 mastery property. The long-rest flow exchanges one selected weapon and retains
 the others. Core combat resolves Graze on a miss with only the nonnegative
-attack ability modifier; replay checks the selected weapon and result. The
-other seven properties remain open and 2024 Fighter entry stays gated. Source
-pages are [47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
+attack ability modifier; replay checks the selected weapon and result. Sap
+applies Disadvantage to the target's next attack after a hit; replay validates
+the authored condition and the terminal enemy roll. Cleave, Nick, Push, Slow,
+Topple, and Vex remain open, and 2024 Fighter entry stays gated. Source pages
+are [47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
 and [91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91).
 
-Ruleset `0.1.37` and campaign `0.1.6` retain exact `.1.36` / `.1.5` migration
-support without a save schema change. Focused core Graze, content validation,
-TUI long-rest, and migration regressions pass. The isolated 120x30 terminal
-playtest exchanged Greatsword for Rapier, kept Longsword and Longbow, completed
-the rest, and resumed from the schema-11 save. `doctor` reported `ok` with
-ruleset fingerprint
-`c842813c782798d62dd84e82dc06a1dcc8fb1888289e2ad23471ccf379a38278` and
+Ruleset `0.1.38` and campaign `0.1.7` retain exact `0.1.37` / `0.1.6` migration
+support without a save schema change. Focused core Sap replay, content
+validation, TUI resume/action-list, and migration regressions pass. The
+isolated terminal playtest selected Weapon Strike from the scrollable Actions
+list, hit for 6, confirmed the Practice Echo's next attack used Disadvantage,
+and resumed at round two. `doctor` reported `ok` with ruleset fingerprint
+`26f7348e1d0f122fadd67db45413c04ef26cfe80a153d9c5f181ef1a89b985c3` and
 campaign fingerprint
-`7f55545c352d48fe7ebdc2ebc07a63d0e8f3b0af56ac90d7251d8d9f8be7e945`.
-
-Formatting, locked workspace check, strict Clippy, and all 1,807 workspace
-tests passed (3 ignored). Strict 2014 and 2024 SRD and W&W ruleset validation,
-strict Academy and 2024 Wizard campaign validation, and both campaign doctors
-passed. See the [Phase 5.2 tasklist](tasklists/phase-05.2.md) and [generic
-character playtest](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange).
+`ac8d4ad1b9cd25d828fe1137a89ebab70b42589c7c6930227d8fcbb521ba8a51`.
+Formatting, locked workspace check, strict Clippy, the full all-features
+workspace suite, strict 2014/2024 SRD and W&W ruleset validation, strict
+Academy and 2024 Wizard campaign validation, and both campaign doctors pass.
+See the [Phase 5.2 tasklist](tasklists/phase-05.2.md), the [weapon mastery
+implementation](phase-05.2-ruleset-and-character-platform.md#2024-weapon-mastery-choices-graze-and-sap),
+and the [generic character Sap playtest](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run).

@@ -5,10 +5,15 @@ use super::{
 };
 use crate::RuleValue;
 
-fn configure_graze(engine: &mut GameEngine, selected: bool) {
+fn configure_mastery(
+    engine: &mut GameEngine,
+    selected: bool,
+    mastery: crate::WeaponMasteryProperty,
+    enemy_ac: u8,
+) {
     let item = engine.ruleset_catalog.items.last_mut().unwrap();
     let weapon_id = item.id.clone();
-    item.weapon_profile.as_mut().unwrap().mastery = Some(crate::WeaponMasteryProperty::Graze);
+    item.weapon_profile.as_mut().unwrap().mastery = Some(mastery);
 
     let category_id = ContentId::new("test.category.weapon-mastery").unwrap();
     let option_id = ContentId::new("test.option.mastery-training-sword").unwrap();
@@ -34,7 +39,7 @@ fn configure_graze(engine: &mut GameEngine, selected: bool) {
             id: option_id.clone(),
             category: category_id.clone(),
             title: "Training sword".to_owned(),
-            description: "A test weapon with Graze mastery.".to_owned(),
+            description: format!("A test weapon with {mastery:?} mastery."),
             details: Vec::new(),
             prerequisites: Vec::new(),
             effects: Vec::new(),
@@ -54,8 +59,41 @@ fn configure_graze(engine: &mut GameEngine, selected: bool) {
             .insert(category_id, vec![option_id]);
     }
     let combat = engine.state.combat.as_mut().unwrap();
-    combat.setup.enemy_ac = 30;
+    combat.setup.enemy_ac = enemy_ac;
     combat.enemy_hp = 100;
+}
+
+fn configure_graze(engine: &mut GameEngine, selected: bool) {
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Graze, 30);
+}
+
+fn configure_sap(engine: &mut GameEngine, selected: bool) {
+    configure_mastery(engine, selected, crate::WeaponMasteryProperty::Sap, 1);
+    engine
+        .ruleset_catalog
+        .conditions
+        .push(crate::ConditionDefinition {
+            id: ContentId::new("test.condition.sap").unwrap(),
+            title: "Sap".to_owned(),
+            description: "Disadvantage on the next attack roll.".to_owned(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::DisadvantageOnNextAttack],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            action_escape_ability: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            stabilization_check: None,
+        });
 }
 
 #[test]
@@ -128,4 +166,72 @@ fn an_unmastered_graze_weapon_does_not_damage_on_a_miss() {
             .any(|event| matches!(event, GameEvent::CombatDamageApplied { .. }))
     );
     assert_eq!(engine.state().combat.as_ref().unwrap().enemy_hp, 100);
+}
+
+#[test]
+fn selected_sap_applies_to_the_enemy_next_attack_and_replays() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_sap(&mut engine, true);
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+    );
+    let sap_index = events
+        .iter()
+        .position(|event| matches!(event, GameEvent::CombatWeaponMasterySapApplied { .. }))
+        .expect("a selected Sap hit should record its condition");
+    let enemy_attack = events[sap_index + 1..]
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::DiceRolled { roll }
+                if roll.request.label != "Weapon strike attack"
+                    && roll.request.label.ends_with(" attack") =>
+            {
+                Some(roll)
+            }
+            _ => None,
+        })
+        .expect("the enemy should make its attack after Sap resolves");
+    assert_eq!(enemy_attack.request.mode, crate::RollMode::Disadvantage);
+
+    let mut replayed = before;
+    apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &engine.inventory_rules,
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+}
+
+#[test]
+fn unmastered_sap_weapon_does_not_impose_disadvantage() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    configure_sap(&mut engine, false);
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatWeaponMasterySapApplied { .. }))
+    );
+    assert!(events.iter().all(|event| !matches!(
+        event,
+        GameEvent::DiceRolled { roll }
+            if roll.request.label.ends_with(" attack")
+                && roll.request.label != "Weapon strike attack"
+                && roll.request.mode == crate::RollMode::Disadvantage
+    )));
 }

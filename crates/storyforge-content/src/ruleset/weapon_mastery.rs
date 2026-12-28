@@ -1,6 +1,7 @@
 //! Validate typed weapon references in Weapon Mastery choice categories.
 
 use storyforge_core::{CharacterChoiceKind, CreationCategoryDefinition, RuleValue};
+use storyforge_core::{ConditionTag, WeaponMasteryProperty};
 
 use super::{Diagnostic, LoadedRuleset, Severity};
 
@@ -40,6 +41,24 @@ pub(super) fn validate_category(
                 .as_ref()
                 .is_some_and(|profile| profile.mastery.is_some())
         }) && item_id.is_some_and(|id| mastered_items.insert(id.clone()));
+        if item
+            .and_then(|item| item.weapon_profile.as_ref())
+            .is_some_and(|profile| profile.mastery == Some(WeaponMasteryProperty::Sap))
+            && !ruleset.catalog.conditions.iter().any(|condition| {
+                condition
+                    .tags
+                    .contains(&ConditionTag::DisadvantageOnNextAttack)
+            })
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.weapon-mastery-sap-condition-missing",
+                message: format!(
+                    "weapon mastery option `{option_id}` uses Sap but the ruleset has no condition tagged for disadvantage on the next attack"
+                ),
+                path: None,
+            });
+        }
         if !valid {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,

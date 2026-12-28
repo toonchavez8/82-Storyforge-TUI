@@ -16,6 +16,7 @@ mod items_magic;
 mod maneuvers;
 mod quests;
 mod time_travel;
+mod weapon_mastery;
 mod world;
 
 // These values can span several events in one batch.
@@ -221,6 +222,9 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatCounterPrepared { .. }
             | GameEvent::CombatCounterResolved { .. } => {
                 combat_tactics::apply(&mut context, index, event)
+            }
+            GameEvent::CombatWeaponMasterySapApplied { .. } => {
+                weapon_mastery::apply(&mut context, index, event)
             }
             GameEvent::CombatBossPhaseChanged { .. }
             | GameEvent::CombatBossHealed { .. }

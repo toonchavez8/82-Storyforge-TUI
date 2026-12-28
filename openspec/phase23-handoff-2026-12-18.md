@@ -1,5 +1,21 @@
 # Phase 23 continuation handoff — 2026-12-18
 
+## Continuation update — 2026-12-28
+
+The pause described in this historical handoff has been superseded: the user
+resumed the long-term continuation. The current dependency order and goal are
+tracked in the [guide continuation](guide-continuation-00-28.md). The active
+workspace is `C:\Users\toonc\Dev\82-Storyforge-TUI`, branch
+`dev-miguel-system`; repository locations and versions below describe the
+earlier handoff state.
+
+Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.38` and its Wizard
+campaign is `0.1.7`. Sap now applies and replay-validates Disadvantage on the
+target's next attack roll after a hit; an isolated terminal playtest and
+workspace verification confirm the behavior. Six other Weapon Mastery
+properties remain open and 2024 Fighter entry remains gated. Save schema 11
+does not change.
+
 ## Goal and stopping point
 
 The user asked to advance Storyforge through Phase 23 / Guide 23 and version

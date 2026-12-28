@@ -1180,21 +1180,26 @@ ruleset / `.1.4` campaign saves upgrade to `.36` / `.1.5`; the save schema is
 unchanged. Fighter entry remains gated on weapon mastery. See the [Phase 5.2
 tasklist](tasklists/phase-05.2.md) for the playtest script and controls.
 
-## 2024 weapon mastery choices and Graze - 2026-12-23
+## 2024 weapon mastery choices, Graze, and Sap - 2026-12-28
 
 Phase 5.2 now stores six typed 2024 weapon mastery options and the Fighter's
 3/4/5/6-choice progression at levels 1, 4, 10, and 16. A long rest can replace
 one selected weapon while retaining the other choices. Graze applies the
 nonnegative attack ability modifier on a miss with a mastered weapon, and
-replay checks the result. The other mastery properties still need runtime
-support, so 2024 Fighter entry remains gated.
+replay checks the result. Sap applies Disadvantage to a target's next attack
+after a mastered weapon hits; replay checks the selected weapon and condition.
+The other six mastery properties still need runtime support, so 2024 Fighter
+entry remains gated. The 2024 SRD ruleset and Wizard campaign are now 0.1.38
+and 0.1.7; exact 0.1.37 / 0.1.6 saves are recognized without a schema change.
 
-An isolated 120x30 terminal run replaced Greatsword with Rapier, completed the
-long rest, and saved Rapier, Longsword, and Longbow under schema 11. `doctor`
-reported `ok` with ruleset `0.1.37` and campaign `0.1.6`. The full workspace
-suite passed 1,807 tests with 3 ignored. Formatting, locked workspace check,
-strict Clippy, strict SRD and W&W ruleset validation, Academy and 2024 Wizard
-campaign validation, and both campaign doctor checks passed. The [Phase 5.2
-tasklist](tasklists/phase-05.2.md) records the remaining runtime work and the
-[generic character playtest](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange)
-has the terminal controls.
+The disposable terminal playtest equipped a mastered Longsword, selected
+Weapon Strike from the scrollable Actions list, and hit the Practice Echo for
+6 damage. The saved combat log records Sap and the enemy's next attack roll
+with Disadvantage; relaunch resumed at round two. Focused core, content,
+save-migration, and TUI action-list tests pass. Formatting, locked workspace
+check, strict Clippy, the full all-features workspace test suite, strict
+2014/2024 SRD and W&W ruleset validation, strict Academy and 2024 Wizard
+campaign validation, and both campaign doctors pass. The [Phase 5.2 tasklist](tasklists/phase-05.2.md)
+records the six remaining properties. The [generic character exchange playtest](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange)
+and [Sap combat run](guide-05f-generic-character-playtest.md#2024-sap-weapon-mastery-combat-run)
+document both terminal workflows.

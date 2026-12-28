@@ -1692,6 +1692,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 mod tests {
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighting_styles;
+    mod weapon_mastery_sap;
 
     use std::{
         fs,
@@ -25361,10 +25362,7 @@ mod tests {
             let previous_fingerprints =
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
-            assert_eq!(
-                previous_fingerprints.len(),
-                if name.contains("2014") { 38 } else { 37 }
-            );
+            assert_eq!(previous_fingerprints.len(), 38);
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);
                 let mut state = GameState::new(campaign.manifest.entry_scene.clone());

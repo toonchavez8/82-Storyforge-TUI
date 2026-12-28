@@ -68,3 +68,19 @@ fn weapon_mastery_choice_rejects_an_item_without_a_mastery_property() {
             .any(|diagnostic| { diagnostic.code == "ruleset.invalid-weapon-mastery-option" })
     );
 }
+
+#[test]
+fn sap_mastery_requires_a_condition_for_the_target_next_attack() {
+    let mut ruleset = load_ruleset(&super::ruleset_path("dnd-5e-2024-srd")).unwrap();
+    ruleset.catalog.conditions.retain(|condition| {
+        !condition
+            .tags
+            .contains(&storyforge_core::ConditionTag::DisadvantageOnNextAttack)
+    });
+
+    assert!(
+        validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.weapon-mastery-sap-condition-missing"
+        })
+    );
+}

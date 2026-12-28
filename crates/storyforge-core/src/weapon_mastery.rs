@@ -6,8 +6,9 @@
 //! adding another save field.
 
 use crate::{
-    CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, ContentId, RuleValue,
-    RulesetCatalog,
+    CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, CombatCondition,
+    CombatTarget, ConditionTag, ContentId, EquipmentSlot, GameEvent, RuleValue, RulesetCatalog,
+    WeaponMasteryProperty,
 };
 
 const WEAPON_VALUE_KEY: &str = "weapon";
@@ -49,4 +50,49 @@ pub(crate) fn character_mastered_weapon(
         }
     }
     false
+}
+
+/// Builds a replayable Sap event when the selected weapon and ruleset support it.
+///
+/// Sap reuses the ruleset's next-attack condition tag, keeping duration and
+/// condition state in the existing serialized combat model.
+pub(crate) fn sap_application_event(
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+    weapon_id: &ContentId,
+    slot: EquipmentSlot,
+) -> Option<GameEvent> {
+    let weapon = catalog.items.iter().find(|item| item.id == *weapon_id)?;
+    if weapon
+        .weapon_profile
+        .as_ref()
+        .is_none_or(|profile| profile.mastery != Some(WeaponMasteryProperty::Sap))
+        || !character_mastered_weapon(character, catalog, weapon_id)
+    {
+        return None;
+    }
+    let definition = catalog.conditions.iter().find(|condition| {
+        condition
+            .tags
+            .contains(&ConditionTag::DisadvantageOnNextAttack)
+    })?;
+
+    Some(GameEvent::CombatWeaponMasterySapApplied {
+        slot,
+        weapon: weapon_id.clone(),
+        condition: CombatCondition {
+            appearance_description: None,
+            target: CombatTarget::Enemy,
+            condition: definition.id.clone(),
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining: 1,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        },
+    })
 }
