@@ -1119,7 +1119,11 @@ skill matching, psychic resistance, and expiry.
 
 The shared dispel resolver now applies the caster's ability-check penalties.
 The terminal route verifies disadvantage with Finite Incantatem and resumes
-the saved duel. Other specialized casting paths remain under review.
+the saved duel. A current-code audit found that higher-level dispels and
+Langlock interruptions are the specialized checks matching the Wands & Wizards
+condition modifiers; both use the shared roll and replay checks. Depulso's
+Strength (Athletics) contest has no matching Strength modifier in either W&W
+catalog. The audit is recorded in the [Phase 6 review](review-ledger.md).
 
 ## Draught of Peace antidote - 2026-12-23
 

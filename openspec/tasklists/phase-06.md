@@ -4029,7 +4029,7 @@ Open `c` to see Strength 21. Wait an hour to see the original score.
   tagged as Dementor fear. Validate the ruleset references and test both clocks.
 - [x] Verify the exact Academy .234 save upgrade and terminal brewing, use,
   resume, and the Charms Assessment disadvantage.
-- [ ] Extend the condition check modifier to specialized casting checks that
+- [x] Extend the condition check modifier to specialized casting checks that
   bypass the shared ability-check paths.
   - [x] Apply the configured casting ability, condition disadvantage, armor
     impairment, and exhaustion to higher-level dispel checks. Validate the
@@ -4039,6 +4039,14 @@ Open `c` to see Strength 21. Wait an hour to see the original score.
     Preserve the historical unmodified roll for older saved interruptions.
     Verify Foresight replacement and show the pending reaction in transcript
     mode as well as the interactive terminal.
+
+The audit of current specialized casting paths is complete. The Wands &
+Wizards profiles define Intelligence advantage for Baruffio's Brain Elixir and
+Intelligence/Wisdom disadvantage for Befuddlement Draught. Higher-level dispels
+and Langlock interruptions use the shared casting-check parameters and replay
+validation. The other modeled spell contest, Depulso's Strength (Athletics)
+check, has no matching Strength check modifier in these profiles. Revisit the
+audit when a new source-backed specialized check or condition modifier is added.
 
 Run `./scripts/prepare-befuddlement-draught-playtest.ps1` with a fresh
 destination. Brew with `b`, travel to Academy Grounds, and use the dose from

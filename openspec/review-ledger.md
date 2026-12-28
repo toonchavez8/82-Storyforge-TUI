@@ -3294,3 +3294,22 @@ Formatting, locked workspace check, strict Clippy, all 1,793 workspace tests,
 strict Academy, Wands & Wizards, and 2024 ruleset/campaign validation, and both
 campaign doctors passed. The isolated terminal playtest used the Longsword's
 d10 two-hand and d8 one-hand profiles, then resumed the saved duel.
+
+## Specialized casting check audit - 2026-12-28
+
+The standalone and embedded Wands & Wizards catalogs define check advantage
+for Intelligence under Baruffio's Brain Elixir and check disadvantage for
+Intelligence and Wisdom under Befuddlement Draught. The higher-level dispel
+resolver and Langlock's verbal interruption use the shared casting-check
+parameters; replay validates the same ability, modifiers, roll mode, and
+Foresight use. A source and call-site audit found no other current specialized
+spell check affected by these catalog rules. Depulso uses a Strength
+(Athletics) contest, and neither W&W profile defines a Strength check modifier
+for these conditions.
+
+Focused core casting-check regressions (5), multi-dispel Foresight/replay (1),
+and the TUI Langlock regression passed. Strict standalone W&W validation
+reported 0 warnings and 0 errors. The isolated 120x30 terminal route cast
+Finite Incantatem twice while Befuddlement was active, then quit and resumed at
+round 3 with both conditions and the reduced second-level slot count preserved.
+No implementation, content, or save schema changed in this audit.
