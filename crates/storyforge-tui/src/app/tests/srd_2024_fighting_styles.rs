@@ -8,7 +8,7 @@ fn previous_2024_fighting_style_release_preserves_saves_and_rejects_unknown_pack
     let predecessors =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset).unwrap();
     let (version, fingerprint) = predecessors.last().unwrap();
-    assert_eq!(*version, "0.1.35");
+    assert_eq!(*version, "0.1.36");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
         ruleset_fingerprint: fingerprint,
@@ -24,7 +24,7 @@ fn previous_2024_fighting_style_release_preserves_saves_and_rejects_unknown_pack
     ));
     let mut envelope = save_envelope(game.clone(), &previous[0].campaign_fingerprint);
     envelope.campaign_id = campaign.manifest.id.clone();
-    envelope.campaign_version = "0.1.4".into();
+    envelope.campaign_version = "0.1.5".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).into();
     envelope.ruleset_fingerprint = (*fingerprint).into();
@@ -47,7 +47,7 @@ fn previous_2024_fighting_style_release_preserves_saves_and_rejects_unknown_pack
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.5");
+    assert_eq!(envelope.campaign_version, "0.1.6");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);

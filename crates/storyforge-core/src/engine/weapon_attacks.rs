@@ -6,7 +6,7 @@ use super::{
     WeaponStrikeReplayContext, ability_modifier, active_character_features,
     apply_exhaustion_d20_penalty, apply_weapon_damage_floor, attack_hits,
     condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
-    derive_current_character, duel_armor_class, equipped_weapon_profile_in_slot,
+    derive_current_character, duel_armor_class, equipped_weapon_item_in_slot,
     exhaustion_effects_for_target, foresight_combat, proficiency_bonus,
     replayed_weapon_damage_total, rng_from_state, roll_dice, selected_damage_die,
     typed_damage_adjustments, unarmed_strike_damage_bonus, unarmed_strike_damage_request,
@@ -115,7 +115,8 @@ pub(super) fn weapon_strike_replay_context<'rules>(
     slot: crate::EquipmentSlot,
 ) -> Option<WeaponStrikeReplayContext<'rules>> {
     let combat = state.combat.as_ref()?;
-    let profile = equipped_weapon_profile_in_slot(state, ruleset_catalog, slot)?;
+    let item = equipped_weapon_item_in_slot(state, ruleset_catalog, slot)?;
+    let profile = item.weapon_profile.as_ref()?;
     let character = state
         .player_character
         .as_ref()
@@ -172,6 +173,7 @@ pub(super) fn weapon_strike_replay_context<'rules>(
     .ok()?;
     Some(WeaponStrikeReplayContext {
         profile,
+        weapon_item_id: &item.id,
         ability_modifier,
         attack_modifier,
         attack_mode,
@@ -201,30 +203,32 @@ pub(super) fn weapon_strike_damage_is_valid(
     if adjustment.damage_type != context.profile.damage_type {
         return false;
     }
-    let Some((attack_index, attack_roll)) = events
+    let Some(attack) = events
         .iter()
         .take(damage_event_index)
         .enumerate()
         .rev()
         .find_map(|(index, event)| {
             let roll = foresight_combat::attack_roll(event)?;
-            (roll.request.label == "Weapon strike attack").then_some((index, roll))
+            (roll.request.label == "Weapon strike attack")
+                .then_some(WeaponStrikeAttackRoll { index, roll })
         })
     else {
         return false;
     };
-    let Some((damage_index, damage_roll)) = events
-        .iter()
-        .take(damage_event_index)
-        .enumerate()
-        .rev()
-        .find_map(|(index, event)| match event {
-            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
-                Some((index, roll.as_ref()))
-            }
-            _ => None,
-        })
-    else {
+    let damage_roll = weapon_strike_damage_roll(events, attack.index, damage_event_index);
+    if !attack_hits(attack.roll, context.enemy_ac) {
+        return graze_miss_damage_is_valid(
+            state,
+            ruleset_catalog,
+            events,
+            damage_event_index,
+            adjustment,
+            &attack,
+            &context,
+        );
+    }
+    let Some((damage_index, damage_roll)) = damage_roll else {
         return false;
     };
     let damage_die_offset = weapon_damage_die_offset(events, damage_index);
@@ -234,14 +238,14 @@ pub(super) fn weapon_strike_damage_is_valid(
     {
         return false;
     }
-    if attack_index >= damage_index
+    if attack.index >= damage_index
         || !weapon_strike_attack_roll_is_valid(
             state,
             events,
-            attack_index,
+            attack.index,
             damage_index,
             damage_event_index,
-            attack_roll,
+            attack.roll,
             &context,
         )
     {
@@ -251,7 +255,7 @@ pub(super) fn weapon_strike_damage_is_valid(
         state,
         ruleset_catalog,
         &context,
-        attack_roll,
+        attack.roll,
         slot,
         mode.two_handed_grip,
     );
@@ -278,6 +282,60 @@ pub(super) fn weapon_strike_damage_is_valid(
         damage_roll,
     )
     .is_some_and(|total| adjustment.rolled_damage == i32::from(total.max(0)))
+}
+
+fn graze_miss_damage_is_valid(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    events: &[GameEvent],
+    damage_event_index: usize,
+    adjustment: &crate::CombatDamageAdjustment,
+    attack: &WeaponStrikeAttackRoll<'_>,
+    context: &WeaponStrikeReplayContext<'_>,
+) -> bool {
+    let mastered_graze = context.profile.mastery == Some(crate::WeaponMasteryProperty::Graze)
+        && state.character.as_ref().is_some_and(|character| {
+            crate::weapon_mastery::character_mastered_weapon(
+                character,
+                ruleset_catalog,
+                context.weapon_item_id,
+            )
+        });
+    let has_weapon_damage_roll =
+        weapon_strike_damage_roll(events, attack.index, damage_event_index).is_some();
+    mastered_graze
+        && !has_weapon_damage_roll
+        && weapon_strike_attack_roll_is_valid(
+            state,
+            events,
+            attack.index,
+            damage_event_index,
+            damage_event_index,
+            attack.roll,
+            context,
+        )
+        && adjustment.rolled_damage == i32::from(context.ability_modifier.max(0))
+}
+
+struct WeaponStrikeAttackRoll<'events> {
+    index: usize,
+    roll: &'events crate::DiceRoll,
+}
+
+fn weapon_strike_damage_roll(
+    events: &[GameEvent],
+    attack_index: usize,
+    damage_event_index: usize,
+) -> Option<(usize, &crate::DiceRoll)> {
+    events[attack_index + 1..damage_event_index]
+        .iter()
+        .enumerate()
+        .find_map(|(offset, event)| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+                Some((attack_index + 1 + offset, roll.as_ref()))
+            }
+            _ => None,
+        })
 }
 
 struct WeaponStrikeDamageReplayMode {

@@ -1,0 +1,55 @@
+//! Validate typed weapon references in Weapon Mastery choice categories.
+
+use storyforge_core::{CharacterChoiceKind, CreationCategoryDefinition, RuleValue};
+
+use super::{Diagnostic, LoadedRuleset, Severity};
+
+pub(super) fn validate_category(
+    ruleset: &LoadedRuleset,
+    category: &CreationCategoryDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if category.kind != CharacterChoiceKind::WeaponMastery {
+        return;
+    }
+
+    let mut mastered_items = std::collections::BTreeSet::new();
+    for option_id in &category.options {
+        let option = ruleset
+            .catalog
+            .options
+            .iter()
+            .find(|option| option.id == *option_id && option.category == category.id);
+        let item_id = option
+            .filter(|option| option.effects.is_empty() && option.features.is_empty())
+            .filter(|option| option.values.len() == 1)
+            .and_then(|option| option.values.get("weapon"))
+            .and_then(|value| match value {
+                RuleValue::Id(id) => Some(id),
+                _ => None,
+            });
+        let item = item_id.and_then(|item_id| {
+            ruleset
+                .catalog
+                .items
+                .iter()
+                .find(|item| &item.id == item_id)
+        });
+        let valid = item.is_some_and(|item| {
+            item.weapon_profile
+                .as_ref()
+                .is_some_and(|profile| profile.mastery.is_some())
+        }) && item_id.is_some_and(|id| mastered_items.insert(id.clone()));
+        if !valid {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-weapon-mastery-option",
+                message: format!(
+                    "weapon mastery option `{option_id}` in category `{}` must reference one unique weapon item with a mastery property",
+                    category.id
+                ),
+                path: None,
+            });
+        }
+    }
+}

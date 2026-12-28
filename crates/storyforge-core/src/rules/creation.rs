@@ -31,6 +31,8 @@ pub enum CharacterChoiceKind {
     Spell,
     /// Metamagic option learned through class progression.
     Metamagic,
+    /// Weapon kinds whose mastery properties are available to the character.
+    WeaponMastery,
     /// Alignment selection.
     Alignment,
     /// Ruleset-defined category with no shared special behavior.

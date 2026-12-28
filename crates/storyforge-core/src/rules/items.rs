@@ -101,6 +101,34 @@ pub struct WeaponProfile {
     /// Whether attacks with this weapon count as magical for damage resistance.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub magical: bool,
+    /// Weapon mastery property that may be used by a character who selected
+    /// this weapon kind through a Weapon Mastery choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mastery: Option<WeaponMasteryProperty>,
+}
+
+/// One mastery property printed in the 2024 SRD weapon table.
+///
+/// The enum records source-backed weapon metadata. Runtime support is checked
+/// separately so a pack cannot imply that an unimplemented property resolves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WeaponMasteryProperty {
+    /// Hit a second nearby creature after a melee hit.
+    Cleave,
+    /// Deal the attack ability modifier as weapon damage on a miss.
+    Graze,
+    /// Fold the Light property's extra attack into the Attack action.
+    Nick,
+    /// Push a creature away on a hit.
+    Push,
+    /// Impose Disadvantage on the target's next attack after a hit.
+    Sap,
+    /// Reduce the target's Speed after dealing weapon damage.
+    Slow,
+    /// Force a Constitution save to avoid Prone after a hit.
+    Topple,
+    /// Gain Advantage on the next attack against a creature after a hit.
+    Vex,
 }
 
 impl WeaponProfile {

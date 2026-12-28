@@ -144,6 +144,15 @@ pub(super) fn equipped_weapon_profile_in_slot<'a>(
     ruleset_catalog: &'a RulesetCatalog,
     slot: crate::EquipmentSlot,
 ) -> Option<&'a crate::WeaponProfile> {
+    equipped_weapon_item_in_slot(state, ruleset_catalog, slot)
+        .and_then(|item| item.weapon_profile.as_ref())
+}
+
+pub(super) fn equipped_weapon_item_in_slot<'a>(
+    state: &GameState,
+    ruleset_catalog: &'a RulesetCatalog,
+    slot: crate::EquipmentSlot,
+) -> Option<&'a crate::ItemDefinition> {
     let instance_id = state.equipment.equipped_in(slot)?;
     let instance = state.inventory.unique_items().get(&instance_id)?;
     let item = ruleset_catalog
@@ -153,8 +162,7 @@ pub(super) fn equipped_weapon_profile_in_slot<'a>(
     let inventory = item.inventory.as_ref()?;
     (inventory.stack_limit.is_none()
         && inventory.equipment_slot == Some(crate::EquipmentSlot::Weapon))
-    .then_some(item.weapon_profile.as_ref())
-    .flatten()
+    .then_some(item)
 }
 
 pub(super) fn two_weapon_offhand_profile<'a>(

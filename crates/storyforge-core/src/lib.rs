@@ -51,6 +51,7 @@ mod secret;
 mod state;
 mod substance;
 mod vision;
+mod weapon_mastery;
 mod world;
 
 pub use aging::{AgingState, MagicalAging, TemporaryAge};
@@ -243,7 +244,7 @@ pub use rules::{
     SpellConditionDurationOverride, SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant,
     SpellReactionTrigger, SpellSlotProgression, SpellTag, SpellTargets, SpellUpcastStep,
     StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, TimedItemCondition,
-    WeaponProfile,
+    WeaponMasteryProperty, WeaponProfile,
 };
 pub use school::{
     ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,

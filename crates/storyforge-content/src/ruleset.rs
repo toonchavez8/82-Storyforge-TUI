@@ -25,6 +25,7 @@ mod profiles;
 mod references;
 mod spell_inspection;
 mod spells;
+mod weapon_mastery;
 use effects::validate_effects;
 use formulas::{validate_derived_cycles, validate_formula};
 use profiles::{
@@ -995,6 +996,8 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 
 #[cfg(test)]
 mod tests {
+    mod weapon_mastery_tests;
+
     use std::{
         collections::BTreeSet,
         path::{Path, PathBuf},
@@ -3624,8 +3627,13 @@ mod tests {
             let row = fighter
                 .progression_at(class_level)
                 .expect("every later Fighter level should have a progression row");
-            assert_eq!(row.feature_choices.len(), 1);
-            let grant = &row.feature_choices[0];
+            let style_choices: Vec<_> = row
+                .feature_choices
+                .iter()
+                .filter(|grant| grant.category.as_str() == "srd2024.category.fighting-style")
+                .collect();
+            assert_eq!(style_choices.len(), 1);
+            let grant = style_choices[0];
             assert_eq!(grant.category.as_str(), "srd2024.category.fighting-style");
             assert_eq!((grant.minimum, grant.maximum), (0, 1));
             assert!(grant.replace_existing);
@@ -7611,6 +7619,7 @@ mod tests {
                 two_handed: false,
                 proficiency: ContentId::new("test.weapon.simple").unwrap(),
                 magical: false,
+                mastery: None,
             }),
         });
 

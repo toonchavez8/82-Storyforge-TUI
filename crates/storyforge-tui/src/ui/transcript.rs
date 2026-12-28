@@ -336,8 +336,8 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
             let heading = match draft.as_ref().map(|draft| draft.mode) {
                 Some(LongRestMode::PreviousCantrip) => "Cantrip to replace",
                 Some(LongRestMode::ReplacementCantrip) => "New cantrip",
-                Some(LongRestMode::PreviousMastery) => "Mastered spell to replace",
-                Some(LongRestMode::ReplacementMastery) => "New mastered spell",
+                Some(LongRestMode::PreviousMastery) => "Mastery to replace",
+                Some(LongRestMode::ReplacementMastery) => "New mastery",
                 _ => "Long rest",
             };
             View {

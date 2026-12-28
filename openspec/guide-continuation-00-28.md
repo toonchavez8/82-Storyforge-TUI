@@ -1179,3 +1179,22 @@ level 2, and resumes with the upgraded save passing doctor. Exact `.35`
 ruleset / `.1.4` campaign saves upgrade to `.36` / `.1.5`; the save schema is
 unchanged. Fighter entry remains gated on weapon mastery. See the [Phase 5.2
 tasklist](tasklists/phase-05.2.md) for the playtest script and controls.
+
+## 2024 weapon mastery choices and Graze - 2026-12-23
+
+Phase 5.2 now stores six typed 2024 weapon mastery options and the Fighter's
+3/4/5/6-choice progression at levels 1, 4, 10, and 16. A long rest can replace
+one selected weapon while retaining the other choices. Graze applies the
+nonnegative attack ability modifier on a miss with a mastered weapon, and
+replay checks the result. The other mastery properties still need runtime
+support, so 2024 Fighter entry remains gated.
+
+An isolated 120x30 terminal run replaced Greatsword with Rapier, completed the
+long rest, and saved Rapier, Longsword, and Longbow under schema 11. `doctor`
+reported `ok` with ruleset `0.1.37` and campaign `0.1.6`. The full workspace
+suite passed 1,807 tests with 3 ignored. Formatting, locked workspace check,
+strict Clippy, strict SRD and W&W ruleset validation, Academy and 2024 Wizard
+campaign validation, and both campaign doctor checks passed. The [Phase 5.2
+tasklist](tasklists/phase-05.2.md) records the remaining runtime work and the
+[generic character playtest](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange)
+has the terminal controls.

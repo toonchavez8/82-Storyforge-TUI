@@ -1215,6 +1215,8 @@ pub(crate) struct LongRestDraft {
     pub(crate) mode: LongRestMode,
     pub(crate) exchange: Option<LongRestCantripExchange>,
     pub(crate) mastery_exchange: Option<LongRestMasteryExchange>,
+    // Spell exchanges update prepared spells; weapon exchanges only update selections.
+    mastery_exchange_is_spell: bool,
     mastery_replacement_was_prepared: bool,
     previous_cantrip: Option<ContentId>,
     previous_mastery: Option<(ContentId, ContentId)>,
@@ -1252,6 +1254,14 @@ pub(crate) enum LongRestMode {
     ReplacementCantrip,
     PreviousMastery,
     ReplacementMastery,
+}
+
+/// Choice text shown by the shared long-rest spell and weapon mastery flow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LongRestMasteryOption {
+    pub(crate) id: ContentId,
+    pub(crate) title: String,
+    pub(crate) description: String,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -5929,7 +5939,7 @@ mod tests {
         let action = app
             .long_rest_transcript_actions()
             .iter()
-            .position(|label| label == "Exchange one mastered spell")
+            .position(|label| label == "Exchange one mastery choice")
             .unwrap();
         assert!(app.transcript_select(action));
         assert_eq!(
@@ -6070,6 +6080,89 @@ mod tests {
             .unwrap();
         assert_eq!(loaded.payload.game.character, app.engine.state().character);
         fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
+    fn weapon_mastery_exchange_preserves_other_choices_in_the_terminal_flow() {
+        use crate::action::UiAction;
+
+        let (mut app, _save_dir) = scholar_fixture();
+        let campaign = app.campaign.as_ref().unwrap();
+        let catalog = campaign.ruleset.catalog.clone();
+        let mastery_category = ContentId::new("srd2024.category.weapon-mastery").unwrap();
+        let greatsword = ContentId::new("srd2024.option.mastery-greatsword").unwrap();
+        let longsword = ContentId::new("srd2024.option.mastery-longsword").unwrap();
+        let longbow = ContentId::new("srd2024.option.mastery-longbow").unwrap();
+        let rapier = ContentId::new("srd2024.option.mastery-rapier").unwrap();
+        let mut state = app.engine.state().clone();
+        state.world = Some(WorldState::new(
+            ContentId::new("glass.location.library").unwrap(),
+            true,
+            Vec::new(),
+        ));
+        state.character.as_mut().unwrap().selections.insert(
+            mastery_category.clone(),
+            vec![greatsword.clone(), longsword.clone(), longbow.clone()],
+        );
+        app.engine = campaign_engine(state, campaign).unwrap();
+        let before_rest = app.engine.state().clone();
+
+        app.update(UiAction::Rest);
+        let action = app
+            .long_rest_transcript_actions()
+            .iter()
+            .position(|label| label == "Exchange one mastery choice")
+            .unwrap();
+        assert!(app.transcript_select(action));
+        let previous_index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|option| option.id == greatsword)
+            .unwrap();
+        assert!(app.transcript_select(previous_index));
+        let replacement_index = app
+            .long_rest_mastery_options()
+            .iter()
+            .position(|option| option.id == rapier)
+            .unwrap();
+        assert!(app.transcript_select(replacement_index));
+        let exchange = app
+            .long_rest
+            .as_ref()
+            .unwrap()
+            .mastery_exchange
+            .clone()
+            .unwrap();
+        assert_eq!(exchange.previous, greatsword);
+        assert_eq!(exchange.replacement, rapier);
+        assert_eq!(app.engine.state(), &before_rest);
+        assert_eq!(
+            app.long_rest.as_ref().unwrap().spells,
+            before_rest
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .prepared_spells
+        );
+
+        app.update(UiAction::Rest);
+        assert_eq!(app.screen, Screen::Story, "{:?}", app.creation_message);
+        let selections =
+            &app.engine.state().character.as_ref().unwrap().selections[&mastery_category];
+        assert_eq!(selections, &[rapier, longsword, longbow]);
+
+        let events = &app.engine.state().event_log[before_rest.event_log.len()..];
+        let mut replay = before_rest;
+        storyforge_core::apply_events_with_magic_rules(
+            &mut replay,
+            events,
+            &InventoryRules::new(),
+            &storyforge_core::LootRules::default(),
+            &catalog,
+            &storyforge_core::MagicRules::default(),
+        );
+        assert_eq!(replay.character, app.engine.state().character);
     }
 
     #[test]
@@ -25270,7 +25363,7 @@ mod tests {
                     .expect("the current SRD packs should list exact predecessors");
             assert_eq!(
                 previous_fingerprints.len(),
-                if name.contains("2014") { 38 } else { 36 }
+                if name.contains("2014") { 38 } else { 37 }
             );
             for (previous_version, previous_ruleset) in previous_fingerprints {
                 let previous_campaign = campaign.fingerprint_with_ruleset(previous_ruleset);

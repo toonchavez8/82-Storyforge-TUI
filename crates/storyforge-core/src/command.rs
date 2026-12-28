@@ -39,14 +39,14 @@ pub struct LongRestCantripExchange {
     pub replacement: ContentId,
 }
 
-/// One mastered spell exchanged for another from the same choice category.
+/// One mastered spell or weapon kind exchanged for another in its category.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LongRestMasteryExchange {
-    /// The granted spell-choice category.
+    /// The granted Spell Mastery or Weapon Mastery category.
     pub category: ContentId,
-    /// The currently mastered spell.
+    /// The currently mastered option.
     pub previous: ContentId,
-    /// The eligible spell of the same level to master instead.
+    /// The eligible replacement option to master instead.
     pub replacement: ContentId,
 }
 
@@ -377,7 +377,7 @@ pub enum GameCommand {
     RestWithMasteryExchange {
         /// Prepared spells after the exchange, when applicable.
         spells: Option<Vec<ContentId>>,
-        /// The mastered spell to replace.
+        /// The mastered spell or weapon kind to replace.
         exchange: LongRestMasteryExchange,
         /// An independently permitted class cantrip exchange.
         cantrip: Option<LongRestCantripExchange>,

@@ -399,9 +399,10 @@ mod character_events;
 use character_events::{append_character_recipe_events, append_harm_ended_condition_events};
 mod duel_equipment;
 use duel_equipment::{
-    append_combat_end, duel_stand_cost, equipped_weapon_profile, equipped_weapon_profile_in_slot,
-    is_prone, player_duel_speed, two_weapon_offhand_profile, versatile_two_handed_attack_allowed,
-    within_basic_duel_range, within_melee_duel_range, within_weapon_duel_range,
+    append_combat_end, duel_stand_cost, equipped_weapon_item_in_slot, equipped_weapon_profile,
+    equipped_weapon_profile_in_slot, is_prone, player_duel_speed, two_weapon_offhand_profile,
+    versatile_two_handed_attack_allowed, within_basic_duel_range, within_melee_duel_range,
+    within_weapon_duel_range,
 };
 mod combat_actions;
 mod crafting_previews;
@@ -1591,6 +1592,7 @@ enum CraftingInput {
 
 struct WeaponStrikeReplayContext<'rules> {
     profile: &'rules crate::WeaponProfile,
+    weapon_item_id: &'rules crate::ContentId,
     ability_modifier: i16,
     attack_modifier: i16,
     attack_mode: crate::RollMode,
@@ -1817,6 +1819,7 @@ pub use replay::{
 mod tests {
     mod level_up_style_replacement_tests;
     mod weapon_damage_floor_tests;
+    mod weapon_mastery_tests;
 
     use super::{roll_attack_with_mode, scene_condition_matches};
     use rand::{RngCore, SeedableRng};
@@ -29846,6 +29849,7 @@ mod tests {
                 two_handed: false,
                 proficiency: proficiency.clone(),
                 magical: false,
+                mastery: None,
             }),
         });
         let mut character = CharacterAggregate::new(

@@ -1168,11 +1168,11 @@ pub enum GameEvent {
         /// The requested class cantrip exchange.
         exchange: crate::LongRestCantripExchange,
     },
-    /// Begins a replay-checked long rest that replaces a mastered spell.
+    /// Begins a replay-checked long rest that replaces one mastery choice.
     LongRestMasteryExchange {
         /// Prepared spells after the exchange, when applicable.
         spells: Option<Vec<ContentId>>,
-        /// The mastered spell exchange.
+        /// The mastered spell or weapon-kind exchange.
         exchange: crate::LongRestMasteryExchange,
         /// An independently permitted class cantrip exchange.
         cantrip: Option<crate::LongRestCantripExchange>,

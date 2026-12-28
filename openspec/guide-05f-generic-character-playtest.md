@@ -54,6 +54,32 @@ after validation succeeds.
 - Point two derived definitions at one another and confirm derivation reports a
   cycle instead of recursing indefinitely.
 
+## 2024 weapon mastery exchange
+
+Prepare the isolated Wizard save with three mastered weapons:
+
+```powershell
+./scripts/prepare-2024-weapon-mastery-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-weapon-mastery-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-weapon-mastery-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-weapon-mastery-playtest
+```
+
+Press `r` to start a long rest. Choose the weapon mastery exchange, select
+Greatsword, then select Rapier. Finish the rest with `r`. The selected mastery
+list should now contain Rapier, Longsword, and Longbow. Reopen the character
+sheet with `c`, quit, and relaunch the same isolated pack to confirm the choice
+survived resume. The terminal exchange does not change the spellbook.
+
+Core tests verify that a mastered Greatsword's Graze applies the Strength
+modifier on a miss and that replay accepts the event. An unmastered Graze
+weapon deals no miss damage. Other mastery properties are listed in the
+catalog but do not yet resolve at runtime, so this playtest does not enable
+2024 Fighter entry. The source rules are in the [Fighter progression on page
+47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
+[mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
+and [weapon table on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91).
+
 ## Manual character creation and spell-order run (2026-12-02)
 
 In an isolated 80x24 copy of Academy, completed a new level-one character through Review and entered the arrival scene. The wizard presented starting cantrips and level-one known spells after the Wand and other required selections, directly before Review. The character had four cantrips, three known level-one spells, and two first-level slots. After quitting and relaunching the same copy, the character resumed at the arrival scene and the spellbook retained those spells under the W&W known-spell policy. Save schema 11 remained in use. This run verifies creation order and resume behavior; it does not complete the separate Stupefy combat checklist because Stupefy is a level-2 spell.

@@ -5,7 +5,7 @@ use super::{
     ProficiencyDomain, ability_modifier, append_enemy_turn, append_offhand_weapon_attack,
     apply_exhaustion_d20_penalty, attack_action_attack_count, attack_hits,
     condition_prevents_actions, configured_ability_modifier, damage_after_typed_adjustments,
-    duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_profile,
+    duel_armor_class, equipped_weapon_attack_bonus, equipped_weapon_item_in_slot,
     exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
     rejected_command, roll_weapon_damage, roll_weapon_damage_selected, typed_damage_adjustments,
     weapon_damage_floor, weapon_damage_reroll_threshold, weapon_strike_attack_mode,
@@ -40,7 +40,14 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             if condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog) {
                 return rejected_command("the caster cannot act while incapacitated".to_owned());
             }
-            let Some(profile) = equipped_weapon_profile(state, ruleset_catalog) else {
+            let Some(weapon_item) =
+                equipped_weapon_item_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
+            else {
+                return rejected_command(
+                    "an equipped weapon with a valid profile is required".to_owned(),
+                );
+            };
+            let Some(profile) = weapon_item.weapon_profile.as_ref() else {
                 return rejected_command(
                     "an equipped weapon with a valid profile is required".to_owned(),
                 );
@@ -216,6 +223,43 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                                 "a selected damage die was not rolled by this attack".to_owned(),
                             );
                         }
+                        return events;
+                    }
+                } else if profile.mastery == Some(crate::WeaponMasteryProperty::Graze)
+                    && state.character.as_ref().is_some_and(|character| {
+                        crate::weapon_mastery::character_mastered_weapon(
+                            character,
+                            ruleset_catalog,
+                            &weapon_item.id,
+                        )
+                    })
+                {
+                    // Graze uses only the attack ability modifier, so style
+                    // damage bonuses and weapon damage dice do not apply.
+                    let rolled_damage = i32::from(ability_modifier.max(0));
+                    let damage_before_cap = damage_after_typed_adjustments(
+                        rolled_damage,
+                        defenses.multiplier,
+                        false,
+                        defenses.resisted,
+                        defenses.immune,
+                    );
+                    let amount = damage_before_cap.min(remaining_enemy_hp);
+                    remaining_enemy_hp = remaining_enemy_hp.saturating_sub(amount).max(0);
+                    events.push(GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        amount,
+                        remaining_hp: remaining_enemy_hp,
+                        concentration_save: None,
+                        damage_adjustment: Some(Box::new(crate::CombatDamageAdjustment {
+                            damage_type: profile.damage_type.clone(),
+                            rolled_damage,
+                            resisted: defenses.resisted,
+                            vulnerable: defenses.vulnerable,
+                            immune: defenses.immune,
+                        })),
+                    });
+                    if remaining_enemy_hp == 0 {
                         return events;
                     }
                 }

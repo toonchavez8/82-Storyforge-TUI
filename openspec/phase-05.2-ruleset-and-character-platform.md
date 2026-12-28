@@ -673,3 +673,28 @@ against modeled spell conditions on a creature within 120 feet.
 
 Ruleset 0.1.38 accepts exact 0.1.37 saves. Object and independent magical-effect
 targets remain open for both editions.
+
+## 2024 weapon mastery choices and Graze
+
+Ruleset 0.1.37 and campaign 0.1.6 add six Weapon Mastery choices and the
+Fighter's 3/4/5/6-choice progression at levels 1/4/10/16. Weapon profiles carry
+typed mastery metadata, and content validation requires each choice to point
+to a unique item with a mastery property. The existing character selection map
+stores the choices, so this change adds no save field. A long rest can exchange
+one mastered weapon while retaining the other choices; replay checks the
+exchange. Exact 0.1.36 / 0.1.5 saves migrate to the new pack fingerprints.
+
+Graze is the only mastery property implemented in combat so far. A missed
+attack with a selected Graze weapon deals the nonnegative attack ability
+modifier, with no weapon dice or other damage bonuses. Replay verifies the
+weapon selection, attack miss, and recorded damage. Cleave, Nick, Push, Sap,
+Slow, Topple, and Vex still need runtime support, so 2024 Fighter entry remains
+gated. The [2024 SRD Fighter progression on page
+47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
+[mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
+and [weapon properties on page 91](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=91)
+define these rules.
+
+Run the isolated terminal flow with
+`./scripts/prepare-2024-weapon-mastery-playtest.ps1`. The detailed controls are
+in the [generic character playtest guide](guide-05f-generic-character-playtest.md#2024-weapon-mastery-exchange).

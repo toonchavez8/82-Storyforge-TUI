@@ -61,6 +61,16 @@ their first class level. The existing save field can store those rolls.
     save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
   - [ ] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
+    - [x] Add typed weapon-property metadata, six selectable weapon options,
+      catalog reference validation, and Fighter mastery progression at levels
+      1, 4, 10, and 16 (3, 4, 5, and 6 choices).
+    - [x] Allow one selected weapon mastery to be exchanged during a long rest;
+      preserve the remaining choices and validate the exchange on replay.
+    - [x] Apply and replay-check Graze on a miss with a mastered weapon. The
+      miss deals only the nonnegative attack ability modifier.
+    - [ ] Implement the remaining mastery properties before enabling 2024
+      Fighter entry. The current six catalog options carry source properties,
+      but only Graze resolves at runtime.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -77,11 +87,12 @@ and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on weapon mastery, and combined casting remains open. The 2024 SRD catalog
-models the Longsword's 1d8 one-hand and 1d10 two-hand damage; its grip is stored
-on each combat action so existing saves need no equipment-grip migration. The
-2024 ruleset and Wizard campaign advanced to 0.1.36 and 0.1.5. The exact
-0.1.35 / 0.1.4 predecessor is registered for save upgrades.
+remains gated on the remaining weapon mastery runtime properties, and combined
+casting remains open. The 2024 SRD catalog models the Longsword's 1d8 one-hand
+and 1d10 two-hand damage; its grip is stored on each combat action so existing
+saves need no equipment-grip migration. The 2024 ruleset and Wizard campaign
+advanced to 0.1.37 and 0.1.6. The exact 0.1.36 / 0.1.5 predecessor is
+registered for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
 
@@ -323,8 +334,8 @@ Quit and relaunch to confirm the hit points and remaining use.
   features, item tags, critical damage, and replay.
 - [x] Validate the feature's bonus and retain the exact 0.1.24 save predecessor.
 
-The equipment model supports one weapon slot. Additional styles and 2024
-weapon mastery choices remain open.
+The equipment model supports one primary weapon slot. Additional Fighting Style
+support and runtime handling for most 2024 weapon mastery properties remain open.
 
 ## 2024 Heroic Inspiration for active scene checks
 

@@ -231,6 +231,9 @@ pub(super) fn validate(
                 });
             }
         }
+        if category.kind == CharacterChoiceKind::WeaponMastery {
+            super::weapon_mastery::validate_category(ruleset, category, diagnostics);
+        }
     }
 
     for step in &ruleset.catalog.creation_steps {

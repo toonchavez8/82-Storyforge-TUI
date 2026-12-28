@@ -347,13 +347,13 @@ pub(super) fn render_long_rest_screen(frame: &mut Frame, area: Rect, app: &App) 
         details.push("x  Exchange one cantrip".to_owned());
     }
     if app.long_rest_mastery_available() && draft.mastery_exchange.is_none() {
-        details.push("y  Exchange one mastered spell".to_owned());
+        details.push("y  Exchange one mastery choice".to_owned());
     }
     if let Some(exchange) = &draft.exchange {
         details.push(format!(
             "Exchange {} for {}",
-            app.long_rest_spell_title(&exchange.previous),
-            app.long_rest_spell_title(&exchange.replacement)
+            app.long_rest_mastery_title(&exchange.previous),
+            app.long_rest_mastery_title(&exchange.replacement)
         ));
         details.push("Backspace  Clear exchange".to_owned());
     }
@@ -399,25 +399,31 @@ pub(super) fn render_long_rest_exchange(
         draft.mode,
         LongRestMode::PreviousMastery | LongRestMode::ReplacementMastery
     );
-    let options = if mastery {
+    let options: Vec<_> = if mastery {
         app.long_rest_mastery_options()
+            .into_iter()
+            .map(|option| (option.title, option.description))
+            .collect()
     } else {
         app.long_rest_cantrip_options()
+            .into_iter()
+            .map(|spell| (spell.title.clone(), spell.description.clone()))
+            .collect()
     };
     let list = options
         .iter()
         .enumerate()
-        .map(|(index, spell)| {
+        .map(|(index, (title, _))| {
             let cursor = if index == draft.selected { '>' } else { ' ' };
-            format!("{cursor} {}", spell.title)
+            format!("{cursor} {title}")
         })
         .collect::<Vec<_>>()
         .join("\n");
     let title = match draft.mode {
         LongRestMode::PreviousCantrip => "Cantrip to Replace",
         LongRestMode::ReplacementCantrip => "New Cantrip",
-        LongRestMode::PreviousMastery => "Mastered Spell to Replace",
-        LongRestMode::ReplacementMastery => "New Mastered Spell",
+        LongRestMode::PreviousMastery => "Mastery to Replace",
+        LongRestMode::ReplacementMastery => "New Mastery",
         LongRestMode::Preparation => "Prepare Spells",
     };
     render_pane_with_selected_line(
@@ -433,18 +439,14 @@ pub(super) fn render_long_rest_exchange(
         },
     );
     let mut details = vec!["Enter  Select · Esc  Return".to_owned()];
-    if let Some(spell) = options.get(draft.selected) {
-        details.extend([
-            String::new(),
-            spell.title.clone(),
-            spell.description.clone(),
-        ]);
+    if let Some((title, description)) = options.get(draft.selected) {
+        details.extend([String::new(), title.clone(), description.clone()]);
     }
     render_pane(
         frame,
         details_area,
         if mastery {
-            "Spell Mastery Exchange"
+            "Mastery Exchange"
         } else {
             "Cantrip Exchange"
         },

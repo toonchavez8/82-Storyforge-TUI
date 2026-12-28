@@ -2,8 +2,8 @@
 
 use super::{
     App, BTreeMap, ContentId, GameCommand, GameEvent, LongRestCantripExchange, LongRestDraft,
-    LongRestMode, Screen, ShortRestDraft, ShortRestMode, SpellDefinition, SpellPreparation,
-    UiAction,
+    LongRestMasteryOption, LongRestMode, Screen, ShortRestDraft, ShortRestMode, SpellDefinition,
+    SpellPreparation, UiAction,
 };
 
 impl App {
@@ -33,6 +33,23 @@ impl App {
                     .find(|spell| &spell.id == id)
             })
             .map_or_else(|| id.to_string(), |spell| spell.title.clone())
+    }
+
+    pub(crate) fn long_rest_mastery_title(&self, id: &ContentId) -> String {
+        self.campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .options
+                    .iter()
+                    .find(|option| &option.id == id)
+            })
+            .map_or_else(
+                || self.long_rest_spell_title(id),
+                |option| option.title.clone(),
+            )
     }
 
     pub(crate) fn long_rest_cantrip_options(&self) -> Vec<&SpellDefinition> {
@@ -67,7 +84,7 @@ impl App {
         !self.engine.long_rest_cantrip_exchanges().is_empty()
     }
 
-    pub(crate) fn long_rest_mastery_options(&self) -> Vec<&SpellDefinition> {
+    pub(crate) fn long_rest_mastery_options(&self) -> Vec<LongRestMasteryOption> {
         let Some(draft) = &self.long_rest else {
             return Vec::new();
         };
@@ -78,11 +95,11 @@ impl App {
         campaign
             .ruleset
             .catalog
-            .spells
+            .options
             .iter()
-            .filter(|spell| {
+            .filter(|option| {
                 exchanges.iter().any(|exchange| match draft.mode {
-                    LongRestMode::PreviousMastery => exchange.previous == spell.id,
+                    LongRestMode::PreviousMastery => exchange.previous == option.id,
                     LongRestMode::ReplacementMastery => {
                         draft
                             .previous_mastery
@@ -90,10 +107,15 @@ impl App {
                             .is_some_and(|(category, previous)| {
                                 category == &exchange.category && previous == &exchange.previous
                             })
-                            && exchange.replacement == spell.id
+                            && exchange.replacement == option.id
                     }
                     _ => false,
                 })
+            })
+            .map(|option| LongRestMasteryOption {
+                id: option.id.clone(),
+                title: option.title.clone(),
+                description: option.description.clone(),
             })
             .collect()
     }
@@ -137,15 +159,21 @@ impl App {
             return Vec::new();
         };
         if draft.mode != LongRestMode::Preparation {
-            let options = if matches!(
+            if matches!(
                 draft.mode,
                 LongRestMode::PreviousMastery | LongRestMode::ReplacementMastery
             ) {
-                self.long_rest_mastery_options()
-            } else {
-                self.long_rest_cantrip_options()
-            };
-            return options.iter().map(|spell| spell.title.clone()).collect();
+                return self
+                    .long_rest_mastery_options()
+                    .iter()
+                    .map(|option| option.title.clone())
+                    .collect();
+            }
+            return self
+                .long_rest_cantrip_options()
+                .iter()
+                .map(|spell| spell.title.clone())
+                .collect();
         }
         let mut actions: Vec<_> = self
             .long_rest_spell_options()
@@ -163,7 +191,7 @@ impl App {
             actions.push("Exchange one cantrip".into());
         }
         if self.long_rest_mastery_available() && draft.mastery_exchange.is_none() {
-            actions.push("Exchange one mastered spell".into());
+            actions.push("Exchange one mastery choice".into());
         }
         if draft.exchange.is_some() || draft.mastery_exchange.is_some() {
             actions.push("Clear exchanges".into());
@@ -200,6 +228,7 @@ impl App {
             mode: LongRestMode::Preparation,
             exchange: None,
             mastery_exchange: None,
+            mastery_exchange_is_spell: false,
             mastery_replacement_was_prepared: false,
             previous_cantrip: None,
             previous_mastery: None,
@@ -550,13 +579,16 @@ impl App {
 
     pub(in crate::app) fn clear_long_rest_mastery(draft: &mut LongRestDraft) {
         if let Some(exchange) = draft.mastery_exchange.take() {
-            if !draft.mastery_replacement_was_prepared {
-                draft.spells.retain(|spell| spell != &exchange.replacement);
-            }
-            if !draft.spells.contains(&exchange.previous) {
-                draft.spells.push(exchange.previous);
+            if draft.mastery_exchange_is_spell {
+                if !draft.mastery_replacement_was_prepared {
+                    draft.spells.retain(|spell| spell != &exchange.replacement);
+                }
+                if !draft.spells.contains(&exchange.previous) {
+                    draft.spells.push(exchange.previous);
+                }
             }
             draft.mastery_replacement_was_prepared = false;
+            draft.mastery_exchange_is_spell = false;
         }
         draft.previous_mastery = None;
     }
@@ -565,7 +597,7 @@ impl App {
         let options: Vec<_> = self
             .long_rest_mastery_options()
             .into_iter()
-            .map(|spell| spell.id.clone())
+            .map(|option| option.id)
             .collect();
         let exchanges = self.engine.long_rest_mastery_exchanges();
         let Some(draft) = self.long_rest.as_mut() else {
@@ -599,12 +631,29 @@ impl App {
                             && exchange.previous == previous
                             && exchange.replacement == selected
                     }) {
-                        draft.mastery_replacement_was_prepared =
-                            draft.spells.contains(&exchange.replacement);
-                        draft.spells.retain(|spell| spell != &exchange.previous);
-                        if !draft.spells.contains(&exchange.replacement) {
-                            draft.spells.push(exchange.replacement.clone());
+                        let is_spell = self
+                            .campaign
+                            .as_ref()
+                            .and_then(|campaign| {
+                                campaign
+                                    .ruleset
+                                    .catalog
+                                    .creation_categories
+                                    .iter()
+                                    .find(|definition| definition.id == exchange.category)
+                            })
+                            .is_some_and(|definition| {
+                                definition.kind == storyforge_core::CharacterChoiceKind::Spell
+                            });
+                        if is_spell {
+                            draft.mastery_replacement_was_prepared =
+                                draft.spells.contains(&exchange.replacement);
+                            draft.spells.retain(|spell| spell != &exchange.previous);
+                            if !draft.spells.contains(&exchange.replacement) {
+                                draft.spells.push(exchange.replacement.clone());
+                            }
                         }
+                        draft.mastery_exchange_is_spell = is_spell;
                         draft.mastery_exchange = Some(exchange);
                     }
                     draft.mode = LongRestMode::Preparation;
