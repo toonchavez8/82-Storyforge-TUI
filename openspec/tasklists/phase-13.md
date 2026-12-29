@@ -9,6 +9,8 @@
   against the initial budgets. Verify idle terminal silence.
 - [x] Test terminal restoration on normal and panic exits in isolated
   pseudo-terminals. Verify raw mode, alternate-screen exit, and panic logging.
+- [x] Normalize snapshot input line endings so accessibility snapshots compare
+  consistently across Windows and Linux checkouts.
 
 The [verification guide](../../docs/verification.md) records the local checks,
 diagnostic privacy boundary, and measurement commands. The Windows and Linux

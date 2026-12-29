@@ -3804,3 +3804,12 @@ doctor reports fingerprint
 
 The manual Courtyard partner save/resume route remains to be played. Ally
 attack targeting and the 2014 Protection reaction remain open Phase 5.2 work.
+
+## Phase 13 accessibility snapshot newline handling — 2026-12-28
+
+The accessibility snapshot assertion now normalizes CRLF reads to LF and drops
+the snapshot file's final line terminator before comparing with Ratatui's
+rendered buffer. This fixes the GitHub Actions failure where identical rows
+compared unequal because the checked-out snapshot used CRLF. `cargo test
+--locked -p storyforge-tui --bin storyforge-tui accessibility_layout_snapshots
+-- --nocapture` passes. No runtime behavior or save content changed.

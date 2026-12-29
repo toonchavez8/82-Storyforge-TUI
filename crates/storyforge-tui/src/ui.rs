@@ -251,9 +251,11 @@ mod tests {
                 std::fs::create_dir_all(&snapshot_dir).unwrap();
                 std::fs::write(&snapshot, format!("{rendered}\n")).unwrap();
             }
-            let expected = std::fs::read_to_string(&snapshot).expect("read reviewed snapshot");
-            // Git may translate reviewed snapshot files to CRLF on Windows.
-            let expected = expected.lines().collect::<Vec<_>>().join("\n");
+            let expected = std::fs::read_to_string(&snapshot)
+                .expect("read reviewed snapshot")
+                .replace("\r\n", "\n")
+                .trim_end_matches('\n')
+                .to_owned();
             assert_eq!(rendered, expected, "{name}");
         }
     }
