@@ -1844,6 +1844,7 @@ pub use replay::{
 mod tests {
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
+    mod draught_of_peace_tests;
     mod level_up_style_replacement_tests;
     mod protection_reaction_tests;
     mod starting_money_tests;
@@ -23435,6 +23436,7 @@ mod tests {
                 crate::ConditionTag::Charmed,
                 crate::ConditionTag::Frightened,
             ],
+            restore_removed_conditions_on_expiry: true,
         });
         let mut combat = CombatState::from_setup(duel_setup());
         for (target, condition) in [
@@ -23525,6 +23527,7 @@ mod tests {
             condition: euphoria,
             rounds: 600,
             removes_condition_tags: Vec::new(),
+            restore_removed_conditions_on_expiry: false,
         });
         let mut antidote = catalog.items[0].clone();
         antidote.id = peace_item.clone();
@@ -24116,6 +24119,7 @@ mod tests {
             condition,
             rounds: 600,
             removes_condition_tags: Vec::new(),
+            restore_removed_conditions_on_expiry: false,
         });
         let mut character =
             crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
@@ -24209,6 +24213,7 @@ mod tests {
             condition,
             rounds: 600,
             removes_condition_tags: Vec::new(),
+            restore_removed_conditions_on_expiry: false,
         });
         let mut character =
             crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
@@ -24249,6 +24254,7 @@ mod tests {
             condition: condition.clone(),
             rounds: 600,
             removes_condition_tags: Vec::new(),
+            restore_removed_conditions_on_expiry: false,
         });
         catalog.conditions.push(
             ron::from_str(r#"(id: "test.condition.fire-protection", title: "Fire Protection", description: "Resists fire.")"#)
@@ -24339,6 +24345,7 @@ mod tests {
             condition,
             rounds: 600,
             removes_condition_tags: Vec::new(),
+            restore_removed_conditions_on_expiry: false,
         });
         catalog.conditions.push(ron::from_str(
             r#"(id: "test.condition.permanent-light", title: "Light", description: "Persistent light.", tags: [until_dispelled, emits_light(bright_cone_feet: 15, dim_extension_feet: 15)])"#,

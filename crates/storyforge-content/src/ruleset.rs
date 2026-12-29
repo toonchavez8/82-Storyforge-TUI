@@ -4873,15 +4873,33 @@ mod tests {
                 .iter()
                 .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
         );
-        let timed = ruleset.catalog.items[index]
-            .use_effects
-            .get_mut(&storyforge_core::ItemQuality::Standard)
-            .unwrap()
-            .timed_condition
-            .as_mut()
-            .unwrap();
-        timed.rounds = 600;
-        timed.condition = ContentId::new("ww.condition.lumos").unwrap();
+        {
+            let timed = ruleset.catalog.items[index]
+                .use_effects
+                .get_mut(&storyforge_core::ItemQuality::Standard)
+                .unwrap()
+                .timed_condition
+                .as_mut()
+                .unwrap();
+            timed.rounds = 600;
+            timed.restore_removed_conditions_on_expiry = true;
+        }
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.invalid-item-use")
+        );
+        {
+            let timed = ruleset.catalog.items[index]
+                .use_effects
+                .get_mut(&storyforge_core::ItemQuality::Standard)
+                .unwrap()
+                .timed_condition
+                .as_mut()
+                .unwrap();
+            timed.restore_removed_conditions_on_expiry = false;
+            timed.condition = ContentId::new("ww.condition.lumos").unwrap();
+        }
         assert!(
             validate_ruleset(&ruleset)
                 .iter()

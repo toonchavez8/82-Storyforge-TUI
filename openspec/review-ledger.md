@@ -3875,3 +3875,27 @@ passed with ruleset fingerprint
 fingerprint `0afc2d558999140b440e3584754fd2e5babd72f6646dbfe07449f0a06f9f3b49`.
 The isolated copy stayed under `target`; no production campaign or save was
 used.
+
+## Phase 6 Draught of Peace condition restoration — 2026-12-29
+
+Draught of Peace now stores exact snapshots of the user's charm/fear conditions
+when it suppresses them and restores each snapshot after the one-hour effect
+expires. This preserves remaining rounds and source provenance, including when
+the dose is used outside a duel. Suppression records serialize and replay;
+legacy GameState data defaults to an empty list. Save schema 11 remains current.
+
+The Academy campaign advances `.225` → `.226` and embedded W&W `.241` → `.242`;
+standalone W&W advances `.226` → `.227`. Exact predecessor fingerprints are
+registered, and altered predecessor fingerprints are rejected. Focused core
+tests cover charm/fear restoration, duration, provenance, serialization, and
+replay. Content validation rejects restoration metadata without removal tags.
+The focused TUI migration regression verifies the published predecessor path.
+
+Strict Academy validation reports 20 scenes with zero warnings and errors;
+strict standalone W&W validation and Academy doctor pass. The isolated
+terminal playthrough brewed and used the Draught, waited one hour, confirmed
+Frightened returned with 60 minutes remaining, quit, and confirmed the
+condition after resume. Formatting, locked workspace check, strict Clippy, and
+the complete all-features workspace suite pass. Strict Academy and W&W
+validation and Academy doctor report no diagnostics. Temporary indifference
+and its source-defined break triggers remain open under the [Phase 6 tasklist](tasklists/phase-06.md).

@@ -216,6 +216,9 @@ pub struct TimedItemCondition {
     /// Remove matching conditions from the user when the dose is applied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removes_condition_tags: Vec<ConditionTag>,
+    /// Restore removed condition snapshots when this condition expires.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restore_removed_conditions_on_expiry: bool,
 }
 
 impl ItemUseEffect {
@@ -228,6 +231,8 @@ impl ItemUseEffect {
         if non_healing_effects > 1
             || self.timed_condition.as_ref().is_some_and(|effect| {
                 effect.rounds == 0
+                    || (effect.restore_removed_conditions_on_expiry
+                        && effect.removes_condition_tags.is_empty())
                     || effect
                         .removes_condition_tags
                         .iter()

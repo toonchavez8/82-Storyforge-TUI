@@ -290,6 +290,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
         {
             combat.observed_rounds = 0;
         }
+        super::super::condition_rules::restore_expired_condition_suppressions(context.state);
     }
 }
 

@@ -258,9 +258,9 @@ pub use secret::{
     SecretRules, SecretSource, SecretState, SecretTestimony,
 };
 pub use state::{
-    AbilityCheckDefinition, AbilityCheckTag, CheckResult, CombatDamageAdjustment, ExperienceAward,
-    GameEvent, GameState, SceneCondition, SceneEffect, StealthOpeningDefinition,
-    StealthOpeningOutcome,
+    AbilityCheckDefinition, AbilityCheckTag, CheckResult, CombatDamageAdjustment,
+    ConditionSuppression, ExperienceAward, GameEvent, GameState, SceneCondition, SceneEffect,
+    StealthOpeningDefinition, StealthOpeningOutcome,
 };
 pub use world::{
     DirectionKnowledge, FullMoonNight, JourneySetup, JourneyState, LunarCycle, ScheduleHookSetup,

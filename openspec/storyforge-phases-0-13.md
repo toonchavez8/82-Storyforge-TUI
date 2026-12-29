@@ -1,27 +1,41 @@
 # Storyforge implementation plan
 
-## Current checkpoint — 2026-12-28
+## Current checkpoint — 2026-12-29
 
-The guide-driven goal is active. The Rust workspace is on `dev-miguel-system`
-at commit `17c71f8`. Current content versions are Academy `0.1.225`, embedded
-W&W `1.4-storyforge.241`, standalone W&W `1.4-storyforge.226`, D&D 2014 SRD
-`0.1.38`, D&D 2024 SRD `0.1.35`, and the 2024 Wizard campaign `0.1.4`. Save
-schema 11 remains current.
+The guide-driven goal is active. The Rust workspace is on branch
+`dev-miguel-system`. Current content versions are Academy `0.1.226`, embedded
+W&W `1.4-storyforge.242`, standalone W&W `1.4-storyforge.227`, D&D 2014 SRD
+`0.1.40`, D&D 2024 SRD `0.1.45`, the 2014 Wizard campaign `0.1.1`, and the
+2024 Wizard campaign `0.1.13`. Save schema 11 remains current.
 
-Phase 5.2's 2024 Fighting Style feats and versatile-weapon grip are verified;
-Fighter style replacement and weapon mastery remain gated. Phase 5.3 still has
-source-defined feat, school-progression, and spell-data work. Phase 6 / Guide 13
-continues from the Beautification Potion milestone. Potioneer recipe choices,
-deferred choices, special stock, and Murtlap Essence already have completed
-slices and must not be repeated.
+Phase 5.2 now has a playable 2024 Fighter level-one route and runtime/replay
+coverage for all eight weapon mastery properties; broader class coverage
+remains open. Phase 5.3 still has source-defined feat, school-progression, and
+spell-data work. Phase 6 / Guide 13 continues beyond the Beautification Potion
+milestone. Potioneer recipe choices, deferred choices, special stock, and
+Murtlap Essence already have completed slices. Draught of Peace now restores
+suppressed charm/fear conditions on expiry; temporary indifference and its
+break triggers remain open.
 
-The latest full workspace run passed 1,793 tests with 3 ignored. Formatting,
-locked check, strict Clippy, strict Academy/W&W/2024 ruleset and campaign
-validation, and both campaign doctors passed. All 107 terminal transcript
-playthroughs passed. The snapshot line-ending CI failure is fixed and pushed
-in `3d9f8cf`. Continue the dependency order in
+The latest all-features workspace run passed 849 core, 347 content, 586 TUI
+(one ignored), and 107 transcript tests; the release audit passed. Formatting,
+locked check, and strict Clippy passed. Strict Academy validation reported 20
+scenes with no diagnostics; strict standalone W&W validation and Academy doctor
+also passed. The accessibility snapshot line-ending failure is fixed and
+pushed in `bccf72b`. Continue the dependency order in
 [`guide-continuation-00-28.md`](guide-continuation-00-28.md); Guide 21
 packaging remains out of scope.
+
+The Draught records the exact conditions it suppresses and restores them when
+the one-hour effect expires. Saved duration and provenance are retained across
+event replay and save/resume. Old saves default the new field to empty, keeping
+schema 11. Exact Academy `.225` / embedded W&W `.241` saves migrate to `.226` /
+`.242`; standalone W&W `.226` advances to `.227`. Focused tests, strict pack
+validation, Academy doctor, and an isolated brew/use/wait/resume terminal
+playthrough passed. Formatting, locked workspace check, strict Clippy, the
+complete all-features workspace suite, strict Academy and W&W validation, and
+Academy doctor pass. Temporary indifference and its source-defined
+interruption triggers remain open.
 
 ## Historical status snapshot — 2026-12-19
 

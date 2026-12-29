@@ -4003,13 +4003,25 @@ has advantage while the potion lasts. Wait ten minutes to expire the effect.
 - [x] Remove Elixir to Induce Euphoria when the Draught is taken and prevent
   another Elixir from taking effect for the Draught's duration. Consume the
   blocked dose and verify replay, expiry, and the exact Academy .236 upgrade.
-- [ ] Model the source's temporary indifference toward hostile targets and
-  any suppressed conditions that resume when the potion wears off.
+- [x] Restore the exact charm and fear conditions removed by the Draught when
+  its one-hour effect expires. Preserve their original remaining durations and
+  provenance, serialize the pending restoration, and verify replay and resume.
+  Save schema 11 uses a serde-default empty suppression list. Academy `.225` /
+  embedded W&W `.241` saves migrate to `.226` / `.242`; standalone W&W `.226`
+  advances to `.227`.
+- [ ] Model temporary indifference toward hostile targets. End it when the
+  drinker is attacked, harmed by a spell, or witnesses a friend harmed, as the
+  source specifies. Verify expiry, event replay, and save/resume.
 
 Run `./scripts/prepare-draught-of-peace-playtest.ps1` with a fresh destination.
 The isolated save starts with a fear condition. Play the copy, brew with `b`,
-then open `I` and use the potion. Open `c` to confirm fear is gone and the
-one-hour ward remains.
+then open `I` and use the potion. Open `c` to confirm fear is suppressed and
+the one-hour ward remains. Use `m`, choose `W`, and confirm the one-hour wait;
+the original fear returns with its saved duration. Quit and reopen the same
+fixture to confirm the restored condition survives resume. The automated
+regressions also cover both charm and fear, exact condition provenance,
+round-duration restoration, event replay, old-save defaults, and exact content
+migrations.
 
 Run `./scripts/prepare-draught-antidote-playtest.ps1` with a fresh destination
 to exercise the antidote. Brew both potions with `b`, use the Draught from

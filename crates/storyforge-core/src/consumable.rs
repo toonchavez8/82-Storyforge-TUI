@@ -2,8 +2,9 @@ use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CombatCondition, CombatTarget, ContentId, DiceRoll, DiceRollRequest, GameState, InventoryRules,
-    ItemInstance, ItemInstanceId, ItemUseEffect, RollMode, RulesetCatalog, SceneStatus,
+    CombatCondition, CombatTarget, ConditionSuppression, ContentId, DiceRoll, DiceRollRequest,
+    GameState, InventoryRules, ItemInstance, ItemInstanceId, ItemUseEffect, RollMode,
+    RulesetCatalog, SceneStatus,
     engine::{set_target_hit_points, target_hit_points, validate_stabilize_target},
     roll_dice,
 };
@@ -448,17 +449,31 @@ pub(crate) fn consume_timed_condition(
         .inventory
         .remove_unique_item(instance, inventory_rules)
         .map_err(|error| error.to_string())?;
-    let conditions = if let Some(combat) = state.combat.as_mut() {
-        &mut combat.conditions
-    } else {
-        &mut state
-            .world
-            .as_mut()
-            .ok_or_else(|| "This dose requires a tracked timeline.".to_owned())?
-            .timed_conditions
+    let (previous_rounds, removed, applied) = {
+        let conditions = if let Some(combat) = state.combat.as_mut() {
+            &mut combat.conditions
+        } else {
+            &mut state
+                .world
+                .as_mut()
+                .ok_or_else(|| "This dose requires a tracked timeline.".to_owned())?
+                .timed_conditions
+        };
+        apply_timed_item_condition(conditions, catalog, effect, no_effect)
     };
-    let (previous_rounds, removed, applied) =
-        apply_timed_item_condition(conditions, catalog, effect, no_effect);
+    if effect.restore_removed_conditions_on_expiry {
+        state
+            .condition_suppressions
+            .extend(
+                removed
+                    .iter()
+                    .cloned()
+                    .map(|condition| ConditionSuppression {
+                        suppressor: effect.condition.clone(),
+                        condition,
+                    }),
+            );
+    }
     Ok(ItemTimedConditionResolution {
         item,
         title: definition.title.clone(),

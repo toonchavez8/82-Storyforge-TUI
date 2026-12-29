@@ -6,6 +6,56 @@ use super::{
     exhaustion_effects_for_target, saving_throw_ability,
 };
 
+/// Restores saved conditions after their timed suppressor leaves the active timeline.
+pub(super) fn restore_expired_condition_suppressions(state: &mut GameState) {
+    if state.condition_suppressions.is_empty() {
+        return;
+    }
+
+    let active_conditions = state
+        .combat
+        .as_ref()
+        .filter(|combat| combat.outcome.is_none())
+        .map(|combat| &combat.conditions)
+        .or_else(|| state.world.as_ref().map(|world| &world.timed_conditions));
+    let Some(active_conditions) = active_conditions else {
+        return;
+    };
+    let mut pending = Vec::new();
+    let mut resumed = Vec::new();
+    for suppression in std::mem::take(&mut state.condition_suppressions) {
+        let suppressor_active = active_conditions.iter().any(|active| {
+            active.target == CombatTarget::Player
+                && active.condition == suppression.suppressor
+                && active.rounds_remaining > 0
+        });
+        if suppressor_active {
+            pending.push(suppression);
+        } else {
+            resumed.push(suppression.condition);
+        }
+    }
+
+    if let Some(combat) = state
+        .combat
+        .as_mut()
+        .filter(|combat| combat.outcome.is_none())
+    {
+        restore_conditions(&mut combat.conditions, resumed);
+    } else if let Some(world) = state.world.as_mut() {
+        restore_conditions(&mut world.timed_conditions, resumed);
+    }
+    state.condition_suppressions = pending;
+}
+
+fn restore_conditions(conditions: &mut Vec<CombatCondition>, resumed: Vec<CombatCondition>) {
+    for condition in resumed {
+        if !conditions.contains(&condition) {
+            conditions.push(condition);
+        }
+    }
+}
+
 pub(super) fn decrement_timed_conditions(
     conditions: &mut Vec<CombatCondition>,
     elapsed_rounds: u16,

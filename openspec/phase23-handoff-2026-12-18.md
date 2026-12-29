@@ -597,3 +597,23 @@ current. Flail/Sap and Javelin/Slow are documented in the
 Run focused content, creation, and migration tests, then strict Fighter
 campaign and standalone ruleset validation. Broader 2024 Fighter choices and
 the wider SRD profile remain open.
+
+## Phase 6 Draught of Peace restoration — 2026-12-29
+
+Draught of Peace now records the exact charm and fear conditions it removes
+and restores them when its one-hour suppressor expires. Remaining duration and
+condition provenance are preserved. The suppression records persist through
+serialization, save/resume, and event replay. Save schema 11 remains current;
+legacy saves default the new suppression list to empty. Academy `.225` /
+embedded W&W `.241` migrate to `.226` / `.242`, while standalone W&W `.226`
+advances to `.227`.
+
+The isolated terminal route brewed and used the Draught, waited one hour, saw
+Frightened return with 60 minutes remaining, quit, and confirmed the same
+condition after resuming. Focused core, content-validation, and exact migration
+tests passed. Strict Academy and standalone W&W validation and Academy doctor
+passed. Formatting, locked workspace check, strict Clippy, and the complete
+all-features workspace test suite also pass.
+Temporary indifference and its attack, spell-harm, and witnessed friend-harm
+break triggers remain open; Phase 6 / Guide 13 and the broader continuation goal
+remain active.

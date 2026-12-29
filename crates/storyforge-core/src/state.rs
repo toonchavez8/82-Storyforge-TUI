@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CharacterAggregate, CombatState, ContentId, Equipment, Inventory, Money, PlayerCharacter, Shop,
-    WorldState,
+    CharacterAggregate, CombatCondition, CombatState, ContentId, Equipment, Inventory, Money,
+    PlayerCharacter, Shop, WorldState,
 };
 
 mod events;
@@ -22,6 +22,16 @@ pub use scene::{
 )]
 const fn is_zero_u64(value: &u64) -> bool {
     *value == 0
+}
+
+/// A condition temporarily hidden by a timed condition and eligible to return
+/// when that suppressing condition ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConditionSuppression {
+    /// The active condition that currently suppresses the saved condition.
+    pub suppressor: ContentId,
+    /// Exact condition snapshot to restore, including its remaining duration.
+    pub condition: CombatCondition,
 }
 
 /// Represents the current state of an active game session.
@@ -101,6 +111,10 @@ pub struct GameState {
     /// Active or most recently completed duel state.
     #[serde(default)]
     pub combat: Option<CombatState>,
+
+    /// Conditions suspended by timed effects, retained until their suppressor ends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_suppressions: Vec<ConditionSuppression>,
 
     /// Last issued reaction ID. Older saves begin at zero.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -262,6 +276,7 @@ impl GameState {
             scene_history,
             last_check: None,
             combat: None,
+            condition_suppressions: Vec::new(),
             combat_reaction_sequence: 0,
             inventory: Inventory::default(),
             equipment: Equipment::default(),

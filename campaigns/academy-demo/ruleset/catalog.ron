@@ -372,9 +372,9 @@
             description: "Removes charm and fear and grants advantage on saves against them for one hour.",
             inventory: Some((slot_cost: 1, stack_limit: None, quest_item: false, equipment_slot: None)),
             use_effects: {
-                Flawed: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened]))),
-                Standard: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened]))),
-                Exceptional: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened]))),
+                Flawed: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened], restore_removed_conditions_on_expiry: true))),
+                Standard: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened], restore_removed_conditions_on_expiry: true))),
+                Exceptional: (timed_condition: Some((condition: "ww.condition.draught-of-peace", rounds: 600, removes_condition_tags: [charmed, frightened], restore_removed_conditions_on_expiry: true))),
             },
         ),
         (id: "ww.item.galanthus-nivalis", title: "Galanthus Nivalis", kind: Consumable, description: "A bundle used in Memory Potion.", inventory: Some((slot_cost: 1, stack_limit: Some(20), quest_item: false, equipment_slot: None))),
