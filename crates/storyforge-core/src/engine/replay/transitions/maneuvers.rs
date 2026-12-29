@@ -4,11 +4,11 @@ use super::super::super::{
     CombatAction, CombatCondition, CombatTarget, GameEvent, apply_exhaustion_roll_mode,
     bonus_condition_removal_event, calm_beast_feature, clear_harm_bound_conditions,
     condition_action_removal_event, condition_escape_event, condition_prevents_actions,
-    derive_current_character, disarm_action_available, exhaustion_effects_for_target,
-    grapple_action_available, grapple_condition_definition, grapple_pin_definition,
-    grapple_pin_snapshot, grappled_condition_snapshot, martial_disarm_available,
-    martial_pin_available, martial_takedown_available, opponent_strength_or_dexterity_check,
-    reconcile_temporary_exhaustion,
+    conditions_after_player_harm, derive_current_character, disarm_action_available,
+    exhaustion_effects_for_target, grapple_action_available, grapple_condition_definition,
+    grapple_pin_definition, grapple_pin_snapshot, grappled_condition_snapshot,
+    martial_disarm_available, martial_pin_available, martial_takedown_available,
+    opponent_strength_or_dexterity_check, reconcile_temporary_exhaustion,
 };
 use super::super::rng_from_state;
 use super::{ReplayContext, ReplayStep};
@@ -100,6 +100,7 @@ pub(super) fn apply(
             }
         }
         GameEvent::CombatBeastCalmed {
+            target,
             feature,
             resource,
             previous_resource,
@@ -110,7 +111,7 @@ pub(super) fn apply(
             previous_conditions,
             current_conditions,
         } => {
-            let valid = calm_beast_feature(state, ruleset_catalog).is_some_and(
+            let valid = calm_beast_feature(state, ruleset_catalog, *target).is_some_and(
                 |(active, tracked, _, difficulty, condition)| {
                     active == feature
                         && tracked == resource
@@ -121,7 +122,7 @@ pub(super) fn apply(
                             if *success {
                                 expected.push(CombatCondition {
                                     appearance_description: None,
-                                    target: CombatTarget::Enemy,
+                                    target: *target,
                                     condition: condition.clone(),
                                     source_spell: None,
                                     source_spell_level: None,
@@ -191,29 +192,49 @@ pub(super) fn apply(
             previous_conditions,
             current_conditions,
         } => {
+            let action_start = events[..event_index]
+                .iter()
+                .rposition(|candidate| matches!(candidate, GameEvent::CombatActionDeclared { .. }))
+                .unwrap_or_default();
+            let damaged_targets = events[action_start..event_index]
+                .iter()
+                .filter_map(|candidate| match candidate {
+                    GameEvent::CombatDamageApplied { target, amount, .. }
+                        if *amount > 0
+                            && matches!(
+                                target,
+                                CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                            ) =>
+                    {
+                        Some(*target)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
             let damage_happened = event_index > 0
                 && matches!(
                     events.get(event_index - 1),
-                    Some(GameEvent::CombatDamageApplied {
-                        target: CombatTarget::Enemy,
-                        amount,
-                        ..
-                    }) if *amount > 0
+                    Some(GameEvent::CombatDamageApplied { target, amount, .. })
+                        if *amount > 0
+                            && matches!(target, CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_))
                 );
             let expected = state.combat.as_ref().and_then(|combat| {
-                (damage_happened && combat.conditions == *previous_conditions).then(|| {
-                    previous_conditions
-                        .iter()
-                        .filter(|active| {
-                            active.target != CombatTarget::Enemy
-                                || !ruleset_catalog.conditions.iter().any(|definition| {
-                                    definition.id == active.condition
-                                        && definition.ends_when_harmed_by_player
-                                })
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>()
-                })
+                (damage_happened
+                    && !damaged_targets.is_empty()
+                    && combat.conditions == *previous_conditions)
+                    .then(|| {
+                        damaged_targets.iter().fold(
+                            previous_conditions.clone(),
+                            |conditions, target| {
+                                conditions_after_player_harm(
+                                    &conditions,
+                                    ruleset_catalog,
+                                    &combat.setup,
+                                    *target,
+                                )
+                            },
+                        )
+                    })
             });
             if expected.as_ref() == Some(current_conditions)
                 && let Some(combat) = state.combat.as_mut()

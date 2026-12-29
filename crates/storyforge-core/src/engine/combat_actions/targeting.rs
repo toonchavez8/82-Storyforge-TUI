@@ -1,4 +1,4 @@
-//! Validate stable-ID targets for player weapon and unarmed strikes.
+//! Validate stable-ID targets for player combat actions.
 
 use super::{
     CombatAction, CombatTarget, GameState, RulesetCatalog, duel_cover, equipped_weapon_profile,
@@ -13,6 +13,31 @@ pub(super) fn validate_direct_strike_target(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
 ) -> Result<(), String> {
+    if action == CombatAction::CalmBeast {
+        if target == CombatTarget::Enemy {
+            return Ok(());
+        }
+        let CombatTarget::AdditionalOpponent(id) = target else {
+            return Err("Beast Whisperer must target an encounter beast".to_owned());
+        };
+        let Some(opponent) = combat
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == id)
+        else {
+            return Err("the selected beast is not part of this encounter".to_owned());
+        };
+        if opponent.targeting.kind != crate::DuelCreatureKind::Beast
+            || !combat
+                .additional_opponents
+                .iter()
+                .any(|state| state.id == id && state.hit_points > 0)
+        {
+            return Err("Beast Whisperer requires a living beast target".to_owned());
+        }
+        return Ok(());
+    }
     if action == CombatAction::CleaveExtraAttack {
         let Some(combat) = state.combat.as_ref() else {
             return Err("there is no active combat for the Cleave attack".to_owned());
@@ -39,9 +64,7 @@ pub(super) fn validate_direct_strike_target(
             | CombatAction::WeaponStrikeVersatileTwoHanded
     );
     if action != CombatAction::UnarmedStrike && !direct_weapon_strike {
-        return Err(
-            "only a direct weapon or unarmed strike can select an additional opponent".to_owned(),
-        );
+        return Err("this action cannot select an additional opponent".to_owned());
     }
     let CombatTarget::AdditionalOpponent(id) = target else {
         return Err("a direct strike must target an opponent".to_owned());

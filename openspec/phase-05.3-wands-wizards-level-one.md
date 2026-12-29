@@ -1032,12 +1032,25 @@ Source page 25 gives Magizoology an action to calm a hostile beast with a Wisdom
 no DC. Both packs configure DC 15. A success suppresses hostile responses until
 the beast takes player-caused damage or receives a condition from the player.
 
-The current duel has one opponent and no party targeting. The effect therefore
-applies to that beast. Identical beasts in other encounters and allied actions
-remain open until the world and party models can identify them. The check uses
-ordinary proficiency, Folio Bruti, and exhaustion rules. The use is spent on
-either outcome. Replay validates the feature, resource, and condition snapshot.
-The new condition uses existing save fields and schema 11.
+Calm targets any living, visible, hostile beast in a duel, including an
+additional opponent selected by its stable ID. Authored links group identical
+beasts without inferring identity from names or creature kind. A successful
+check calms the selected beast; player damage or a player-applied condition to
+any linked beast ends that calm. Links default to no group in older saves, and
+older calming events default to the primary opponent, so save schema 11 stays
+compatible. Replay validates target, resource, and condition snapshots. The
+terminal cycles the action across legal beast targets. Party-member damage and
+conditions remain open because the current party model does not route their
+actions through the combat command path.
+
+The check uses ordinary proficiency, Folio Bruti, and exhaustion rules. The
+use is spent on either outcome. Content validation rejects self, forward,
+non-beast, and missing-target links.
+
+The isolated `prepare-beast-whisperer-identical-playtest.ps1` fixture adds a
+second linked practice beast without changing the Academy pack. The 2026-12-29
+terminal run selected it with Tab, applied Calmed, and resumed in round two
+with the condition intact.
 
 ## Monster Hunting track study - 2026-12-21
 

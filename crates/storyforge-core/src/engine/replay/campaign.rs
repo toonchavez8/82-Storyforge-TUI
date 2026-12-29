@@ -803,7 +803,8 @@ pub fn apply_events_with_campaign_rules(
                     attacker: CombatActor::Player,
                     target: Some(target),
                     ..
-                } => Some(*target),
+                }
+                | GameEvent::CombatBeastCalmed { target, .. } => Some(*target),
                 _ => None,
             });
             let command = target.map_or(GameCommand::CombatAction { action: *action }, |target| {

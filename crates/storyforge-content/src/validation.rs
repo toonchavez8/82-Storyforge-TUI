@@ -1077,6 +1077,7 @@ mod tests {
             position_feet: i32::from(primary.distance_feet),
             targeting: primary,
             saving_throw_modifiers: BTreeMap::new(),
+            identical_to: None,
         }
     }
 
@@ -1104,6 +1105,54 @@ mod tests {
         assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
             diagnostic.code == "scene.invalid-opponent-roster"
                 && diagnostic.message.contains("additional-opponent roster")
+        }));
+    }
+
+    #[test]
+    fn identical_beast_links_require_stable_beast_targets() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| {
+                choice
+                    .combat
+                    .as_mut()
+                    .filter(|duel| duel.opponent.is_some())
+            })
+            .expect("academy fixture has a duel with a primary opponent");
+        let primary = duel
+            .opponent
+            .as_mut()
+            .expect("the selected duel has an opponent");
+        primary.kind = storyforge_core::DuelCreatureKind::Beast;
+        let mut first = additional_opponent_definition(*primary);
+        first.id = storyforge_core::OpponentId(7);
+        first.targeting.kind = storyforge_core::DuelCreatureKind::Beast;
+        first.identical_to = Some(storyforge_core::CombatTarget::Enemy);
+        let mut second = additional_opponent_definition(*primary);
+        second.id = storyforge_core::OpponentId(8);
+        second.targeting.kind = storyforge_core::DuelCreatureKind::Beast;
+        second.identical_to = Some(storyforge_core::CombatTarget::AdditionalOpponent(
+            storyforge_core::OpponentId(7),
+        ));
+        duel.additional_opponents = vec![first, second.clone()];
+
+        assert!(duel.has_valid_identical_beast_groups());
+        assert!(duel.are_identical_beasts(
+            storyforge_core::CombatTarget::Enemy,
+            storyforge_core::CombatTarget::AdditionalOpponent(storyforge_core::OpponentId(8)),
+        ));
+
+        second.identical_to = Some(storyforge_core::CombatTarget::AdditionalOpponent(
+            storyforge_core::OpponentId(8),
+        ));
+        duel.additional_opponents[1] = second;
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.invalid-opponent-roster"
+                && diagnostic.message.contains("invalid identical-beast group")
         }));
     }
 

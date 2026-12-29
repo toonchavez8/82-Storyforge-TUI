@@ -2361,10 +2361,23 @@ because the source leaves it unspecified. Tests cover feature gating, Folio
 Bruti, resource spending and recovery, harm, conditions, replay, and the exact
 Academy predecessor fingerprints. Save schema 11 remains current.
 
-The single-opponent duel supports the player's harm and conditions. Identical
-beasts and allied actions remain open pending encounter identity and party
-targeting.
-The isolated terminal run succeeded, spent the use, and resumed in round two. All 1,582 workspace tests, formatting, locked checks, strict Clippy, both validators, and Academy doctor passed.
+The initial 2026-12-21 terminal run succeeded, spent the use, and resumed in
+round two. All 1,582 workspace tests, formatting, locked checks, strict Clippy,
+both validators, and Academy doctor passed.
+
+The 2026-12-29 follow-up adds explicit stable-ID links for identical beasts.
+Calm can target a living visible hostile additional beast; player damage or a
+player-applied condition to any linked beast ends the calm. Content validation
+rejects invalid links, replay retains the selected target, and the terminal
+cycles through legal beasts. Serde defaults preserve saves without the new link
+and older calm events without a target; save schema 11 remains current. Party
+member damage and conditions remain open because those actions do not yet pass
+through the shared combat command path. The isolated terminal run selected the
+second beast with Tab, recorded Calmed, and resumed in round two with the
+condition intact. Focused core compatibility and group-harm tests, content link
+validation, and the TUI target-selection test pass. `cargo fmt --all`, locked
+workspace check, strict all-target Clippy, all-feature workspace tests, strict
+Academy and W&W validation, and Academy doctor pass.
 
 ## Monster Hunting track study - 2026-12-21
 

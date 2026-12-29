@@ -23,6 +23,17 @@ pub(super) fn validate_additional_opponents(
             path: None,
         });
     }
+    if !duel.has_valid_identical_beast_groups() {
+        diagnostics.push(Diagnostic {
+            severity: Severity::Error,
+            code: "scene.invalid-opponent-roster",
+            message: format!(
+                "choice `{}` in scene `{}` defines an invalid identical-beast group",
+                choice.id, scene.id
+            ),
+            path: None,
+        });
+    }
     if duel
         .additional_opponents
         .iter()

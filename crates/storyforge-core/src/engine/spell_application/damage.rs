@@ -2,7 +2,7 @@
 
 use super::super::{
     CombatTarget, DiceRoll, GameState, RulesetCatalog, SpellDamageApplication, SpellEffect,
-    SpellEffectApplication, apply_combat_damage, clear_harm_bound_conditions,
+    SpellEffectApplication, apply_combat_damage, clear_player_harmed_conditions,
     healing_ability_modifier, set_target_hit_points, spell_damage_adjustments,
     spell_damage_feature_dice, spell_healing_feature_bonus, spellcasting_ability_modifier,
     target_hit_points, validate_effect_roll, validate_target_hp_threshold,
@@ -233,11 +233,19 @@ pub(in crate::engine) fn apply_damage_spell_effect(
         *current_hit_points,
         concentration_save.as_deref(),
     )?;
-    if target == CombatTarget::Enemy
-        && damage > 0
+    if matches!(
+        target,
+        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+    ) && damage > 0
         && let Some(combat) = state.combat.as_mut()
     {
-        clear_harm_bound_conditions(&mut combat.conditions, ruleset_catalog, target, None);
+        clear_player_harmed_conditions(
+            &mut combat.conditions,
+            ruleset_catalog,
+            &combat.setup,
+            target,
+            None,
+        );
     }
     Ok(())
 }

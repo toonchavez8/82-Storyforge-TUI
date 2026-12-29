@@ -1,6 +1,9 @@
 //! Record character recipes and harm-ended conditions.
 
-use super::{AtomicEffect, BTreeSet, CombatTarget, GameEvent, GameState, RulesetCatalog};
+use super::{
+    AtomicEffect, BTreeSet, CombatTarget, GameEvent, GameState, RulesetCatalog,
+    conditions_after_player_harm,
+};
 
 /// Appends replayable currency and recipe events for grants made active by
 /// character installation or level-up.
@@ -80,29 +83,32 @@ pub(super) fn append_harm_ended_condition_events(
     let Some(combat) = state.combat.as_ref() else {
         return;
     };
-    let Some(damage_index) = events.iter().position(|event| {
+    let Some(damage_index) = events.iter().rposition(|event| {
         matches!(
             event,
-            GameEvent::CombatDamageApplied {
-                target: CombatTarget::Enemy,
-                amount,
-                ..
-            } if *amount > 0
+            GameEvent::CombatDamageApplied { target, amount, .. }
+                if *amount > 0 && matches!(target, CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_))
         )
     }) else {
         return;
     };
     let previous_conditions = combat.conditions.clone();
-    let current_conditions = previous_conditions
-        .iter()
-        .filter(|active| {
-            active.target != CombatTarget::Enemy
-                || !ruleset.conditions.iter().any(|definition| {
-                    definition.id == active.condition && definition.ends_when_harmed_by_player
-                })
-        })
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut current_conditions = previous_conditions.clone();
+    for target in events.iter().filter_map(|event| match event {
+        GameEvent::CombatDamageApplied { target, amount, .. }
+            if *amount > 0
+                && matches!(
+                    target,
+                    CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                ) =>
+        {
+            Some(*target)
+        }
+        _ => None,
+    }) {
+        current_conditions =
+            conditions_after_player_harm(&current_conditions, ruleset, &combat.setup, target);
+    }
     if current_conditions != previous_conditions {
         events.insert(
             damage_index + 1,

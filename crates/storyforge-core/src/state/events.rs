@@ -11,6 +11,10 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+fn legacy_beast_whisperer_target() -> CombatTarget {
+    CombatTarget::Enemy
+}
+
 /// An XP award projected from a named pack reward and the prior total.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExperienceAward {
@@ -752,6 +756,11 @@ pub enum GameEvent {
     },
     /// A beast-calming check spent a resource and optionally imposed calm.
     CombatBeastCalmed {
+        /// Stable encounter member selected for the check.
+        ///
+        /// Older events targeted the primary opponent and omit this field.
+        #[serde(default = "legacy_beast_whisperer_target")]
+        target: CombatTarget,
         /// Feature used for the attempt.
         feature: ContentId,
         /// Resource spent on the attempt.

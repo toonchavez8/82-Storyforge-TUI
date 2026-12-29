@@ -45,6 +45,7 @@ fn practice_opponent(
             wearing_shoes: None,
         },
         saving_throw_modifiers: std::collections::BTreeMap::new(),
+        identical_to: None,
     }
 }
 

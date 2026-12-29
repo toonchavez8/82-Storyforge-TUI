@@ -41,6 +41,7 @@ fn opponent(id: u16, position_feet: i32, attack_bonus: i8) -> DuelOpponentDefini
             wearing_shoes: None,
         },
         saving_throw_modifiers: std::collections::BTreeMap::new(),
+        identical_to: None,
     }
 }
 

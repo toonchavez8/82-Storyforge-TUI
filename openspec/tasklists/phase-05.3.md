@@ -796,8 +796,13 @@ saved pool defaults to empty for older saves.
   damages the beast or imposes a condition, and resume its hostile response.
   Verify replay, eligibility, resource recovery, exact Academy migration, and
   the isolated terminal success and resume.
-- [ ] Extend the effect to identical beasts and allied actions when encounter
-  identities and party targeting are available.
+- [x] Extend calm to authored stable-ID identical-beast groups. A successful
+  action applies to its selected beast; player damage or a new player-applied
+  condition on any linked beast ends the calm. Validate links, preserve old
+  saves and event logs, verify replay, and let the terminal cycle to an
+  additional beast.
+- [ ] Route damage and conditions caused by other party members through the
+  same calm-ending rule when party-controlled actions are modeled.
 
 ## Monster Hunting track study - 2026-12-21
 

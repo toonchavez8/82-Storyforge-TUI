@@ -50,6 +50,11 @@ pub struct DuelOpponentDefinition {
     /// Saving throw modifiers keyed by ruleset ability ID.
     #[serde(default)]
     pub saving_throw_modifiers: BTreeMap<ContentId, i8>,
+    /// Earlier stable-ID beast target in this authored identical-beast group.
+    ///
+    /// Missing values keep this beast distinct from every other encounter member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identical_to: Option<super::CombatTarget>,
 }
 
 impl DuelOpponentDefinition {
@@ -141,6 +146,7 @@ mod tests {
                 wearing_shoes: None,
             },
             saving_throw_modifiers: BTreeMap::new(),
+            identical_to: None,
         }
     }
 
@@ -154,6 +160,32 @@ mod tests {
         definition.id = OpponentId(1);
         definition.position_feet = -15;
         assert!(!definition.is_valid());
+    }
+
+    #[test]
+    fn old_opponent_definitions_default_to_distinct_beasts() {
+        let mut linked = opponent();
+        linked.targeting.kind = DuelCreatureKind::Beast;
+        linked.identical_to = Some(crate::CombatTarget::Enemy);
+        let serialized = ron::ser::to_string(&linked).expect("opponent should serialize");
+        let identity_start = serialized
+            .find("identical_to:")
+            .expect("new opponent definitions serialize their identity link");
+        let field_start = serialized[..identity_start]
+            .rfind(',')
+            .expect("the identity link follows other opponent fields");
+        let closing_parenthesis = serialized
+            .rfind(')')
+            .expect("serialized opponents use a record");
+        let legacy = format!(
+            "{}{}",
+            &serialized[..field_start],
+            &serialized[closing_parenthesis..]
+        );
+
+        let restored: DuelOpponentDefinition =
+            ron::from_str(&legacy).expect("older saves omit identity links");
+        assert_eq!(restored.identical_to, None);
     }
 
     #[test]

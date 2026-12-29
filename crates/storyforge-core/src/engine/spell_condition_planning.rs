@@ -3,7 +3,7 @@
 use super::{
     ChaCha8Rng, CombatState, CombatTarget, ConditionSpellSource, ContentId, DiceRoll, GameState,
     SpellEffectApplication, SpellEffectResolutionContext, attach_pending_damage,
-    capture_sustained_cast, casting_check_parameters, clear_harm_bound_conditions,
+    capture_sustained_cast, casting_check_parameters, clear_player_harmed_conditions,
     concentration_slot_level_override, condition_can_live_in_world, condition_has_tag,
     condition_spell_save_dc, is_concentration_spell, is_dedicated_spell, project_condition_change,
     project_condition_change_with_duration_policy, roll_casting_check,
@@ -172,13 +172,17 @@ pub(super) fn resolve_condition_spell_effect(
         damage_at_target_turn_end,
         half_damage,
     );
-    if context.target == CombatTarget::Enemy
-        && rounds.is_some()
+    if matches!(
+        context.target,
+        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+    ) && rounds.is_some()
         && context.use_player_casting_features
+        && let Some(combat) = state.combat.as_ref()
     {
-        clear_harm_bound_conditions(
+        clear_player_harmed_conditions(
             &mut current,
             context.ruleset_catalog,
+            &combat.setup,
             context.target,
             Some(condition),
         );

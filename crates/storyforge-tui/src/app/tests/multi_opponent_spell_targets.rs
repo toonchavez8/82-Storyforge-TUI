@@ -87,6 +87,7 @@ fn spellbook_cycles_to_and_casts_at_a_stable_additional_opponent() {
             wearing_shoes: None,
         },
         saving_throw_modifiers: std::collections::BTreeMap::new(),
+        identical_to: None,
     }];
     let mut combat = CombatState::from_setup(setup);
     combat.conditions.push(unconscious(CombatTarget::Enemy));

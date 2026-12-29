@@ -223,9 +223,9 @@ use targeted_spell_casts::handle_game_targeted_spell_cast;
 mod condition_rules;
 use condition_rules::{
     apply_save_disadvantage, armor_class_with_conditions, clear_harm_bound_conditions,
-    combat_save_roll_mode, combat_save_roll_mode_excluding, condition_save_roll_mode,
-    decrement_timed_conditions, duel_armor_class, duel_armor_class_with_cover, duel_cover,
-    lunar_save_disadvantage,
+    clear_player_harmed_conditions, combat_save_roll_mode, combat_save_roll_mode_excluding,
+    condition_save_roll_mode, conditions_after_player_harm, decrement_timed_conditions,
+    duel_armor_class, duel_armor_class_with_cover, duel_cover, lunar_save_disadvantage,
 };
 mod spell_parameters;
 pub(crate) use spell_parameters::spell_save_dc;
@@ -22647,6 +22647,56 @@ mod tests {
         engine
     }
 
+    fn add_test_beast(
+        engine: &mut GameEngine,
+        id: crate::OpponentId,
+        identical_to: Option<CombatTarget>,
+    ) {
+        let definition = crate::DuelOpponentDefinition {
+            id,
+            name: format!("Practice beast {}", id.0),
+            hit_points: 50,
+            armor_class: 1,
+            attack: crate::DuelOpponentAttack {
+                attack_bonus: -20,
+                damage: DiceRollRequest {
+                    label: "practice beast damage".to_owned(),
+                    dice: vec![DiceGroup { count: 1, sides: 4 }],
+                    modifier: 0,
+                    mode: crate::RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+            },
+            movement_speed_feet: 0,
+            attack_range_feet: 5,
+            position_feet: 5,
+            targeting: crate::DuelOpponent {
+                kind: crate::DuelCreatureKind::Beast,
+                distance_feet: 5,
+                visible: true,
+                hostile: true,
+                attracted_to_character: false,
+                magical_resistance: false,
+                size: Some(crate::CreatureSize::Medium),
+                on_ground: Some(true),
+                wearing_shoes: None,
+            },
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            identical_to,
+        };
+        let combat = engine
+            .state
+            .combat
+            .as_mut()
+            .expect("the Beast Whisperer fixture starts in combat");
+        combat.setup.additional_opponents.push(definition.clone());
+        combat
+            .additional_opponents
+            .push(crate::AdditionalOpponentState::from_definition(&definition));
+    }
+
     #[test]
     fn beast_whisperer_checks_proficiency_replays_and_ends_on_harm() {
         let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
@@ -22740,6 +22790,185 @@ mod tests {
     }
 
     #[test]
+    fn beast_whisperer_targets_an_additional_beast_and_skips_its_response() {
+        let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        let opponent_id = crate::OpponentId(9);
+        let target = CombatTarget::AdditionalOpponent(opponent_id);
+        add_test_beast(&mut engine, opponent_id, Some(CombatTarget::Enemy));
+        assert!(
+            engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .setup
+                .has_valid_identical_beast_groups()
+        );
+        assert_eq!(
+            engine.duel_calm_beast_targets(),
+            [CombatTarget::Enemy, target]
+        );
+        let before = engine.state.clone();
+
+        let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+            action: CombatAction::CalmBeast,
+            target,
+        });
+
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatBeastCalmed {
+                target: calmed,
+                success: true,
+                ..
+            } if *calmed == target
+        )));
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatOpponentAttackResolved { attacker, .. } if *attacker == opponent_id
+        )));
+        assert!(
+            engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| {
+                    active.target == target
+                        && active.condition == engine.ruleset_catalog.conditions[0].id
+                })
+        );
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, engine.state.combat);
+        assert_eq!(replayed.character, engine.state.character);
+    }
+
+    #[test]
+    fn old_beast_whisperer_events_default_to_the_primary_opponent() {
+        let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        let events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CalmBeast,
+        });
+        let event = events
+            .iter()
+            .find(|event| matches!(event, GameEvent::CombatBeastCalmed { .. }))
+            .expect("the calming action records its check");
+        let serialized = ron::ser::to_string(event).expect("the event should serialize");
+        let target_start = serialized
+            .find("target:")
+            .expect("new calming events identify the selected target");
+        let field_end = serialized[target_start..]
+            .find(',')
+            .map(|offset| target_start + offset + 1)
+            .expect("the target is followed by another event field");
+        let legacy = format!(
+            "{}{}",
+            &serialized[..target_start],
+            &serialized[field_end..]
+        );
+        let restored: GameEvent =
+            ron::from_str(&legacy).expect("older events omit the target field");
+
+        assert!(matches!(
+            restored,
+            GameEvent::CombatBeastCalmed {
+                target: CombatTarget::Enemy,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn damage_to_an_identical_beast_ends_the_selected_beasts_calm() {
+        let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        let opponent_id = crate::OpponentId(9);
+        let target = CombatTarget::AdditionalOpponent(opponent_id);
+        add_test_beast(&mut engine, opponent_id, Some(CombatTarget::Enemy));
+        let before = engine.state.clone();
+        let mut history = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::CalmBeast,
+        });
+        assert!(
+            engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| {
+                    active.target == CombatTarget::Enemy
+                        && active.condition == engine.ruleset_catalog.conditions[0].id
+                })
+        );
+
+        let mut sibling_was_harmed = false;
+        for _ in 0..8 {
+            let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+                action: CombatAction::UnarmedStrike,
+                target,
+            });
+            sibling_was_harmed = events.iter().any(|event| {
+                matches!(
+                    event,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::AdditionalOpponent(id),
+                        amount,
+                        ..
+                    } if *id == opponent_id && *amount > 0
+                )
+            });
+            history.extend(events);
+            if sibling_was_harmed {
+                break;
+            }
+        }
+
+        assert!(
+            sibling_was_harmed,
+            "the low-AC practice beast should be hit"
+        );
+        assert!(
+            history
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatConditionsEndedByDamage { .. }))
+        );
+        assert!(
+            !engine
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| { active.condition == engine.ruleset_catalog.conditions[0].id })
+        );
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &history,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &MagicRules::default(),
+        );
+        assert_eq!(replayed.combat, engine.state.combat);
+        assert_eq!(replayed.character, engine.state.character);
+    }
+
+    #[test]
     fn beast_whisperer_spends_on_failure_and_requires_a_visible_hostile_beast() {
         for (kind, visible) in [
             (crate::DuelCreatureKind::Humanoid, true),
@@ -22768,6 +22997,9 @@ mod tests {
     #[test]
     fn a_spell_condition_ends_beast_whisperer_calm() {
         let mut engine = beast_whisperer_engine(1, crate::DuelCreatureKind::Beast, true);
+        let opponent_id = crate::OpponentId(12);
+        let target = CombatTarget::AdditionalOpponent(opponent_id);
+        add_test_beast(&mut engine, opponent_id, Some(CombatTarget::Enemy));
         engine.dispatch(GameCommand::CombatAction {
             action: CombatAction::CalmBeast,
         });
@@ -22776,7 +23008,7 @@ mod tests {
         let previous = engine.state.combat.as_ref().unwrap().conditions.clone();
         let mut current = super::project_condition_change_with_duration_policy(
             &previous,
-            CombatTarget::Enemy,
+            target,
             &condition,
             Some(3),
             None,
@@ -22785,16 +23017,18 @@ mod tests {
             None,
             false,
         );
-        super::clear_harm_bound_conditions(
+        let setup = engine.state.combat.as_ref().unwrap().setup.clone();
+        super::clear_player_harmed_conditions(
             &mut current,
             &engine.ruleset_catalog,
-            CombatTarget::Enemy,
+            &setup,
+            target,
             Some(&condition),
         );
         super::apply_condition_spell_effect(
             &mut engine.state,
             &engine.ruleset_catalog,
-            CombatTarget::Enemy,
+            target,
             &condition,
             Some(3),
             None,

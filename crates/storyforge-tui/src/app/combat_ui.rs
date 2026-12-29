@@ -6,7 +6,7 @@ use super::{
 };
 
 impl App {
-    /// Targets the selected direct strike can currently reach, in authored order.
+    /// Lists stable-ID targets for the selected combat action, in authored order.
     pub(crate) fn selected_combat_action_targets(&self) -> Vec<CombatTarget> {
         let actions = self.combat_actions();
         match actions.get(self.engine.state().selected_choice % actions.len().max(1)) {
@@ -18,11 +18,12 @@ impl App {
                 | CombatAction::WeaponStrikeVersatileTwoHanded,
             ) => self.engine.duel_weapon_strike_targets(),
             Some(CombatAction::CleaveExtraAttack) => self.engine.duel_cleave_attack_targets(),
+            Some(CombatAction::CalmBeast) => self.engine.duel_calm_beast_targets(),
             _ => Vec::new(),
         }
     }
 
-    /// Returns the selected direct-strike target, falling back to the first legal target.
+    /// Returns the selected action target, falling back to the first legal target.
     pub(crate) fn selected_combat_action_target(&self) -> Option<CombatTarget> {
         let targets = self.selected_combat_action_targets();
         if targets.contains(&self.combat_action_target) {
@@ -32,7 +33,7 @@ impl App {
         }
     }
 
-    /// Cycles the selected direct strike through its legal stable-ID targets.
+    /// Cycles the selected combat action through its legal stable-ID targets.
     pub(in crate::app) fn cycle_combat_action_target(&mut self) {
         let targets = self.selected_combat_action_targets();
         if targets.len() < 2 {
@@ -47,7 +48,7 @@ impl App {
         self.pending_combat_foresight = None;
         let name = self.combat_action_target_name(self.combat_action_target);
         self.creation_message = Some(format!(
-            "Direct strike target: {name}. Press Tab to cycle, then Enter to strike."
+            "Action target: {name}. Press Tab to cycle, then Enter to confirm."
         ));
     }
 

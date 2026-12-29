@@ -40,7 +40,10 @@ pub(crate) fn condition_prevents_actions(
             && ruleset_catalog.conditions.iter().any(|definition| {
                 definition.id == active.condition
                     && (definition.prevents_actions
-                        || (target == CombatTarget::Enemy && definition.prevents_hostile_actions))
+                        || (matches!(
+                            target,
+                            CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                        ) && definition.prevents_hostile_actions))
             })
     })
 }

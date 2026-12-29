@@ -338,6 +338,7 @@ fn add_adjacent_opponent(engine: &mut GameEngine) -> CombatTarget {
             wearing_shoes: None,
         },
         saving_throw_modifiers: std::collections::BTreeMap::new(),
+        identical_to: None,
     }];
     engine.state.combat = Some(crate::CombatState::from_setup(setup));
     CombatTarget::AdditionalOpponent(id)

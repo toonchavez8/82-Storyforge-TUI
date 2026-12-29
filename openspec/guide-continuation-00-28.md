@@ -681,11 +681,21 @@ to check the saved duel.
 
 ## Beast Whisperer - 2026-12-21
 
-Guide 13 now supports the Magizoology action in a single-opponent duel. Both
-catalogs use a Wisdom (Magical Creatures) check at the configured DC 15 and
-recover the use on a short or long rest. Harm or a player-imposed condition
-ends the calm. Effects on identical beasts and allied actions remain open until
-encounters and parties can identify those targets.
+Guide 13 now supports the Magizoology action against a selected living, visible
+hostile beast, including an additional opponent selected by stable ID. Both
+catalogs use a Wisdom (Magical Creatures) check at configured DC 15 and recover
+the use on a short or long rest. Authored identity links group identical beasts;
+player damage or a player-applied condition on any linked beast ends the calm.
+The terminal cycles among legal targets, and old saves and event logs default
+to the original primary-opponent behavior. Party-member harm remains open until
+party actions use the shared combat command path.
+
+For a terminal playtest, run `./scripts/prepare-beast-whisperer-identical-playtest.ps1`,
+then `cargo run --locked -p storyforge-tui -- play --pack target/beast-whisperer-identical-playtest`.
+Take the service stair, enter the practice ring, choose Beast Whisperer, press
+Tab until `Second practice beast` is selected, and confirm. Inspect the roll
+with `v`; on success, that beast skips its response. Quit and relaunch to check
+the saved duel and spent use.
 
 ## Monster Hunting track study - 2026-12-21
 

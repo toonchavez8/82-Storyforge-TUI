@@ -231,11 +231,31 @@ impl GameEngine {
             && charm_action_available(&self.state, &self.ruleset_catalog)
     }
 
-    /// Whether a visible hostile beast can be calmed with an available feature.
+    /// Lists living, visible hostile beasts that can be calmed with the active feature.
+    #[must_use]
+    pub fn duel_calm_beast_targets(&self) -> Vec<CombatTarget> {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return Vec::new();
+        };
+        std::iter::once(CombatTarget::Enemy)
+            .chain(
+                combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            )
+            .filter(|target| {
+                duel_cover(combat, *target) != crate::Cover::Full
+                    && calm_beast_feature(&self.state, &self.ruleset_catalog, *target).is_some()
+            })
+            .collect()
+    }
+
+    /// Whether at least one visible hostile beast can be calmed with an available feature.
     #[must_use]
     pub fn duel_calm_beast_available(&self) -> bool {
-        !self.duel_opponent_has_full_cover()
-            && calm_beast_feature(&self.state, &self.ruleset_catalog).is_some()
+        !self.duel_calm_beast_targets().is_empty()
     }
 
     /// Whether the current character can write ciphers.

@@ -1,8 +1,9 @@
 //! Stable-ID selection and resume coverage for direct unarmed strikes.
 
 use storyforge_core::{
-    CombatAction, CombatState, CombatTarget, DiceGroup, DiceRollRequest, DuelCreatureKind,
-    DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameEvent, OpponentId, RollMode,
+    CombatAction, CombatState, CombatTarget, ContentId, DiceGroup, DiceRollRequest,
+    DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameEvent,
+    OpponentId, RollMode,
 };
 
 use crate::action::UiAction;
@@ -137,6 +138,93 @@ fn tab_targets_an_unarmed_strike_at_a_stable_additional_opponent_and_resumes() {
     std::fs::remove_dir_all(save_dir).expect("the temporary save should be removed");
 }
 
+#[test]
+fn tab_targets_beast_whisperer_at_a_stable_additional_beast() {
+    let (mut app, save_dir) = level_up_fixture_for_class(1, "ww.casting.willpower", None);
+    let campaign = app
+        .campaign
+        .take()
+        .expect("the Academy campaign should be loaded");
+    let mut state = app.engine.state().clone();
+    let character = state
+        .character
+        .as_mut()
+        .expect("the fixture has a character");
+    character.features.insert(
+        ContentId::new("ww.feature.school.magizoology.beast-whisperer")
+            .expect("valid Beast Whisperer feature ID"),
+    );
+    character
+        .proficiencies
+        .entry(storyforge_core::ProficiencyDomain::Skill)
+        .or_default()
+        .insert(ContentId::new("ww.skill.magical_creatures").expect("valid skill ID"));
+
+    let mut setup = campaign
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.choices)
+        .find_map(|choice| choice.combat.clone())
+        .expect("the Academy should define a duel setup");
+    setup.enemy_hp = 1_000;
+    setup.victory_target = None;
+    setup.opponent = Some(DuelOpponent {
+        kind: DuelCreatureKind::Beast,
+        distance_feet: 5,
+        visible: true,
+        hostile: true,
+        attracted_to_character: false,
+        magical_resistance: false,
+        size: Some(storyforge_core::CreatureSize::Medium),
+        on_ground: Some(true),
+        wearing_shoes: None,
+    });
+    let additional_id = OpponentId(74);
+    let mut additional = practice_opponent(additional_id);
+    additional.targeting.kind = DuelCreatureKind::Beast;
+    additional.identical_to = Some(CombatTarget::Enemy);
+    setup.additional_opponents = vec![additional];
+    state.combat = Some(CombatState::from_setup(setup));
+    state.player_character = Some(crate::headless_character(1_000));
+    app.engine = campaign_engine(state, &campaign).expect("the fixture campaign should build");
+    app.campaign = Some(campaign);
+
+    let calm_index = app
+        .combat_actions()
+        .iter()
+        .position(|action| *action == CombatAction::CalmBeast)
+        .expect("Beast Whisperer should be available");
+    let mut state = app.engine.state().clone();
+    state.selected_choice = calm_index;
+    let campaign = app.campaign.as_ref().expect("campaign remains loaded");
+    app.engine = campaign_engine(state, campaign).expect("the selected combat action should load");
+    app.focus = Focus::Actions;
+    app.settings.confirm_combat_actions = false;
+
+    assert_eq!(
+        app.selected_combat_action_targets(),
+        vec![
+            CombatTarget::Enemy,
+            CombatTarget::AdditionalOpponent(additional_id)
+        ]
+    );
+    app.update(UiAction::CycleSelectionMode);
+    assert_eq!(
+        app.combat_action_target,
+        CombatTarget::AdditionalOpponent(additional_id)
+    );
+
+    app.update(UiAction::Confirm);
+    assert!(app.engine.state().event_log.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatBeastCalmed {
+            target: CombatTarget::AdditionalOpponent(id),
+            ..
+        } if *id == additional_id
+    )));
+    std::fs::remove_dir_all(save_dir).expect("the temporary save should be removed");
+}
+
 fn practice_opponent(id: OpponentId) -> DuelOpponentDefinition {
     DuelOpponentDefinition {
         id,
@@ -170,5 +258,6 @@ fn practice_opponent(id: OpponentId) -> DuelOpponentDefinition {
             wearing_shoes: None,
         },
         saving_throw_modifiers: std::collections::BTreeMap::new(),
+        identical_to: None,
     }
 }

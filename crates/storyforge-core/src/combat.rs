@@ -378,7 +378,7 @@ mod tests {
         clippy::too_many_lines,
         reason = "the test follows one roster fixture through save, resume, and targeted damage replay"
     )]
-    fn combat_state_preserves_authored_additional_opponent_order_and_positions() {
+    fn combat_state_preserves_additional_opponent_identity_order_and_positions() {
         let setup = DuelSetup {
             rest_interruption: None,
             enemy_aura: None,
@@ -437,6 +437,21 @@ mod tests {
             position_feet: 5,
         };
         let mut setup = setup;
+        setup.opponent.as_mut().unwrap().kind = DuelCreatureKind::Beast;
+        setup.additional_opponents[0].targeting.kind = DuelCreatureKind::Beast;
+        setup.additional_opponents[0].identical_to = Some(CombatTarget::Enemy);
+        setup.additional_opponents[1].targeting.kind = DuelCreatureKind::Beast;
+        setup.additional_opponents[1].identical_to =
+            Some(CombatTarget::AdditionalOpponent(OpponentId(9)));
+        assert!(setup.has_valid_identical_beast_groups());
+        assert!(setup.are_identical_beasts(
+            CombatTarget::Enemy,
+            CombatTarget::AdditionalOpponent(OpponentId(2)),
+        ));
+        let mut invalid_group = setup.clone();
+        invalid_group.additional_opponents[1].identical_to =
+            Some(CombatTarget::AdditionalOpponent(OpponentId(2)));
+        assert!(!invalid_group.has_valid_identical_beast_groups());
         setup.battlefield = Some(BattlefieldDefinition {
             allies: vec![ally.clone()],
             ..BattlefieldDefinition::default()
@@ -571,6 +586,7 @@ mod tests {
                 wearing_shoes: None,
             },
             saving_throw_modifiers: BTreeMap::new(),
+            identical_to: None,
         }
     }
 

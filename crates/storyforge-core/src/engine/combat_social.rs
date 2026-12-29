@@ -12,9 +12,12 @@ use super::{
 pub(super) fn resolve_calm_beast(
     state: &GameState,
     ruleset: &RulesetCatalog,
+    target: CombatTarget,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
-    let Some((feature, resource, skill, dc, condition)) = calm_beast_feature(state, ruleset) else {
+    let Some((feature, resource, skill, dc, condition)) =
+        calm_beast_feature(state, ruleset, target)
+    else {
         return rejected_command(
             "a visible hostile beast and an available calming feature are required".to_owned(),
         );
@@ -46,7 +49,7 @@ pub(super) fn resolve_calm_beast(
     if success {
         current_conditions.push(CombatCondition {
             appearance_description: None,
-            target: CombatTarget::Enemy,
+            target,
             condition: condition.clone(),
             source_spell: None,
             source_spell_level: None,
@@ -64,6 +67,7 @@ pub(super) fn resolve_calm_beast(
             action: CombatAction::CalmBeast,
         },
         GameEvent::CombatBeastCalmed {
+            target,
             feature: feature.clone(),
             resource: resource.clone(),
             previous_resource,

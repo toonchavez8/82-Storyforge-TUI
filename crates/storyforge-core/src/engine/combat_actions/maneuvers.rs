@@ -2,8 +2,8 @@
 
 use super::{
     AttackContext, CombatAction, CombatTarget, GameEvent, append_enemy_turn,
-    apply_exhaustion_d20_penalty, apply_exhaustion_roll_mode, clear_harm_bound_conditions,
-    clear_orphaned_grapple_pins, combat_check_event, exhaustion_effects_for_target,
+    apply_exhaustion_d20_penalty, apply_exhaustion_roll_mode, clear_orphaned_grapple_pins,
+    clear_player_harmed_conditions, combat_check_event, exhaustion_effects_for_target,
     foresight_combat, grapple_condition_definition, grapple_contest_rolls, grapple_pin_definition,
     grapple_pin_snapshot, grappled_condition_snapshot, inventory_with_duel_object,
     opponent_strength_or_dexterity_check, owned_grapple, rejected_command,
@@ -60,9 +60,10 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 previous_conditions.clone()
             };
             if success {
-                clear_harm_bound_conditions(
+                clear_player_harmed_conditions(
                     &mut current_conditions,
                     ruleset_catalog,
+                    &combat.setup,
                     CombatTarget::Enemy,
                     None,
                 );

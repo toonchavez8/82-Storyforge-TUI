@@ -10,7 +10,7 @@ use super::{
     apply_save_disadvantage, armor_class_with_conditions, armor_impairs_ability,
     attack_action_attack_count, attack_hits, bonus_action_excludes_action,
     bonus_condition_removal_event, can_observe_duel_opponent, class_healing,
-    clear_harm_bound_conditions, clear_orphaned_grapple_pins, combat_attack_roll_mode,
+    clear_orphaned_grapple_pins, clear_player_harmed_conditions, combat_attack_roll_mode,
     combat_check_event, condition_action_removal_event, condition_prevents_actions,
     configured_ability_modifier, configured_derived_value, counter_ability_modifier,
     damage_after_typed_adjustments, derive_current_character, disarm_action_available,
@@ -431,7 +431,7 @@ pub(super) fn resolve_combat_action_at_target(
         return rejected_command("the opponent has full cover from the player".to_owned());
     }
     if action == CombatAction::CalmBeast {
-        return resolve_calm_beast(state, ruleset_catalog, rng);
+        return resolve_calm_beast(state, ruleset_catalog, target, rng);
     }
     if action == CombatAction::UseCharmAction {
         let mut events = resolve_charm_action(state, ruleset_catalog, rng);

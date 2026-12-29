@@ -2,7 +2,7 @@
 
 use super::super::{
     CombatCondition, CombatTarget, ConditionSpellSource, ContentId, GameState, RulesetCatalog,
-    SpellCastSource, attach_pending_damage, capture_sustained_cast, clear_harm_bound_conditions,
+    SpellCastSource, attach_pending_damage, capture_sustained_cast, clear_player_harmed_conditions,
     clear_sustaining_effects, concentration_slot_level_override, condition_can_live_in_world,
     condition_has_tag, condition_prevents_actions, expected_temporary_exhaustion_state,
     is_concentration_spell, is_dedicated_spell, reconcile_temporary_exhaustion,
@@ -110,9 +110,19 @@ pub(in crate::engine) fn apply_condition_spell_effect(
         damage_at_target_turn_end,
         half_damage,
     );
-    if target == CombatTarget::Enemy && rounds.is_some() && cast_source.use_player_casting_features
+    if matches!(
+        target,
+        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+    ) && rounds.is_some()
+        && cast_source.use_player_casting_features
     {
-        clear_harm_bound_conditions(&mut expected, ruleset_catalog, target, Some(condition));
+        clear_player_harmed_conditions(
+            &mut expected,
+            ruleset_catalog,
+            &combat.setup,
+            target,
+            Some(condition),
+        );
     }
     let legacy_matches = if save_dc.is_some()
         && ends_on_save.is_none()

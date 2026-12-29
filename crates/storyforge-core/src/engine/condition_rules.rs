@@ -44,6 +44,53 @@ pub(super) fn clear_harm_bound_conditions(
     });
 }
 
+/// Clears player-harmed conditions on a target and Beast Whisperer calm on its identical beasts.
+pub(super) fn clear_player_harmed_conditions(
+    conditions: &mut Vec<CombatCondition>,
+    ruleset: &RulesetCatalog,
+    setup: &crate::DuelSetup,
+    target: CombatTarget,
+    except: Option<&ContentId>,
+) {
+    clear_harm_bound_conditions(conditions, ruleset, target, except);
+    conditions.retain(|active| {
+        except == Some(&active.condition)
+            || !is_beast_whisperer_condition(ruleset, &active.condition)
+            || !setup.are_identical_beasts(active.target, target)
+    });
+}
+
+pub(super) fn conditions_after_player_harm(
+    previous: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    setup: &crate::DuelSetup,
+    target: CombatTarget,
+) -> Vec<CombatCondition> {
+    let mut current = previous.to_vec();
+    clear_player_harmed_conditions(&mut current, ruleset, setup, target, None);
+    current.retain(|active| {
+        active.target != target
+            || !ruleset.conditions.iter().any(|definition| {
+                definition.id == active.condition && definition.ends_when_harmed_by_player
+            })
+    });
+    current
+}
+
+fn is_beast_whisperer_condition(ruleset: &RulesetCatalog, condition: &ContentId) -> bool {
+    ruleset.features.iter().any(|feature| {
+        feature.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::AtomicEffect::CalmBeast {
+                    condition: calm_condition,
+                    ..
+                } if calm_condition == condition
+            )
+        })
+    })
+}
+
 pub(super) fn condition_armor_class_modifier(
     conditions: &[CombatCondition],
     ruleset: &RulesetCatalog,

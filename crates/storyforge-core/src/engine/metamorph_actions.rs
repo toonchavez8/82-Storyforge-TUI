@@ -4,9 +4,9 @@ use super::{
     Ability, AtomicEffect, ChaCha8Rng, CombatAction, CombatTarget, ContentId, DiceGroup,
     DiceRollRequest, GameEvent, GameState, RulesetCatalog, ability_modifier,
     accumulate_attack_roll_mode, active_dedications, append_combat_response,
-    apply_exhaustion_d20_penalty, bonus_action_excludes_action, can_observe_duel_opponent,
-    condition_prevents_actions, configured_ability_modifier, derive_current_character,
-    exhaustion_effects_for_target, player_check_disadvantage, proficient_ability_check_d20_floor,
+    apply_exhaustion_d20_penalty, bonus_action_excludes_action, condition_prevents_actions,
+    configured_ability_modifier, derive_current_character, exhaustion_effects_for_target,
+    player_check_disadvantage, player_has_condition_tag, proficient_ability_check_d20_floor,
     rejected_command, scene_check_advantage, scene_check_feature_modifier,
     scene_check_skill_modifier,
 };
@@ -101,6 +101,7 @@ pub(super) fn resolve_metamorph_magic(
 pub(super) fn calm_beast_feature<'a>(
     state: &'a GameState,
     ruleset: &'a RulesetCatalog,
+    target: CombatTarget,
 ) -> Option<(
     &'a ContentId,
     &'a ContentId,
@@ -108,19 +109,14 @@ pub(super) fn calm_beast_feature<'a>(
     u8,
     &'a ContentId,
 )> {
-    if !can_observe_duel_opponent(state, ruleset) {
-        return None;
-    }
     let combat = state.combat.as_ref().filter(|combat| {
         combat.outcome.is_none()
-            && combat.enemy_hp > 0
             && combat.pending_enemy_attack.is_none()
             && combat.pending_enemy_spell.is_none()
-            && combat.setup.opponent.is_some_and(|opponent| {
-                opponent.kind == crate::DuelCreatureKind::Beast
-                    && opponent.visible
-                    && opponent.hostile
-            })
+            && combat.setup.has_valid_identical_beast_groups()
+            && target_is_visible_hostile_beast(combat, target)
+            && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::Blinded)
+            && !combat.area_blocks_sight_between(CombatTarget::Player, target)
             && !condition_prevents_actions(combat, CombatTarget::Player, ruleset)
     })?;
     state
@@ -152,12 +148,37 @@ pub(super) fn calm_beast_feature<'a>(
                         && entry.ends_when_harmed_by_player
                         && entry.tags.contains(&crate::ConditionTag::UntilHarmed)
                 })
-                && !combat.conditions.iter().any(|active| {
-                    active.target == CombatTarget::Enemy && active.condition == *condition
-                }))
+                && !combat
+                    .conditions
+                    .iter()
+                    .any(|active| active.target == target && active.condition == *condition))
             .then_some((id, resource, skill, *dc, condition))
         })
     })
+}
+
+fn target_is_visible_hostile_beast(combat: &crate::CombatState, target: CombatTarget) -> bool {
+    match target {
+        CombatTarget::Enemy => {
+            combat.enemy_hp > 0
+                && combat.setup.opponent.is_some_and(|opponent| {
+                    opponent.kind == crate::DuelCreatureKind::Beast
+                        && opponent.visible
+                        && opponent.hostile
+                })
+        }
+        CombatTarget::AdditionalOpponent(id) => combat.additional_opponents.iter().any(|state| {
+            state.id == id
+                && state.hit_points > 0
+                && combat.setup.additional_opponents.iter().any(|opponent| {
+                    opponent.id == id
+                        && opponent.targeting.kind == crate::DuelCreatureKind::Beast
+                        && opponent.targeting.visible
+                        && opponent.targeting.hostile
+                })
+        }),
+        CombatTarget::Player | CombatTarget::Ally(_) => false,
+    }
 }
 
 pub(super) fn calm_beast_check_request(

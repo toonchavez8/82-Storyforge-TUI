@@ -428,6 +428,73 @@ impl DuelSetup {
             .all(|opponent| opponent.is_valid() && seen.insert(opponent.id))
     }
 
+    /// Checks that each identical-beast link points to the primary or an earlier beast.
+    #[must_use]
+    pub fn has_valid_identical_beast_groups(&self) -> bool {
+        self.additional_opponents
+            .iter()
+            .enumerate()
+            .all(|(index, opponent)| {
+                let Some(parent) = opponent.identical_to else {
+                    return true;
+                };
+                opponent.targeting.kind == crate::DuelCreatureKind::Beast
+                    && match parent {
+                        CombatTarget::Enemy => self
+                            .opponent
+                            .is_some_and(|primary| primary.kind == crate::DuelCreatureKind::Beast),
+                        CombatTarget::AdditionalOpponent(id) => {
+                            id != opponent.id
+                                && self.additional_opponents[..index].iter().any(|previous| {
+                                    previous.id == id
+                                        && previous.targeting.kind == crate::DuelCreatureKind::Beast
+                                })
+                        }
+                        CombatTarget::Player | CombatTarget::Ally(_) => false,
+                    }
+            })
+    }
+
+    /// Whether two stable encounter targets identify the same beast individual or group.
+    #[must_use]
+    pub fn are_identical_beasts(&self, left: CombatTarget, right: CombatTarget) -> bool {
+        let left_identity = self.beast_identity_anchor(left);
+        left_identity.is_some() && left_identity == self.beast_identity_anchor(right)
+    }
+
+    fn beast_identity_anchor(&self, target: CombatTarget) -> Option<CombatTarget> {
+        let mut current = target;
+        let mut visited = Vec::new();
+        loop {
+            if visited.contains(&current) {
+                return None;
+            }
+            visited.push(current);
+            match current {
+                CombatTarget::Enemy => {
+                    return self
+                        .opponent
+                        .is_some_and(|opponent| opponent.kind == crate::DuelCreatureKind::Beast)
+                        .then_some(CombatTarget::Enemy);
+                }
+                CombatTarget::AdditionalOpponent(id) => {
+                    let opponent = self
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == id)?;
+                    if opponent.targeting.kind != crate::DuelCreatureKind::Beast {
+                        return None;
+                    }
+                    match opponent.identical_to {
+                        Some(parent) => current = parent,
+                        None => return Some(current),
+                    }
+                }
+                CombatTarget::Player | CombatTarget::Ally(_) => return None,
+            }
+        }
+    }
+
     /// Checks the optional battlefield against movement and the active ruleset.
     #[must_use]
     pub fn has_valid_battlefield(&self, rules: &crate::RulesetCatalog) -> bool {
