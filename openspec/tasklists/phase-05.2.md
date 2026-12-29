@@ -725,10 +725,11 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog currently contains 30 spells: four
-cantrips and 26 leveled spells. Its class progression requires 40 known
+The embedded 2024 Wizard catalog currently contains 31 spells: four
+cantrips and 27 leveled spells. Its class progression requires 40 known
 spells at level 18 and 44 at level 20. The current catalog therefore cannot
-support a normal Wizard spell-learning path to either capstone.
+support a normal Wizard spell-learning path to either capstone; it is short by
+13 leveled spells at level 18 and 17 at level 20.
 
 - [ ] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level
@@ -742,6 +743,31 @@ support a normal Wizard spell-learning path to either capstone.
 
 The count is a necessary gate, not a substitute for tier-by-tier eligibility:
 the progression test must prove each spell can be learned when selected.
+
+## 2024 Wizard Grease — 2026-12-29
+
+- [x] Add source-backed Grease to the standalone 2024 SRD and embedded Wizard
+  catalogs, Wizard grants, initial spellbook choices, and level-one Spell
+  Mastery choices.
+- [x] Model its point range, initial Dexterity save, Prone failure effect, and
+  one-minute difficult-terrain area through typed effects. Record that repeat
+  saves on entry and at turn end are not modeled.
+- [x] Allow area saves with condition-only failure effects while preserving
+  shared-damage validation for damage spells. Cover catalog validation,
+  deterministic terminal casting, replay, exact predecessor migration, and
+  save/resume without changing save schema 12.
+- [x] Play the documented isolated terminal route and verify the selected
+  point, save result, persistent terrain, and resumed duel. The Practice Echo
+  succeeded on its Dexterity save; the one-minute area and spent first-level
+  slot remained saved after relaunch.
+
+Source: [SRD 5.2.1, Grease (page 137)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=137).
+Standalone ruleset `.1.53`, embedded ruleset `.1.49`, and Wizard campaign
+`.1.19` accept exact predecessors. The terminal resumed in round 2 with nine
+area rounds remaining after the Echo's response. The new area resolver covers
+the initial save and terrain state. Formatting, locked workspace check, strict
+Clippy, the all-feature workspace suite, strict standalone/campaign validation,
+and Wizard doctor pass. The natural spellbook gate remains open.
 
 ## 2024 Wizard Darkness - 2026-12-29
 

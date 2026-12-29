@@ -4164,3 +4164,27 @@ while spending one slot. After quit and relaunch, both conditions and the
 remaining slot count were visible. Free casts, Metamagic, ally targets, and
 mixed effects remain outside this slice; natural level-20 spellbook
 progression remains open.
+
+## 2024 Wizard Grease — 2026-12-29
+
+Added SRD 5.2.1 Grease to both 2024 catalogs and the Wizard spell grants. The
+initial Dexterity save applies Prone on failure; a separate typed combat area
+records one minute of difficult terrain. Condition-only area saves now pass
+content validation, resolve for each tracked duel target, and replay without a
+shared damage roll. The duel still does not repeat saves on entry or at turn
+end. Initial spellbook and level-one Spell Mastery options include Grease.
+
+Standalone and embedded rulesets advanced to `.1.53` and `.1.49`; the Wizard
+campaign advanced to `.1.19`. Exact predecessor fingerprints are registered,
+and save schema 12 is unchanged. Focused content tests validate both catalogs;
+the TUI integration test forces a failed Dexterity save and checks Prone and
+terrain, then saves and resumes the duel with the area active. Strict content
+validation reports zero diagnostics. In the isolated terminal route the
+Practice Echo succeeded on its Dexterity save; the first-level slot was spent
+and the difficult-terrain area resumed with nine rounds remaining. Natural
+spellbook progression still needs 13 leveled spells by level 18 and 17 by
+level 20, with a tier-eligible path and capstone save/resume coverage.
+Formatting, locked workspace check, strict Clippy, and all-feature workspace
+tests pass, including the accessibility snapshot and 107 terminal transcripts.
+Strict standalone SRD and Wizard campaign validation report zero diagnostics;
+Wizard doctor reports `ok`.

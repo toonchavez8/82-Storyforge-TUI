@@ -863,3 +863,30 @@ rejection, one-slot spending, both timed conditions, replay, schema migration,
 and save/resume. The manual terminal route moved the Practice Echo from 30 feet
 to 5, added Ada as the second target, spent one second-level slot, and resumed
 with both 600-round conditions and the remaining slot count intact.
+
+## 2024 Wizard Grease — 2026-12-29
+
+Grease is now in the standalone and embedded 2024 catalogs, Wizard spell grants,
+initial spellbook choices, and the level-one Spell Mastery category. A cast
+records a point-centered Dexterity save, applies Prone on failure, and creates
+one minute of difficult terrain. The rules and runtime now accept a
+condition-only area save; existing shared-damage validation remains in place.
+The duel does not model repeat saves on entry or at turn end.
+
+Standalone 2024 SRD `.1.53` fingerprint is
+`204a909d8c6fd5b4bc92a5488f208c9cc89ef17e8a751b4c6f647ff4281f9792`;
+embedded Wizard ruleset `.1.49` fingerprint is
+`92b00127adc226fd891d8938d0bea6ddbf850ae6d0d92caf441cd0cedb6036fc`; campaign
+`.1.19` fingerprint is
+`298578567ed9b3f4bf109eb86bb516e2f2e40ad3da2114ba120a58ef81144a54`. Exact
+predecessor migration coverage is added and save schema 12 remains unchanged.
+Focused content and TUI save/resume tests pass. The isolated terminal route is
+documented in the Wizard README and has been played: the Practice Echo saved
+against the initial Dexterity save, the first-level slot was spent, and the
+area resumed in round 2 with nine rounds remaining. The natural spellbook
+progression gate still needs 13 more leveled spells for level 18 and 17 for
+level 20, with tier eligibility and capstone resume coverage. Formatting,
+locked workspace check, strict Clippy, and all-feature workspace tests pass;
+the accessibility snapshot and 107 terminal transcripts pass. Strict standalone
+SRD and Wizard campaign validation report zero diagnostics, and Wizard doctor
+reports `ok`.

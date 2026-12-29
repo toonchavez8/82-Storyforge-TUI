@@ -41,7 +41,15 @@ pub(super) fn resolve_area_spell_effect(
     else {
         return Err("area spell effect has an unsupported save structure".to_owned());
     };
-    if !crate::rules::area_save_shares_damage(on_success, on_failure) || !half_damage_on_success {
+    // Keep control-only areas on the save path without asking for shared damage rolls.
+    let condition_only_save = on_success.is_empty()
+        && !on_failure.is_empty()
+        && on_failure
+            .iter()
+            .all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }));
+    if !(condition_only_save
+        || crate::rules::area_save_shares_damage(on_success, on_failure) && *half_damage_on_success)
+    {
         return Err("area spell save outcomes must share their damage rolls".to_owned());
     }
     let targets = area_affected_targets_for_spell(
@@ -64,7 +72,11 @@ pub(super) fn resolve_area_spell_effect(
             Vec::new(),
         ));
     }
-    let shared_damage_bonus_dice = take_spell_damage_bonus_dice(context);
+    let shared_damage_bonus_dice = if on_success.is_empty() {
+        Vec::new()
+    } else {
+        take_spell_damage_bonus_dice(context)
+    };
     let mut shared_damage_rolls = Vec::with_capacity(on_success.len());
     for (index, effect) in on_success.iter().enumerate() {
         let SpellEffect::Damage { dice, .. } = effect else {

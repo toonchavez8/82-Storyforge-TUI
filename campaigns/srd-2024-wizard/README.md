@@ -134,6 +134,20 @@ The current terminal flow supports the player and in-range duel opponents for
 this condition spell. Additional-target casts do not combine with free casts,
 Metamagic, or other slot adjustments.
 
+For a focused Grease playtest, prepare an isolated level-three Wizard save.
+
+```powershell
+./scripts/prepare-grease-playtest.ps1 -Destination target/grease-playtest
+cargo run -p storyforge-tui -- play --pack target/grease-playtest
+```
+
+Enter the practice circle, press `p`, select **Grease**, press `z`, and confirm.
+The center starts at the Practice Echo. Check the Dexterity save in the combat
+log and the difficult-terrain area in the combat panel; a failed save also
+shows Prone. Quit and reopen the same directory to check that the terrain
+persists. This duel models the initial save and area only. Re-entry and
+end-of-turn saves are not modeled.
+
 To play Acid Arrow, prepare a fresh level-three Wizard save:
 
 ```powershell

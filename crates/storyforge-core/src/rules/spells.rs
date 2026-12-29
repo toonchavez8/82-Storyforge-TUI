@@ -576,8 +576,14 @@ fn valid_area_spell_effect(
     else {
         return false;
     };
-    *half_damage_on_success
-        && area_save_shares_damage(on_success, on_failure)
+    // Grease-style area saves apply a condition on failure and need no damage roll.
+    let condition_only_save = on_success.is_empty()
+        && !on_failure.is_empty()
+        && on_failure
+            .iter()
+            .all(|effect| matches!(effect, SpellEffect::ApplyCondition { .. }));
+    (*half_damage_on_success && area_save_shares_damage(on_success, on_failure)
+        || condition_only_save)
         && valid_spell_effect(&effects[0], spell_level)
         && upcast.iter().all(|step| {
             matches!(

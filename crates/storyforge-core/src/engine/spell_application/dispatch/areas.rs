@@ -1,5 +1,7 @@
 //! Validate areas spell application snapshots.
 
+use crate::SpellTargets;
+
 use super::super::super::{
     CombatTarget, GameState, RulesetCatalog, SpellCastSource, SpellDamageApplication, SpellEffect,
     SpellEffectApplication, apply_area_push, area_affected_targets,
@@ -110,14 +112,19 @@ pub(super) fn apply(
                     "area spell snapshot does not match the current duel geometry".to_owned(),
                 );
             }
-            if let Some(shared_rolls) = targets.first().and_then(area_target_damage_rolls) {
-                if targets.iter().any(|area_target| {
-                    area_target_damage_rolls(area_target).as_ref() != Some(&shared_rolls)
-                }) {
-                    return Err("area spell targets must share their damage rolls".to_owned());
-                }
-            } else if !targets.is_empty() || center_feet_from_player.is_none() {
-                return Err("area spell snapshot is missing its shared damage roll".to_owned());
+            if let Some(shared_rolls) = targets.iter().find_map(area_target_damage_rolls)
+                && targets.iter().any(|area_target| {
+                    area_target_damage_rolls(area_target).is_some_and(|rolls| rolls != shared_rolls)
+                })
+            {
+                return Err("area spell targets must share their damage rolls".to_owned());
+            }
+            let requires_selected_center = ruleset_catalog.spells.iter().any(|spell| {
+                spell.id == *cast_source.spell
+                    && matches!(spell.casting.targets, SpellTargets::PointWithin { .. })
+            });
+            if requires_selected_center && center_feet_from_player.is_none() {
+                return Err("area spell snapshot is missing its selected center".to_owned());
             }
             let [effect] = effects.as_slice() else {
                 return Err("area spell effect has an unsupported save structure".to_owned());

@@ -21,6 +21,9 @@ mod conditions;
 mod effects;
 mod formulas;
 #[cfg(test)]
+#[path = "ruleset/grease_tests.rs"]
+mod grease_tests;
+#[cfg(test)]
 #[path = "ruleset/longstrider_tests.rs"]
 mod longstrider_tests;
 mod magic_profiles;

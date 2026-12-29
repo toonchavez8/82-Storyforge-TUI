@@ -1503,3 +1503,20 @@ window, then ends the turn and observes one opponent response. The all-features
 workspace suite, locked check, strict Clippy, strict campaign/ruleset
 validation, and Academy/Fighter doctor checks pass. Phase 5.2/5.3, Phase 6, and
 the Guide 00–28 continuation remain active.
+
+## 2024 Wizard Grease — 2026-12-29
+
+Grease is now authored in both 2024 catalogs as a level-one point-targeted
+spell. Its area save applies Prone on failure and creates one minute of
+difficult terrain. The duel does not model repeat saves when a creature enters
+the area or ends a turn there. A condition-only area save now passes typed
+validation and runtime resolution without changing the shared-damage checks
+used by damage spells. The spell is in Wizard grants, initial spellbook
+choices, and level-one Spell Mastery. Exact predecessor migrations preserve
+save schema 12. The isolated terminal route cast Grease on the Practice Echo.
+Its save succeeded, and the area plus the spent first-level slot were still
+present after quit and relaunch. Formatting, locked workspace check, strict
+Clippy, and all-feature workspace tests pass, including the accessibility
+snapshot and 107 terminal transcripts. Strict campaign/ruleset validation
+reports no diagnostics, and Wizard doctor reports `ok`. The natural spellbook
+progression gate remains open.

@@ -1710,6 +1710,7 @@ mod tests {
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
+    mod srd_2024_grease;
     mod srd_2024_longstrider_upcast;
     mod srd_2024_weapon_mastery;
     mod srd_acid_arrow_migrations;
@@ -5022,6 +5023,7 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.dispel-magic"
                     && spell.id.as_str() != "srd2024.spell.darkness"
                     && spell.id.as_str() != "srd2024.spell.longstrider"
+                    && spell.id.as_str() != "srd2024.spell.grease"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -5560,11 +5562,16 @@ mod tests {
         app.update(UiAction::OpenLevelUp);
         assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
         let spell_candidates = app.level_up_candidates();
-        assert_eq!(spell_candidates.len(), 3);
+        assert_eq!(spell_candidates.len(), 4);
         assert!(
             spell_candidates
                 .iter()
                 .any(|spell| spell.id.as_str() == "srd2024.spell.longstrider")
+        );
+        assert!(
+            spell_candidates
+                .iter()
+                .any(|spell| spell.id.as_str() == "srd2024.spell.grease")
         );
         app.update(UiAction::Confirm);
         app.update(UiAction::MoveDown);
@@ -25599,7 +25606,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                53
+                54
             } else {
                 43
             };
