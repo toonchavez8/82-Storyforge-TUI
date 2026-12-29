@@ -3728,3 +3728,23 @@ the migrated roster. Reopening the real TUI resumes on the saved reaction
 prompt with Shield available. Two focused TUI tests cover authored content and
 migration. Strict validation and doctor pass. The fixture/migration/response
 gate is closed; Cleave and its separate extra-attack playtest remain open.
+
+## Phase 5.2 Cleave weapon mastery — 2026-12-29
+
+Cleave now saves the source target, selected weapon and slot, and pending
+stable-ID target. Replay verifies a qualifying hit, distinct living target,
+5-foot adjacency to the source target, weapon reach, and cover. The extra
+attack is limited to one per round. Damage uses the ability modifier capped at
+zero, preserving Strength penalties. Defaulted combat fields keep save schema
+11 compatible.
+
+The isolated Wizard playtest assigns Cleave and temporary 10-foot reach to a
+copied Greatclub setup. Its strict validation and doctor pass. A transcript run
+recorded the first hit and Cleave offer; resuming the saved choice resolved the
+extra attack against stable ID 1. Bundled Greatclub content remains unchanged.
+
+Formatting, locked workspace check, strict Clippy, and all-features workspace
+tests pass: 829 core, 342 content, 582 TUI (one ignored), 107 transcript tests,
+and the release audit. Strict Academy and all three ruleset validations pass;
+Academy doctor reports `ok`. Focused core and terminal resume tests are listed
+in Guide 05f. The OpenSpec and tasklist now mark this Phase 5.2 slice complete.

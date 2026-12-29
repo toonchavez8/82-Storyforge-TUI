@@ -17,6 +17,7 @@ impl App {
                 | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                 | CombatAction::WeaponStrikeVersatileTwoHanded,
             ) => self.engine.duel_weapon_strike_targets(),
+            Some(CombatAction::CleaveExtraAttack) => self.engine.duel_cleave_attack_targets(),
             _ => Vec::new(),
         }
     }
@@ -350,7 +351,9 @@ impl App {
     /// Keeps pending combat choices limited to their authored response options.
     fn pending_combat_choice_actions(&self) -> Option<Vec<CombatAction>> {
         let combat = self.engine.state().combat.as_ref()?;
-        if combat.pending_offhand_attack {
+        if combat.pending_cleave_attack.is_some() {
+            Some(vec![CombatAction::CleaveExtraAttack, CombatAction::EndTurn])
+        } else if combat.pending_offhand_attack {
             Some(vec![
                 CombatAction::WeaponStrikeWithOffhand,
                 CombatAction::EndTurn,

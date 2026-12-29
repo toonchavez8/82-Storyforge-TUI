@@ -729,9 +729,13 @@ catalogs. Its offhand attack is included in the Attack action and does not
 spend the Bonus Action; the action remains available after the Bonus Action is
 spent. Other offhand attacks retain their Bonus Action cost. Replay derives
 the cost from the selected, equipped Nick weapon while preserving the existing
-attack marker and save schema. Cleave's extra attack remains open after stable-ID
-target selection and a live multi-opponent terminal fixture were added, so 2024
-Fighter entry stays gated until the second attack is modeled and playtested. The
+attack marker and save schema. Cleave now uses the live stable-ID opponent model
+to offer one extra melee attack after a qualifying hit. Its saved pending choice
+retains the hit target, weapon, and equipment slot; target validation checks
+living state, adjacency, reach, and cover. The extra hit omits a positive
+ability modifier while retaining a negative one. The Wizard campaign's starting
+class category remains Wizard-only, so Fighter creation is a separate release
+gate. The
 [2024 SRD Fighter
 progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
@@ -814,10 +818,10 @@ Sap, Slow, Vex, Topple, and Push now carry the selected stable target through
 their event and replay contracts. Replay verifies the effect belongs to the
 same successful strike and living opponent. A Vex save records the opponent
 that grants Advantage; older saves and event snapshots default to the primary
-opponent. The authored campaign fixture, exact fingerprint migration, and
-terminal response playthrough are complete. Cleave remains open until its extra
-attack can target a distinct nearby opponent; 2024 Fighter stays gated on that
-rule.
+opponent. The authored campaign fixture, exact fingerprint migration, terminal
+response playthrough, and Cleave's distinct-target extra attack are complete.
+The Cleave terminal path resumes from a saved target choice and confirms the
+selected stable opponent through attack and damage replay.
 
 ## Phase 5.2 stable-ID weapon mastery targets — 2026-12-28
 
@@ -846,6 +850,26 @@ different opponent within 5 feet of the first target and within the weapon's
 reach. On a hit, the target takes the weapon's damage; positive ability
 modifiers are omitted and negative modifiers still apply. The rule is from
 the [2024 SRD 5.2.1, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+## 2024 Cleave mastery implementation
+
+The core saves the pending source target, selected weapon, and equipment slot.
+The choice is replay-checked against the successful weapon hit and current
+stable-ID roster. Only living distinct targets within 5 feet of the hit target,
+within the same weapon's reach, and without full cover are offered. A used-round
+marker prevents a second Cleave attack that turn. The extra attack records its
+own stable target and uses the same weapon profile; its damage modifier is
+`min(ability modifier, 0)`. Both new combat-state fields default when absent, so
+existing saves remain schema 11 without a migration.
+
+Focused core tests cover the stable-ID choice and replay projection, distinct
+target adjacency, and positive and negative Strength modifiers. The TUI test
+cycles between two legal stable-ID targets, saves while the Cleave choice is
+pending, resumes, and confirms the chosen target. The isolated terminal run is
+in the [Guide 05f Cleave section](guide-05f-generic-character-playtest.md#2024-cleave-weapon-mastery-combat-run).
+Its temporary campaign copy assigns Greatclub a synthetic 10-foot reach so the
+authored positions remain valid 5-foot-grid encounter data; bundled content
+keeps its SRD Push mastery and 5-foot reach.
 
 ## 2024 Vex weapon mastery
 

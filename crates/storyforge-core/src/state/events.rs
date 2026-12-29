@@ -491,6 +491,28 @@ pub enum GameEvent {
     CombatOffhandAttackOffered,
     /// The player ended the turn without using the offered offhand attack.
     CombatOffhandAttackDeclined,
+    /// A mastered Cleave weapon hit an opponent and opened its extra-attack choice.
+    CombatCleaveAttackOffered {
+        /// Stable target identity of the opponent hit by the triggering strike.
+        source_target: crate::CombatTarget,
+        /// Selected mastered weapon whose hit opened the choice.
+        weapon: ContentId,
+        /// Equipment slot used for the triggering strike.
+        slot: crate::EquipmentSlot,
+    },
+    /// The player started the offered Cleave attack against a stable target.
+    CombatCleaveAttackStarted {
+        /// Opponent hit by the triggering strike.
+        source_target: crate::CombatTarget,
+        /// Distinct opponent selected for the extra attack.
+        target: crate::CombatTarget,
+        /// Selected mastered weapon used for the extra attack.
+        weapon: ContentId,
+        /// Equipment slot that held the selected weapon.
+        slot: crate::EquipmentSlot,
+    },
+    /// The player ended the turn without using the offered Cleave attack.
+    CombatCleaveAttackDeclined,
     /// A successful unarmed strike offered the Martial Artist bonus grapple.
     CombatMartialGrappleOffered,
     /// The player used or declined the offered bonus-action grapple.

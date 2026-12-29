@@ -54,12 +54,29 @@ pub(super) fn apply(
             }
         }
         GameEvent::CombatOffhandAttackDeclined => {
-            if matches!(
+            let ended_turn = matches!(
                 events.first(),
                 Some(GameEvent::CombatActionDeclared {
                     action: CombatAction::EndTurn
                 })
-            ) && let Some(combat) = state.combat.as_mut()
+            );
+            let cleave_defeated_primary = matches!(
+                events.first(),
+                Some(GameEvent::CombatActionDeclared {
+                    action: CombatAction::CleaveExtraAttack
+                })
+            ) && events[..event_index].iter().any(|prior| {
+                matches!(
+                    prior,
+                    GameEvent::CombatDamageApplied {
+                        target: CombatTarget::Enemy,
+                        remaining_hp: 0,
+                        ..
+                    }
+                )
+            });
+            if (ended_turn || cleave_defeated_primary)
+                && let Some(combat) = state.combat.as_mut()
                 && combat.pending_offhand_attack
             {
                 combat.pending_offhand_attack = false;

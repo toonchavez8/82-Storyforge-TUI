@@ -310,11 +310,18 @@ pub(super) fn weapon_strike_damage_is_valid(
         return false;
     };
     let offhand = events[..damage_event_index].contains(&GameEvent::CombatOffhandAttackStarted);
-    let slot = if offhand {
-        crate::EquipmentSlot::OffhandWeapon
-    } else {
-        crate::EquipmentSlot::Weapon
-    };
+    let slot = events[..damage_event_index]
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            GameEvent::CombatCleaveAttackStarted { slot, .. } => Some(*slot),
+            _ => None,
+        })
+        .unwrap_or(if offhand {
+            crate::EquipmentSlot::OffhandWeapon
+        } else {
+            crate::EquipmentSlot::Weapon
+        });
     let thrown = matches!(
         events.first(),
         Some(GameEvent::CombatActionDeclared {
@@ -381,6 +388,12 @@ pub(super) fn weapon_strike_damage_is_valid(
         ruleset_catalog,
         &context,
         attack.roll,
+        matches!(
+            events.first(),
+            Some(GameEvent::CombatActionDeclared {
+                action: CombatAction::CleaveExtraAttack
+            })
+        ),
         slot,
         mode.two_handed_grip,
     );
@@ -479,6 +492,7 @@ fn weapon_strike_damage_replay_mode(
             action:
                 CombatAction::WeaponStrike
                 | CombatAction::WeaponStrikeWithOffhand
+                | CombatAction::CleaveExtraAttack
                 | CombatAction::WeaponThrow,
         } => Some(WeaponStrikeDamageReplayMode {
             reroll_threshold: None,
@@ -546,6 +560,7 @@ pub(super) fn weapon_strike_damage_request(
     catalog: &RulesetCatalog,
     context: &WeaponStrikeReplayContext<'_>,
     attack: &crate::DiceRoll,
+    cleave_extra_attack: bool,
     slot: crate::EquipmentSlot,
     two_handed_grip: bool,
 ) -> DiceRollRequest {
@@ -558,7 +573,9 @@ pub(super) fn weapon_strike_damage_request(
     {
         dice.extend(base_damage_dice.iter().copied());
     }
-    let ability = if slot == crate::EquipmentSlot::OffhandWeapon {
+    let ability = if cleave_extra_attack {
+        context.ability_modifier.min(0)
+    } else if slot == crate::EquipmentSlot::OffhandWeapon {
         offhand_damage_ability_modifier(state, catalog, context.ability_modifier)
     } else {
         context.ability_modifier
@@ -574,6 +591,7 @@ pub(super) fn weapon_strike_damage_request(
     }
 }
 
+#[cfg(test)]
 pub(super) fn weapon_strike_damage_modifier(
     state: &GameState,
     catalog: &RulesetCatalog,
@@ -626,10 +644,6 @@ pub(super) fn weapon_strike_damage_modifier_in_slot(
             _ => None,
         })
         .fold(ability_modifier, i16::saturating_add)
-}
-
-pub(super) fn equipped_weapon_attack_bonus(state: &GameState, catalog: &RulesetCatalog) -> i16 {
-    equipped_weapon_attack_bonus_in_slot(state, catalog, crate::EquipmentSlot::Weapon)
 }
 
 pub(super) fn equipped_weapon_attack_bonus_in_slot(

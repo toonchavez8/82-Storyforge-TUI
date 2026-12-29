@@ -519,3 +519,32 @@ unknown-fingerprint test both pass.
 Remaining Phase 5.2 work is the Cleave extra attack and its playtest. Keep 2024
 Fighter entry gated until Cleave is modeled and verified. The paired fixture,
 exact fingerprint migration, and response playthrough are complete.
+
+## Phase 5.2 Cleave mastery completion — 2026-12-29
+
+Cleave now offers one extra melee attack per turn after a qualifying hit with
+the selected, equipped weapon. It targets a different living opponent within
+5 feet of the original target, inside the same weapon's reach, and not behind
+full cover. The extra attack keeps its source target, weapon, equipment slot,
+and selected stable target through replay. Positive ability damage is omitted;
+negative ability modifiers remain. The pending choice and used-round marker
+default in older saves, so schema 11 remains current.
+
+The isolated 2024 Wizard playtest uses a disposable copy of the paired-echo
+fixture with Greatclub assigned Cleave and temporary 10-foot reach. Its
+5-foot-grid positions put the second echo 5 feet from the first target. Strict
+validation and doctor pass, and the transcript route hit the first echo,
+offered Cleave, resumed the saved target choice, and resolved attack and damage
+against `AdditionalOpponent(1)`. Bundled SRD Greatclub content remains Push with
+its authored 5-foot reach.
+
+The negative Strength modifier regression caught and fixed a refactor bug that
+had mixed proficiency into the damage modifier. Verification now passes:
+`cargo fmt --all -- --check`, locked workspace check, strict all-target and
+all-feature Clippy, and `cargo test --workspace --all-features --locked` (829
+core, 342 content, and 582 TUI tests; one TUI test is ignored; 107 transcript
+tests and the release audit also pass). Strict Academy validation, all three
+bundled ruleset validations, and Academy doctor pass with no diagnostics.
+The GitHub Actions accessibility snapshot also passes on Windows after its
+existing line-ending normalization. Cleave and the paired-echo playtest are
+complete; Fighter entry remains a separate creation-flow release.

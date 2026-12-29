@@ -109,28 +109,69 @@ pub(super) fn handle_command_inner(
     if state
         .combat
         .as_ref()
+        .is_some_and(|combat| combat.pending_cleave_attack.is_some())
+        && !matches!(
+            command,
+            GameCommand::SelectPreviousChoice { .. }
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::CombatAction {
+                    action: CombatAction::CleaveExtraAttack | CombatAction::EndTurn
+                }
+                | GameCommand::CombatActionWithForesight {
+                    action: CombatAction::CleaveExtraAttack | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionWithOpponentForesight {
+                    action: CombatAction::CleaveExtraAttack | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionAtTarget {
+                    action: CombatAction::CleaveExtraAttack | CombatAction::EndTurn,
+                    ..
+                }
+                | GameCommand::CombatActionAtTargetWithForesight {
+                    action: CombatAction::CleaveExtraAttack | CombatAction::EndTurn,
+                    ..
+                }
+        )
+    {
+        return rejected_command("choose or decline the offered Cleave attack first".to_owned());
+    }
+    if state
+        .combat
+        .as_ref()
         .is_some_and(|combat| combat.pending_offhand_attack)
         && !matches!(
             command,
             GameCommand::SelectPreviousChoice { .. }
                 | GameCommand::SelectNextChoice { .. }
                 | GameCommand::CombatAction {
-                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn
+                    action: CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
+                        | CombatAction::EndTurn
                 }
                 | GameCommand::CombatActionWithForesight {
-                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    action: CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
+                        | CombatAction::EndTurn,
                     ..
                 }
                 | GameCommand::CombatActionWithOpponentForesight {
-                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    action: CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
+                        | CombatAction::EndTurn,
                     ..
                 }
                 | GameCommand::CombatActionAtTarget {
-                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    action: CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
+                        | CombatAction::EndTurn,
                     ..
                 }
                 | GameCommand::CombatActionAtTargetWithForesight {
-                    action: CombatAction::WeaponStrikeWithOffhand | CombatAction::EndTurn,
+                    action: CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
+                        | CombatAction::EndTurn,
                     ..
                 }
         )

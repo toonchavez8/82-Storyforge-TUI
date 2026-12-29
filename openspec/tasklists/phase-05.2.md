@@ -59,7 +59,7 @@ their first class level. The existing save field can store those rolls.
     feature and preserve a feature supplied by another source. Core replay and
     a terminal workflow test cover Defense-to-Archery; the published `.35`
     save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
-  - [ ] Implement the 2024 weapon mastery choices and properties before enabling
+  - [x] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
     - [x] Add typed weapon-property metadata, eight selectable weapon options,
       catalog reference validation, and Fighter mastery progression at levels
@@ -89,7 +89,7 @@ their first class level. The existing save field can store those rolls.
       the Attack action, do not spend the Bonus Action, and accept the action
       after the Bonus Action is already spent. Cover invalid catalog data,
       replay, terminal action availability, and save/resume.
-    - [ ] Implement Cleave before enabling 2024 Fighter entry. Its second
+    - [x] Implement Cleave before enabling 2024 Fighter entry. Its second
       target requires the saved multi-opponent model below. Follow the SRD:
       offer one extra melee attack per turn after a hit, against a distinct
       opponent within 5 feet of the hit target and within the weapon's reach;
@@ -140,8 +140,9 @@ their first class level. The existing save field can store those rolls.
       turns, and saves the migrated combat under campaign 0.1.13. Stable-ID
       spell, direct-strike, and mastery targeting and save/resume have focused
       coverage.
-    - [ ] Implement and playtest the Cleave extra attack against a distinct
-      nearby opponent. Keep 2024 Fighter entry gated until this rule is complete.
+    - [x] Implement and playtest the Cleave extra attack against a distinct
+      nearby opponent. The class category in the Wizard pack remains Wizard-only;
+      Fighter entry needs its own creation-flow release.
 - [x] Validate the multiclass prerequisites of every current class and the
   proposed class. Configure Fighter and Wizard thresholds in both SRD editions
   and verify the standalone and campaign packs.
@@ -158,20 +159,26 @@ campaign saves and published `.1.42` / `.1.11` saves migrate to the current
 campaign without changing save schema 11.
 Nick uses the Sickle's typed Light and mastery metadata. When the selected,
 equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
-available and remains usable if that Bonus Action was spent. Cleave remains a
-mastery gate because the extra attack against a distinct nearby opponent is not
-implemented yet. The live fixture and stable-ID target selection are available.
+available and remains usable if that Bonus Action was spent. All eight 2024
+mastery properties now resolve and replay. Cleave stores a pending source
+target, weapon, and equipment slot, offers a stable-ID target after a qualifying
+hit, and limits its extra attack to once per combat round. Its defaulted save
+fields preserve schema 11. The isolated terminal route and save/resume tests are
+documented in Guide 05f.
 
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
 continues to use the class's creation prerequisites. Wizard entry is available
 through the terminal. 2014 Fighter entry supports Defense; Dueling and Archery
 are available when their option requirements are met. 2024 Fighter entry
-remains gated on Cleave; Nick now resolves in the Attack action. The opponent
-response phase now resolves saved additional opponents in authored order. A
-paired-echo Wizard encounter, exact campaign migration, and terminal playtest
-cover the live roster and save path. Player-facing spell, direct-strike, and
-weapon-mastery targets retain stable IDs; Cleave's extra attack remains open.
+remains omitted from the Wizard pack's starting class category; the 2024 Fighter
+creation release is still separate. Nick resolves in the Attack action, and
+Cleave now offers one additional attack after a qualifying selected mastery hit.
+The extra attack targets a distinct living opponent adjacent to the first hit
+target and inside the saved weapon's reach. Its damage omits positive ability
+modifiers and retains negative modifiers. Player-facing spell, direct-strike,
+and mastery target selection uses stable IDs and can resume a pending Cleave
+choice from save.
 Combined casting remains open. The
 2024 SRD catalog models the Longsword's 1d8 one-hand and 1d10 two-hand damage;
 its grip is stored on each combat action, so existing saves need no equipment
@@ -748,6 +755,7 @@ optional skip, rejection without mutation, and a feature with another source.
   distance updates plus moved-combat save/resume in focused core tests.
 
 The terminal does not expose player-controlled movement events for additional
-opponents. Ordered response turns, the live content-fingerprint migration, and
-the paired-echo terminal route are complete; the separate Cleave extra attack
-remains open.
+opponents. Ordered response turns, the live content-fingerprint migration, the
+paired-echo terminal route, and the separate Cleave extra attack are complete.
+The isolated Cleave setup and terminal route in Guide 05f were validated;
+bundled SRD content keeps Greatclub's source-backed Push property.

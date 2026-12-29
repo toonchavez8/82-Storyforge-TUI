@@ -1515,25 +1515,180 @@ fn push_moves_the_selected_added_opponent_and_replays_its_position() {
     assert_eq!(restored.combat, replayed.combat);
 }
 
+fn arrange_cleave_neighbors(engine: &mut GameEngine, target: CombatTarget) {
+    let CombatTarget::AdditionalOpponent(id) = target else {
+        panic!("the Cleave fixture needs a stable additional opponent");
+    };
+    let combat = engine.state.combat.as_mut().unwrap();
+    let definition = combat
+        .setup
+        .additional_opponents
+        .iter_mut()
+        .find(|opponent| opponent.id == id)
+        .unwrap();
+    definition.position_feet = 10;
+    definition.targeting.distance_feet = 10;
+    combat
+        .battlefield
+        .as_mut()
+        .unwrap()
+        .positions
+        .insert(crate::BattlefieldActor::AdditionalOpponent(id), 10);
+}
+
 #[test]
-fn cleave_keeps_added_opponents_unselectable_until_its_extra_attack_is_modeled() {
-    let mut engine = weapon_strike_engine(5, 743, false);
+fn mastered_cleave_offers_a_saved_stable_target_and_resolves_its_extra_attack() {
+    let mut engine = weapon_strike_engine(5, 42, false);
     let target = add_adjacent_opponent(&mut engine);
     configure_mastery(&mut engine, true, crate::WeaponMasteryProperty::Cleave, 1);
+    arrange_cleave_neighbors(&mut engine, target);
     let before = engine.state().clone();
 
-    assert!(!engine.duel_weapon_strike_targets().contains(&target));
-    let events = engine.dispatch(GameCommand::CombatActionAtTarget {
+    assert!(engine.duel_weapon_strike_targets().contains(&target));
+    let strike_events = engine.dispatch(GameCommand::CombatAction {
         action: CombatAction::WeaponStrike,
+    });
+    assert!(strike_events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatCleaveAttackOffered {
+            source_target: CombatTarget::Enemy,
+            slot: crate::EquipmentSlot::Weapon,
+            ..
+        }
+    )));
+    assert_eq!(engine.duel_cleave_attack_targets(), vec![target]);
+    assert_eq!(
+        engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .pending_cleave_attack
+            .as_ref()
+            .unwrap()
+            .source_target,
+        CombatTarget::Enemy
+    );
+
+    let saved = ron::ser::to_string(engine.state()).expect("the pending Cleave choice saves");
+    let restored: crate::GameState =
+        ron::from_str(&saved).expect("the pending Cleave choice resumes");
+    assert_eq!(restored.combat, engine.state().combat);
+    let mut replayed = before;
+    replay_targeted_mastery(&engine, &mut replayed, &strike_events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+    let target_hp_before =
+        engine.state().combat.as_ref().unwrap().additional_opponents[0].hit_points;
+    let cleave_events = engine.dispatch(GameCommand::CombatActionAtTarget {
+        action: CombatAction::CleaveExtraAttack,
         target,
     });
+    assert!(cleave_events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatCleaveAttackStarted {
+            source_target: CombatTarget::Enemy,
+            target: recorded_target,
+            slot: crate::EquipmentSlot::Weapon,
+            ..
+        } if *recorded_target == target
+    )));
+    assert!(cleave_events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatAttackResolved {
+            attacker: crate::CombatActor::Player,
+            target: Some(recorded_target),
+            hit: true,
+            ..
+        } if *recorded_target == target
+    )));
+    let target_hp_after =
+        engine.state().combat.as_ref().unwrap().additional_opponents[0].hit_points;
+    assert!(target_hp_after < target_hp_before);
+    assert_eq!(
+        engine.state().combat.as_ref().unwrap().cleave_used_round,
+        Some(1)
+    );
 
-    assert!(matches!(
-        events.as_slice(),
-        [GameEvent::CommandRejected { .. }]
-    ));
-    assert_eq!(engine.state().combat, before.combat);
-    assert_eq!(engine.state().rng_counter, before.rng_counter);
+    let mut replayed = restored;
+    replay_targeted_mastery(&engine, &mut replayed, &cleave_events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+}
+
+#[test]
+fn cleave_damage_omits_a_positive_ability_modifier_and_keeps_a_negative_one() {
+    for (strength, seed, expected_modifier) in [(14, 42, 0), (8, 42, -1)] {
+        let mut engine = weapon_strike_engine(5, seed, false);
+        let target = add_adjacent_opponent(&mut engine);
+        configure_mastery(&mut engine, true, crate::WeaponMasteryProperty::Cleave, 1);
+        arrange_cleave_neighbors(&mut engine, target);
+        engine
+            .state
+            .character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .insert(ContentId::new("core.ability.strength").unwrap(), strength);
+        engine
+            .state
+            .player_character
+            .as_mut()
+            .unwrap()
+            .abilities
+            .strength = u8::try_from(strength).unwrap();
+        let strike_events = engine.dispatch(GameCommand::CombatAction {
+            action: CombatAction::WeaponStrike,
+        });
+        assert!(
+            strike_events
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatCleaveAttackOffered { .. }))
+        );
+
+        let extra_events = engine.dispatch(GameCommand::CombatActionAtTarget {
+            action: CombatAction::CleaveExtraAttack,
+            target,
+        });
+        let damage_roll = extra_events.iter().find_map(|event| match event {
+            GameEvent::DiceRolled { roll } if roll.request.label == "Weapon strike damage" => {
+                Some(roll)
+            }
+            _ => None,
+        });
+        assert_eq!(
+            damage_roll.map(|roll| roll.request.modifier),
+            Some(expected_modifier),
+            "Strength {strength} should produce Cleave damage modifier {expected_modifier}"
+        );
+    }
+}
+
+#[test]
+fn cleave_requires_a_distinct_target_within_five_feet_of_the_hit_target() {
+    let mut engine = weapon_strike_engine(5, 42, false);
+    let target = add_adjacent_opponent(&mut engine);
+    configure_mastery(&mut engine, true, crate::WeaponMasteryProperty::Cleave, 1);
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::WeaponStrike,
+    });
+
+    assert!(engine.duel_weapon_strike_targets().contains(&target));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatCleaveAttackOffered { .. }))
+    );
+    assert!(
+        engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .pending_cleave_attack
+            .is_none()
+    );
 }
 
 #[test]

@@ -105,6 +105,8 @@ pub enum CombatAction {
     /// Take the Attack action and make the Light-property extra attack with the offhand.
     /// A selected Nick mastery moves that attack into the Attack action.
     WeaponStrikeWithOffhand,
+    /// Make the once-per-turn Cleave attack with the weapon that triggered it.
+    CleaveExtraAttack,
     /// Make a ranged attack with the equipped melee weapon's Thrown property.
     WeaponThrow,
     /// Pick up a thrown weapon lying at the opponent's feet.
@@ -160,6 +162,7 @@ impl CombatAction {
                 | Self::WeaponStrikeRerollLowDamage
                 | Self::WeaponStrikeRerollSelectedLowDamage { .. }
                 | Self::WeaponStrikeVersatileTwoHanded
+                | Self::CleaveExtraAttack
                 | Self::WeaponThrow
                 | Self::UnarmedStrike
                 | Self::CastCantrip

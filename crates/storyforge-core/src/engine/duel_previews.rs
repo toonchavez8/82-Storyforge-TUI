@@ -6,10 +6,10 @@ use super::{
     active_sustaining_spell, attack_action_attack_count, bonus_action_excludes_action,
     calm_beast_feature, charm_action_available, combat_conditions, condition_has_tag,
     condition_is_removable, condition_prevents_actions, disarm_action_available, duel_cover,
-    duel_stabilization_available, duel_stand_cost, equipped_weapon_item_in_slot,
-    equipped_weapon_profile, grapple_action_available, is_prone, martial_disarm_available,
-    martial_pin_available, martial_takedown_available, owned_grapple, player_casting_restrictions,
-    player_duel_move, player_spell_targets, recoverable_thrown_weapon, removable_conditions,
+    duel_stabilization_available, duel_stand_cost, equipped_weapon_profile,
+    grapple_action_available, is_prone, martial_disarm_available, martial_pin_available,
+    martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
+    player_spell_targets, recoverable_thrown_weapon, removable_conditions,
     selected_nick_offhand_weapon, spell_target_allows_opponent, thrown_weapon_throw_available,
     two_weapon_offhand_profile, validate_casting_components, validate_metamorph_state,
     validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
@@ -330,8 +330,6 @@ impl GameEngine {
     }
 
     /// Returns living opponents in reach for the equipped weapon's direct strike.
-    ///
-    /// Cleave remains primary-target-only until its separate extra attack is modeled.
     #[must_use]
     pub fn duel_weapon_strike_targets(&self) -> Vec<CombatTarget> {
         let Some(combat) = self.state.combat.as_ref().filter(|combat| {
@@ -350,32 +348,14 @@ impl GameEngine {
         let Some(profile) = equipped_weapon_profile(&self.state, &self.ruleset_catalog) else {
             return Vec::new();
         };
-        let active_cleave = self
-            .state
-            .character
-            .as_ref()
-            .zip(equipped_weapon_item_in_slot(
-                &self.state,
-                &self.ruleset_catalog,
-                crate::EquipmentSlot::Weapon,
-            ))
-            .is_some_and(|(character, item)| {
-                item.weapon_profile.as_ref().is_some_and(|profile| {
-                    profile.mastery == Some(crate::WeaponMasteryProperty::Cleave)
-                }) && crate::weapon_mastery::character_mastered_weapon(
-                    character,
-                    &self.ruleset_catalog,
-                    &item.id,
-                )
-            });
         std::iter::once(CombatTarget::Enemy)
-            .chain((!active_cleave).then_some(()).into_iter().flat_map(|()| {
+            .chain(
                 combat
                     .setup
                     .additional_opponents
                     .iter()
-                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id))
-            }))
+                    .map(|opponent| CombatTarget::AdditionalOpponent(opponent.id)),
+            )
             .filter(|target| {
                 let living = match target {
                     CombatTarget::Player => false,
@@ -390,6 +370,29 @@ impl GameEngine {
                     && within_weapon_duel_range_at_target(combat, profile, *target)
             })
             .collect()
+    }
+
+    /// Returns legal stable-ID targets for the pending Cleave extra attack.
+    #[must_use]
+    pub fn duel_cleave_attack_targets(&self) -> Vec<CombatTarget> {
+        let Some(combat) = self.state.combat.as_ref().filter(|combat| {
+            combat.outcome.is_none()
+                && combat.pending_enemy_attack.is_none()
+                && combat.pending_enemy_spell.is_none()
+                && self
+                    .state
+                    .player_character
+                    .as_ref()
+                    .is_some_and(|character| character.hp > 0)
+                && !condition_prevents_actions(combat, CombatTarget::Player, &self.ruleset_catalog)
+        }) else {
+            return Vec::new();
+        };
+        super::weapon_mastery_cleave::pending_cleave_targets(
+            &self.state,
+            combat,
+            &self.ruleset_catalog,
+        )
     }
 
     /// Whether the equipped thrown weapon can reach the current opponent.

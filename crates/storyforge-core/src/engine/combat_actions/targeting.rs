@@ -1,9 +1,8 @@
 //! Validate stable-ID targets for player weapon and unarmed strikes.
 
 use super::{
-    CombatAction, CombatTarget, GameState, RulesetCatalog, duel_cover,
-    equipped_weapon_item_in_slot, equipped_weapon_profile, within_melee_duel_range_at_target,
-    within_weapon_duel_range_at_target,
+    CombatAction, CombatTarget, GameState, RulesetCatalog, duel_cover, equipped_weapon_profile,
+    within_melee_duel_range_at_target, within_weapon_duel_range_at_target,
 };
 
 /// Rejects targets that lack encounter identity, reach, or supported effects.
@@ -14,6 +13,21 @@ pub(super) fn validate_direct_strike_target(
     target: CombatTarget,
     ruleset_catalog: &RulesetCatalog,
 ) -> Result<(), String> {
+    if action == CombatAction::CleaveExtraAttack {
+        let Some(combat) = state.combat.as_ref() else {
+            return Err("there is no active combat for the Cleave attack".to_owned());
+        };
+        if !super::super::weapon_mastery_cleave::pending_cleave_targets(
+            state,
+            combat,
+            ruleset_catalog,
+        )
+        .contains(&target)
+        {
+            return Err("the selected opponent is not a legal Cleave target".to_owned());
+        }
+        return Ok(());
+    }
     if target == CombatTarget::Enemy {
         return Ok(());
     }
@@ -57,21 +71,5 @@ pub(super) fn validate_direct_strike_target(
         return Err("the selected opponent is outside the selected strike's reach".to_owned());
     }
 
-    if direct_weapon_strike
-        && let Some(weapon) =
-            equipped_weapon_item_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
-        && weapon
-            .weapon_profile
-            .as_ref()
-            .is_some_and(|profile| profile.mastery == Some(crate::WeaponMasteryProperty::Cleave))
-        && state.character.as_ref().is_some_and(|character| {
-            crate::weapon_mastery::character_mastered_weapon(character, ruleset_catalog, &weapon.id)
-        })
-    {
-        return Err(
-            "a mastered Cleave weapon must target the primary opponent until its extra attack supports stable targets"
-                .to_owned(),
-        );
-    }
     Ok(())
 }

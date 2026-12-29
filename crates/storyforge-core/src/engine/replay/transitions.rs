@@ -8,6 +8,7 @@ use super::super::{
 };
 
 mod boss_objectives;
+mod cleave;
 mod combat_movement;
 mod combat_state;
 mod combat_tactics;
@@ -229,6 +230,9 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatCounterResolved { .. } => {
                 combat_tactics::apply(&mut context, index, event)
             }
+            GameEvent::CombatCleaveAttackOffered { .. }
+            | GameEvent::CombatCleaveAttackStarted { .. }
+            | GameEvent::CombatCleaveAttackDeclined => cleave::apply(&mut context, index, event),
             GameEvent::CombatWeaponMasterySapApplied { .. }
             | GameEvent::CombatWeaponMasterySlowApplied { .. }
             | GameEvent::CombatWeaponMasteryVexApplied { .. }

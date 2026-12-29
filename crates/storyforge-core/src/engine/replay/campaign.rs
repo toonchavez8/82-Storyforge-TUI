@@ -752,6 +752,7 @@ pub fn apply_events_with_campaign_rules(
                     | CombatAction::CalmBeast
                     | CombatAction::UseClassHealing { .. }
                     | CombatAction::WeaponStrikeWithOffhand
+                    | CombatAction::CleaveExtraAttack
                     | CombatAction::WeaponThrow
                     | CombatAction::RecoverThrownWeapon { .. }
             ) || events[index..].iter().any(|candidate| {
@@ -762,6 +763,9 @@ pub fn apply_events_with_campaign_rules(
                         | GameEvent::CombatOffhandAttackStarted
                         | GameEvent::CombatOffhandAttackOffered
                         | GameEvent::CombatOffhandAttackDeclined
+                        | GameEvent::CombatCleaveAttackStarted { .. }
+                        | GameEvent::CombatCleaveAttackOffered { .. }
+                        | GameEvent::CombatCleaveAttackDeclined
                         | GameEvent::CombatMartialGrappleOffered
                         | GameEvent::CombatPlayerSurrenderDemanded
                         | GameEvent::CombatOpponentDisabledTarget { .. }
@@ -769,6 +773,7 @@ pub fn apply_events_with_campaign_rules(
             }) || state.combat.as_ref().is_some_and(|combat| {
                 combat.pending_martial_grapple
                     || combat.pending_offhand_attack
+                    || combat.pending_cleave_attack.is_some()
                     || combat.setup.movement.is_some()
                     || combat.setup.enemy_basic_attack_damage_type.is_some()
                     || combat.pending_hostile_delayed_spell.is_some()

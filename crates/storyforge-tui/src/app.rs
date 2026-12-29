@@ -1701,6 +1701,7 @@ mod tests {
     mod srd_2024_weapon_mastery;
     mod thrown_weapon;
     mod two_weapon_fighting;
+    mod weapon_mastery_cleave;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;
     mod weapon_mastery_sap;

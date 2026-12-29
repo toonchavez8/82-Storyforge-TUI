@@ -59,9 +59,9 @@ pub use setup::{
 };
 pub use state::{
     CombatCondition, CombatState, ConcentrationSave, HostileSpellCast, HostileSpellDeflection,
-    HostileSpellcastingSave, PendingCombatDamage, PendingConditionResistance, PendingDelayedSpell,
-    PendingEnemyAttack, PendingEnemySpell, PendingHazardResistance, PendingHostileDelayedSpell,
-    SustainedCast, TemporaryExhaustionState,
+    HostileSpellcastingSave, PendingCleaveAttack, PendingCombatDamage, PendingConditionResistance,
+    PendingDelayedSpell, PendingEnemyAttack, PendingEnemySpell, PendingHazardResistance,
+    PendingHostileDelayedSpell, SustainedCast, TemporaryExhaustionState,
 };
 
 #[cfg(test)]

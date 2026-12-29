@@ -115,15 +115,24 @@ pub(super) fn apply(
                         | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                         | CombatAction::WeaponStrikeVersatileTwoHanded
                         | CombatAction::WeaponStrikeWithOffhand
+                        | CombatAction::CleaveExtraAttack
                         | CombatAction::WeaponThrow
                 })
             );
-            let weapon_slot =
-                if events[..event_index].contains(&GameEvent::CombatOffhandAttackStarted) {
-                    crate::EquipmentSlot::OffhandWeapon
-                } else {
-                    crate::EquipmentSlot::Weapon
-                };
+            let weapon_slot = events[..event_index]
+                .iter()
+                .rev()
+                .find_map(|prior| match prior {
+                    GameEvent::CombatCleaveAttackStarted { slot, .. } => Some(*slot),
+                    _ => None,
+                })
+                .unwrap_or_else(|| {
+                    if events[..event_index].contains(&GameEvent::CombatOffhandAttackStarted) {
+                        crate::EquipmentSlot::OffhandWeapon
+                    } else {
+                        crate::EquipmentSlot::Weapon
+                    }
+                });
             let strike_profile =
                 equipped_weapon_profile_in_slot(state, ruleset_catalog, weapon_slot);
             let movement_damage_type = events[..event_index].iter().rev().find_map(|prior| {

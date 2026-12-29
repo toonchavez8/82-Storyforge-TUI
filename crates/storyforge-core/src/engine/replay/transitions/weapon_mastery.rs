@@ -32,6 +32,7 @@ pub(super) fn player_mastery_attack_index(
                 | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
                 | CombatAction::WeaponStrikeVersatileTwoHanded
                 | CombatAction::WeaponStrikeWithOffhand
+                | CombatAction::CleaveExtraAttack
                 | CombatAction::WeaponThrow,
         })
     );
@@ -66,11 +67,18 @@ pub(super) fn player_mastery_attack_index(
         .is_some_and(|offhand_index| {
             previous_attack_index.is_none_or(|previous_index| offhand_index > previous_index)
         });
-    let expected_slot = if offhand_started_after_previous_attack {
-        EquipmentSlot::OffhandWeapon
-    } else {
-        EquipmentSlot::Weapon
-    };
+    let expected_slot = events[..attack_index]
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            GameEvent::CombatCleaveAttackStarted { slot, .. } => Some(*slot),
+            _ => None,
+        })
+        .unwrap_or(if offhand_started_after_previous_attack {
+            EquipmentSlot::OffhandWeapon
+        } else {
+            EquipmentSlot::Weapon
+        });
     (expected_slot == slot).then_some(attack_index)
 }
 

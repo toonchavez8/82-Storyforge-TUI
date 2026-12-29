@@ -178,6 +178,7 @@ pub(in crate::ui) fn render_combat_action_label(
             render_weapon_action_label(app, action)
         }
         CombatAction::WeaponStrikeVersatileTwoHanded
+        | CombatAction::CleaveExtraAttack
         | CombatAction::WeaponStrikeWithOffhand
         | CombatAction::WeaponThrow
         | CombatAction::RecoverThrownWeapon { .. } => render_weapon_action_label(app, action),
@@ -256,6 +257,7 @@ fn render_weapon_action_label(app: &App, action: CombatAction) -> String {
         }
         CombatAction::WeaponStrikeVersatileTwoHanded => versatile_weapon_strike_label(app),
         CombatAction::WeaponStrikeWithOffhand => offhand_weapon_strike_label(app),
+        CombatAction::CleaveExtraAttack => "Cleave extra attack · same weapon".to_owned(),
         CombatAction::WeaponThrow => "Throw equipped weapon".to_owned(),
         CombatAction::RecoverThrownWeapon { object_index } => {
             recover_thrown_weapon_label(app, object_index)

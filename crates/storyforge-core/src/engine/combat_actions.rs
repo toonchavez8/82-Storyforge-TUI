@@ -15,29 +15,31 @@ use super::{
     configured_ability_modifier, configured_derived_value, counter_ability_modifier,
     damage_after_typed_adjustments, derive_current_character, disarm_action_available,
     duel_armor_class, duel_cover, duel_observation_seconds, duel_stand_cost,
-    effective_exhaustion_levels, equipped_weapon_attack_bonus, equipped_weapon_item_in_slot,
-    equipped_weapon_profile, exhaustion_effects_for_target, foresight_combat,
-    grapple_action_available, grapple_condition_definition, grapple_contest_rolls,
-    grapple_pin_definition, grapple_pin_snapshot, grappled_condition_snapshot,
-    intimidation_check_request, inventory_with_duel_object, is_prone, martial_disarm_available,
-    martial_grapple_available, martial_pin_available, martial_takedown_available,
-    next_attack_projection, opponent_strength_or_dexterity_check, owned_grapple,
-    player_casting_restrictions, player_duel_move, proficiency_bonus,
+    effective_exhaustion_levels, equipped_weapon_attack_bonus_in_slot,
+    equipped_weapon_item_in_slot, equipped_weapon_profile, exhaustion_effects_for_target,
+    foresight_combat, grapple_action_available, grapple_condition_definition,
+    grapple_contest_rolls, grapple_pin_definition, grapple_pin_snapshot,
+    grappled_condition_snapshot, intimidation_check_request, inventory_with_duel_object, is_prone,
+    martial_disarm_available, martial_grapple_available, martial_pin_available,
+    martial_takedown_available, next_attack_projection, opponent_strength_or_dexterity_check,
+    owned_grapple, player_casting_restrictions, player_duel_move, proficiency_bonus,
     project_next_attack_condition, prone_condition_definition, prone_condition_snapshot,
     recoverable_thrown_weapon, rejected_command, resolve_calm_beast, resolve_charm_action,
     resolve_delayed_spell_completion, resolve_stabilization_action, resolve_surrender_demand,
     resolve_surrender_response, resolve_sustained_spell_action, retrieve_interaction_item,
     roll_dice, roll_player_strength_check, roll_weapon_damage, roll_weapon_damage_selected,
-    selected_nick_offhand_weapon, spell_target_armor_class, throw_event,
+    selected_nick_offhand_weapon, set_target_hit_points, spell_target_armor_class, throw_event,
     thrown_weapon_throw_available, two_weapon_offhand_profile, typed_damage_adjustments,
     unarmed_strike_attack_mode_at_target, unarmed_strike_damage_bonus, unarmed_strike_damage_die,
     unarmed_strike_damage_request, unarmed_strike_fixed_damage,
     versatile_two_handed_attack_allowed, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode_at_target, weapon_strike_damage_modifier, weapon_throw_attack_mode,
-    wears_nonproficient_armor, within_basic_duel_range, within_melee_duel_range_at_target,
-    within_thrown_weapon_range, within_weapon_duel_range, within_weapon_duel_range_at_target,
+    weapon_strike_attack_mode_at_target, weapon_strike_damage_modifier_in_slot,
+    weapon_throw_attack_mode, wears_nonproficient_armor, within_basic_duel_range,
+    within_melee_duel_range_at_target, within_thrown_weapon_range, within_weapon_duel_range,
+    within_weapon_duel_range_at_target,
 };
 
+mod cleave;
 mod immediate;
 mod maneuvers;
 mod misc;
@@ -412,6 +414,7 @@ pub(super) fn resolve_combat_action_at_target(
             | CombatAction::WeaponStrikeRerollSelectedLowDamage { .. }
             | CombatAction::WeaponStrikeVersatileTwoHanded
             | CombatAction::WeaponStrikeWithOffhand
+            | CombatAction::CleaveExtraAttack
             | CombatAction::WeaponThrow
             | CombatAction::CastCantrip
             | CombatAction::CastLeveledSpell
@@ -482,7 +485,17 @@ pub(super) fn resolve_combat_action_at_target(
                 "a versatile weapon and an unoccupied second hand are required".to_owned(),
             );
         }
-        let Some(profile) = equipped_weapon_profile(state, ruleset_catalog) else {
+        let strike_slot = if action == CombatAction::CleaveExtraAttack {
+            let Some(pending) = combat.pending_cleave_attack.as_ref() else {
+                return rejected_command("there is no pending Cleave attack".to_owned());
+            };
+            pending.slot
+        } else {
+            crate::EquipmentSlot::Weapon
+        };
+        let Some(profile) =
+            super::equipped_weapon_profile_in_slot(state, ruleset_catalog, strike_slot)
+        else {
             return rejected_command(
                 "an equipped weapon with a valid profile is required".to_owned(),
             );
@@ -499,7 +512,9 @@ pub(super) fn resolve_combat_action_at_target(
                 "the opponent is beyond the thrown weapon's long range".to_owned(),
             );
         }
-        let in_range = if target == CombatTarget::Enemy || action == CombatAction::WeaponThrow {
+        let in_range = if target == CombatTarget::Enemy && action != CombatAction::CleaveExtraAttack
+            || action == CombatAction::WeaponThrow
+        {
             within_weapon_duel_range(combat, profile)
         } else {
             within_weapon_duel_range_at_target(combat, profile, target)
@@ -645,6 +660,7 @@ pub(super) fn resolve_combat_action_at_target(
         | CombatAction::WeaponStrikeVersatileTwoHanded
         | CombatAction::WeaponStrikeWithOffhand
         | CombatAction::WeaponThrow => weapons::resolve(context),
+        CombatAction::CleaveExtraAttack => cleave::resolve(context),
         CombatAction::UseItem
         | CombatAction::AttemptEscape
         | CombatAction::MaintainDedication

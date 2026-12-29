@@ -73,14 +73,14 @@ survived resume. The terminal exchange does not change the spellbook.
 
 Core tests verify that a mastered Greatsword's Graze applies the Strength
 modifier on a miss and that replay accepts the event. An unmastered Graze
-weapon deals no miss damage. Graze, Sap, Slow, Vex, Topple, Push, and Nick now
-resolve at runtime; Cleave remains open, so 2024 Fighter entry stays gated.
+weapon deals no miss damage. All eight 2024 mastery properties now resolve at
+runtime, including Cleave's extra attack against a distinct nearby opponent.
 Core saves added opponents by stable ID, replays target-specific damage and
 life-state changes, and resolves their movement and response turns in authored
 order while preserving the legacy primary opponent. The terminal supports
 stable-ID spell, direct-strike, and weapon-mastery targets. The paired-echo
 content fixture, exact campaign fingerprint migration, and a terminal response
-run are complete. Cleave's extra attack remains open. The
+run are complete. Cleave has a separate synthetic terminal run below. The
 source rules are in the [Fighter progression on page
 47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47),
 [mastery rules on page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90),
@@ -200,8 +200,7 @@ Action and resolve two player attacks. Inspect the combat log, save, quit, and
 reopen the same pack. The log should retain the offhand Light attack marker.
 The script refuses to replace an existing destination, so choose a fresh path
 for another run. The terminal can target added opponents and resolve their
-response turns; Cleave remains gated until its distinct-target extra attack is
-implemented.
+response turns; Cleave's distinct-target extra attack is covered below.
 
 ## 2024 paired-echo multi-opponent run
 
@@ -242,8 +241,9 @@ The migrated campaign fingerprint is
 embedded ruleset remains at `0.1.43`. Focused tests verify the authored stable
 opponent setup, exact predecessor migration, and rejection of an unknown prior
 fingerprint. The existing direct-target and spell-target suites cover target
-cycling and save/resume. Cleave's extra attack remains unimplemented, so 2024
-Fighter entry stays gated.
+cycling and save/resume. Cleave's extra attack now has its own replay and
+save/resume coverage. The Wizard pack's starting class category still offers
+Wizard only, so Fighter creation remains a separate release gate.
 
 ## Manual character creation and spell-order run (2026-12-02)
 
@@ -359,5 +359,46 @@ cargo test -p storyforge-tui combat_log_names_stable_additional_opponent_attacks
 ```
 
 The paired-echo fixture, exact fingerprint migration, and terminal response
-run are complete. Cleave's extra attack remains open; 2024 Fighter entry stays
-gated until that rule is modeled and playtested.
+run are complete. The separate Cleave run below verifies its extra attack and
+stable-ID target selection.
+
+## 2024 Cleave weapon mastery combat run
+
+Prepare an isolated 2024 Wizard campaign with Greatclub mastery selected and
+equipped, plus a paired-echo encounter positioned for a Cleave choice:
+
+```powershell
+./scripts/prepare-2024-cleave-playtest.ps1 -Destination target/2024-cleave-playtest
+cargo run -p storyforge-tui -- validate --pack target/2024-cleave-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-cleave-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-cleave-playtest
+```
+
+The script copies the Wizard campaign, seeds its Greatclub mastery save, and
+updates only the copy: Greatclub is assigned Cleave with a temporary 10-foot
+reach, the primary echo starts 5 feet away, and the second echo starts 10 feet
+away. The extra target is 5 feet from the primary and inside the same weapon's
+reach. This keeps the authored positions on the encounter's 5-foot grid; the
+bundled SRD content remains Greatclub Push with 5-foot reach. The script
+refreshes the temporary save's campaign and ruleset metadata from `doctor`.
+
+At arrival, choose `Practice against a pair of echoes.`. Choose `Weapon strike`;
+the seeded attack hits the primary Practice Echo. The action list then offers
+`Cleave extra attack · same weapon`. Confirm it and check the event log for
+`CombatCleaveAttackStarted` against `AdditionalOpponent(1)` and its damage. If
+the prompt lists more than one legal opponent, press Tab to cycle the target
+name before confirming. Quit while the Cleave choice is pending and reopen the
+same pack to check that the choice and stable target resume.
+
+The automated TUI regression covers a save taken with Cleave pending, resume,
+Tab selection between two stable IDs, and attack resolution. Core regressions
+cover one extra attack per round, adjacency and reach, replay equality, and
+omitting positive while preserving negative Strength modifiers. The public
+rule is in the [2024 SRD 5.2.1, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+Run the focused Cleave regression tests with:
+
+```powershell
+cargo test -p storyforge-core --lib cleave_ --locked
+cargo test -p storyforge-tui terminal_cycles_and_resumes_a_saved_cleave_target_by_stable_id --locked
+```

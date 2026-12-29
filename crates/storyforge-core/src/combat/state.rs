@@ -110,6 +110,15 @@ pub struct CombatState {
     /// leaves the Bonus Action unspent while the turn ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending_offhand_attack: bool,
+    /// A successful Cleave hit is waiting for a stable-ID target choice.
+    ///
+    /// The source target, equipped weapon, and equipment slot are retained so
+    /// replay and save resume can verify the same weapon and adjacency window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_cleave_attack: Option<PendingCleaveAttack>,
+    /// Turn number in which the player's Cleave extra attack was used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleave_used_round: Option<u32>,
     /// Whether the next spell cast with an action must be a cantrip.
     #[serde(default)]
     pub bonus_spell_limits_action: bool,
@@ -400,6 +409,8 @@ impl CombatState {
             bonus_action_used: false,
             pending_martial_grapple: false,
             pending_offhand_attack: false,
+            pending_cleave_attack: None,
+            cleave_used_round: None,
             bonus_spell_limits_action: false,
             player_movement_used: false,
             player_movement_spent_feet: 0,
@@ -552,4 +563,15 @@ impl CombatState {
                 && area.intersects_sight_segment(from_position, to_position)
         })
     }
+}
+
+/// A saved Cleave choice tied to the weapon and target that triggered it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingCleaveAttack {
+    /// Opponent hit by the weapon attack that offered Cleave.
+    pub source_target: CombatTarget,
+    /// Selected weapon whose mastery created the extra attack.
+    pub weapon: ContentId,
+    /// Equipment slot holding the selected weapon at the triggering hit.
+    pub slot: crate::EquipmentSlot,
 }

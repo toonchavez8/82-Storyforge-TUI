@@ -1,18 +1,22 @@
 //! Resolve weapon attacks and offhand strikes.
 
+use super::super::weapon_mastery_cleave::{
+    append_cleave_offer, cleave_targets_for_weapon, cleave_trigger_in_events,
+};
 use super::{
     AttackContext, CombatAction, CombatActor, CombatTarget, DiceRollRequest, GameEvent,
     ProficiencyDomain, ability_modifier, append_enemy_turn, append_offhand_weapon_attack,
     append_push_mastery_after_hit, append_topple_mastery_after_hit, apply_exhaustion_d20_penalty,
     attack_action_attack_count, attack_hits, condition_prevents_actions,
     configured_ability_modifier, damage_after_typed_adjustments, duel_armor_class,
-    equipped_weapon_attack_bonus, equipped_weapon_item_in_slot, exhaustion_effects_for_target,
-    foresight_combat, next_attack_projection, proficiency_bonus, project_next_attack_condition,
-    rejected_command, roll_weapon_damage, roll_weapon_damage_selected,
-    selected_nick_offhand_weapon, throw_event, two_weapon_offhand_profile,
-    typed_damage_adjustments, weapon_damage_floor, weapon_damage_reroll_threshold,
-    weapon_strike_attack_mode_at_target, weapon_strike_damage_modifier, weapon_throw_attack_mode,
-    within_thrown_weapon_range, within_weapon_duel_range, within_weapon_duel_range_at_target,
+    equipped_weapon_attack_bonus_in_slot, equipped_weapon_item_in_slot,
+    exhaustion_effects_for_target, foresight_combat, next_attack_projection, proficiency_bonus,
+    project_next_attack_condition, rejected_command, roll_weapon_damage,
+    roll_weapon_damage_selected, selected_nick_offhand_weapon, throw_event,
+    two_weapon_offhand_profile, typed_damage_adjustments, weapon_damage_floor,
+    weapon_damage_reroll_threshold, weapon_strike_attack_mode_at_target,
+    weapon_strike_damage_modifier_in_slot, weapon_throw_attack_mode, within_thrown_weapon_range,
+    within_weapon_duel_range, within_weapon_duel_range_at_target,
 };
 
 /// Records the dropped instance when a thrown attack ends before the shared response path.
@@ -77,7 +81,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     Ok(None) => {}
                     Err(reason) => return rejected_command(reason),
                 }
-                if events.iter().any(|event| {
+                let target_defeated = events.iter().any(|event| {
                     matches!(
                         event,
                         GameEvent::CombatDamageApplied {
@@ -86,7 +90,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             ..
                         }
                     )
-                }) {
+                });
+                if append_cleave_offer(state, combat, ruleset_catalog, &mut events) {
+                    return events;
+                }
+                if target_defeated {
                     return events;
                 }
                 let response_state = projection.as_ref().unwrap_or(state);
@@ -101,8 +109,9 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     rng,
                 );
             }
+            let strike_slot = crate::EquipmentSlot::Weapon;
             let Some(weapon_item) =
-                equipped_weapon_item_in_slot(state, ruleset_catalog, crate::EquipmentSlot::Weapon)
+                equipped_weapon_item_in_slot(state, ruleset_catalog, strike_slot)
             else {
                 return rejected_command(
                     "an equipped weapon with a valid profile is required".to_owned(),
@@ -136,7 +145,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             } else {
                 ability_modifier
             }
-            .saturating_add(equipped_weapon_attack_bonus(state, ruleset_catalog));
+            .saturating_add(equipped_weapon_attack_bonus_in_slot(
+                state,
+                ruleset_catalog,
+                strike_slot,
+            ));
             let attack_modifier = match apply_exhaustion_d20_penalty(
                 attack_modifier,
                 exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Player),
@@ -169,6 +182,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                 CombatTarget::Player => 0,
             }
             .max(0);
+            let mut target_defeated = false;
             let attack_count = if action == CombatAction::WeaponThrow {
                 1
             } else {
@@ -248,10 +262,11 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     let damage_request = DiceRollRequest {
                         label: "Weapon strike damage".to_owned(),
                         dice: damage_dice,
-                        modifier: weapon_strike_damage_modifier(
+                        modifier: weapon_strike_damage_modifier_in_slot(
                             state,
                             ruleset_catalog,
                             ability_modifier,
+                            strike_slot,
                         ),
                         mode: crate::RollMode::Normal,
                         drop_lowest: 0,
@@ -337,6 +352,24 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                             &mut events,
                         ) {
                             return rejected_command(reason);
+                        }
+                        let cleave_trigger =
+                            cleave_trigger_in_events(state, ruleset_catalog, &events, events.len());
+                        let cleave_available =
+                            cleave_trigger.is_some_and(|(source_target, weapon, slot)| {
+                                !cleave_targets_for_weapon(
+                                    state,
+                                    combat,
+                                    source_target,
+                                    &weapon,
+                                    slot,
+                                    ruleset_catalog,
+                                )
+                                .is_empty()
+                            });
+                        if cleave_available {
+                            target_defeated = true;
+                            break;
                         }
                         return events;
                     }
@@ -467,15 +500,16 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     );
                 }
             }
-            if selected_rerolls
-                .as_ref()
-                .is_some_and(|mask| mask.iter().any(|word| *word != 0))
+            if !target_defeated
+                && selected_rerolls
+                    .as_ref()
+                    .is_some_and(|mask| mask.iter().any(|word| *word != 0))
             {
                 return rejected_command(
                     "a selected damage die was not rolled by this attack".to_owned(),
                 );
             }
-            if action == CombatAction::WeaponStrikeWithOffhand {
+            if action == CombatAction::WeaponStrikeWithOffhand && !target_defeated {
                 match append_offhand_weapon_attack(
                     state,
                     ruleset_catalog,
@@ -495,27 +529,28 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
             {
                 return rejected_command(reason);
             }
-            if events.iter().any(|event| {
-                matches!(
-                    event,
-                    GameEvent::CombatDamageApplied {
-                        target: _,
-                        remaining_hp: 0,
-                        ..
-                    }
-                )
-            }) {
-                return events;
-            }
-            if action == CombatAction::WeaponStrike
+            let response_state = push_response_projection.as_ref().unwrap_or(state);
+            let response_combat = response_state.combat.as_ref().unwrap_or(combat);
+            let cleave_offered = append_cleave_offer(
+                response_state,
+                response_combat,
+                ruleset_catalog,
+                &mut events,
+            );
+            let offhand_available = action == CombatAction::WeaponStrike
                 && !combat.bonus_action_used
                 && selected_nick_offhand_weapon(state, ruleset_catalog).is_none()
                 && two_weapon_offhand_profile(state, ruleset_catalog)
-                    .is_some_and(|offhand| within_weapon_duel_range(combat, offhand))
-            {
+                    .is_some_and(|offhand| within_weapon_duel_range(combat, offhand));
+            if offhand_available && !target_defeated {
                 // Pause before the opponent response so the player can see the Attack action's results.
                 // The saved pending flag restores this exact choice after a relaunch.
                 events.push(GameEvent::CombatOffhandAttackOffered);
+            }
+            if cleave_offered || (offhand_available && !target_defeated) {
+                return events;
+            }
+            if target_defeated {
                 return events;
             }
         }

@@ -280,12 +280,16 @@ use weapon_damage::unarmed_strike_damage_is_valid;
 mod weapon_attacks;
 mod weapon_damage_floor;
 mod weapon_damage_rerolls;
+mod weapon_mastery_cleave;
 mod weapon_previews;
+#[cfg(test)]
+use weapon_attacks::weapon_strike_damage_modifier;
 use weapon_attacks::{
     append_offhand_weapon_attack, append_push_mastery_after_hit, append_topple_mastery_after_hit,
-    equipped_weapon_attack_bonus, replayed_dice_roll_matches, replayed_unarmed_strike_damage,
-    unarmed_strike_damage_die, unarmed_strike_fixed_damage, weapon_strike_damage_is_valid,
-    weapon_strike_damage_modifier, weapon_strike_replay_context,
+    equipped_weapon_attack_bonus_in_slot, replayed_dice_roll_matches,
+    replayed_unarmed_strike_damage, unarmed_strike_damage_die, unarmed_strike_fixed_damage,
+    weapon_strike_damage_is_valid, weapon_strike_damage_modifier_in_slot,
+    weapon_strike_replay_context,
 };
 use weapon_damage_floor::{apply_weapon_damage_floor, weapon_damage_face, weapon_damage_floor};
 use weapon_damage_rerolls::{
