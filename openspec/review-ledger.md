@@ -3978,3 +3978,24 @@ Wands & Wizards ruleset checks, and Academy/Fighter doctor checks pass. A
 disposable terminal save was resumed between the main and extra action and
 advanced to round 2 after one opponent response. Remaining source-defined
 Fighter features and broader guide work stay open.
+
+## Core engine command and API split - 2026-12-29
+
+Moved shared spell request/resolution contexts to
+`storyforge-core/src/engine/spell_contexts.rs`, runtime command adapters and
+campaign/shop gates to `engine/command_dispatch.rs`, and the public
+`GameEngine` construction and inspection API to `engine/api.rs`. `engine.rs`
+now keeps the shared state facade and module wiring ahead of its grouped test
+module. The move preserves public command re-exports, event order, replay
+boundaries, and all saved representations; `pub(super)` limits new internal
+cross-module visibility.
+
+Verification passed after the final layout: `cargo fmt --all`, locked
+workspace check, strict all-target/all-feature Clippy, and the all-feature
+workspace tests (1,924 passed, 3 existing ignored). Strict Academy validation
+reported 20 scenes with no diagnostics. Strict Wands & Wizards, D&D 2014, and
+D&D 2024 ruleset validation reported no warnings or errors. Academy doctor
+reported `ok`; all 107 transcript terminal playthroughs passed. No content,
+save schema, or runtime behavior changed. Core rustdoc generation also passed
+without warnings after correcting seven stale intra-doc links in replay,
+spellcasting, and typed damage-rule documentation.

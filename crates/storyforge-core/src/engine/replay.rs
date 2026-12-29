@@ -62,7 +62,7 @@ pub fn apply_events_with_inventory_rules(
 
 /// Applies events using the active pack's inventory and loot rules.
 ///
-/// This is the replay counterpart to [`GameEngine::new_with_loot_rules`].
+/// This is the replay counterpart to [`crate::GameEngine::new_with_loot_rules`].
 pub fn apply_events_with_game_rules(
     state: &mut GameState,
     events: &[GameEvent],
@@ -164,7 +164,7 @@ pub fn apply_events_with_crafting_quest_rules_and_shop_locations(
 /// Events for purchases or sales are ignored if the shop is not defined by
 /// `shop_locations`, the world is unavailable, travel is active, or the player
 /// is no longer at the shop's location. Pass the same map used to configure the
-/// [`GameEngine`] that produced the event batch.
+/// [`crate::GameEngine`] that produced the event batch.
 #[expect(
     clippy::too_many_arguments,
     reason = "shop-aware replay takes the same validated rule catalogs as the producing engine"
@@ -255,7 +255,7 @@ pub fn apply_events_with_social_rules(
 
 /// Applies events and rechecks magic events against the active ruleset and profile.
 ///
-/// This is the replay counterpart to [`GameEngine::new_with_magic_rules`].
+/// This is the replay counterpart to [`crate::GameEngine::new_with_magic_rules`].
 pub fn apply_events_with_magic_rules(
     state: &mut GameState,
     events: &[GameEvent],

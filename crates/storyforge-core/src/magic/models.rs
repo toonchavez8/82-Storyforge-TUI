@@ -109,7 +109,7 @@ pub enum MagicCommand {
     },
 }
 
-/// Events produced by [`MagicRules::handle`].
+/// Events emitted when validated spellcasting commands are resolved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MagicEvent {
     /// A ruleset-granted spell became known.

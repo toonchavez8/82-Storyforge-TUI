@@ -680,3 +680,22 @@ responded once and the encounter advanced to round 2. Reproduction steps and
 focused test commands are in Guide 05f and the Fighter campaign README.
 
 The broad Phase 5.2/5.3, Phase 6, and Guides 14–28 continuation remains active.
+
+## Core engine modularization — 2026-12-29
+
+The production engine facade was split by responsibility while the existing
+event and replay paths stayed intact. Public `GameEngine` construction and
+inspection methods now live in `engine/api.rs`; runtime command adapters and
+campaign/shop gates live in `engine/command_dispatch.rs`; and shared borrowed
+spell request/resolution contexts live in `engine/spell_contexts.rs`. Existing
+public command exports are preserved. `engine.rs` now has 964 lines before its
+grouped test module, which remains together with its shared fixtures.
+
+Verification on the final layout passed formatting, locked workspace check,
+strict all-target/all-feature Clippy, and all-feature workspace tests (1,924
+passed, 3 existing ignored). Strict Academy, Wands & Wizards, D&D 2014, and
+D&D 2024 validation reported no diagnostics; Academy doctor reported `ok`.
+All 107 terminal transcript playthroughs passed. No save schema or content
+version changed. Core rustdoc generated without warnings after seven stale
+intra-doc links were corrected. The production-file audit continues with
+other large modules.

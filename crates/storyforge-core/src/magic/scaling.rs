@@ -73,7 +73,7 @@ pub(crate) fn spell_effects_contain_saving_throw(effects: &[SpellEffect]) -> boo
 /// upcasting for leveled spells and character-level scaling for cantrips,
 /// including nested on-hit effects. It checks the selected levels but leaves
 /// content-shape validation to the pack loader. Player casts resolve through
-/// [`MagicRules`].
+/// [`crate::MagicRules`].
 ///
 /// # Errors
 ///

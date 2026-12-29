@@ -276,7 +276,7 @@ pub enum AtomicEffect {
     /// This passive is read from the target's active features and applies
     /// after saving-throw damage adjustments in combat paths that carry a
     /// damage type. Rulesets can separately attach the same typed resistance
-    /// to timed conditions through [`ConditionDamageResistance`].
+    /// to timed conditions through [`crate::ConditionDamageResistance`].
     ResistDamageType {
         /// Damage type that this character resists.
         damage_type: ContentId,
@@ -286,7 +286,7 @@ pub enum AtomicEffect {
     /// The passive is read from active character features and combines with
     /// resistance of the same type to produce normal damage. Rulesets can
     /// attach the same typed vulnerability to timed conditions through
-    /// [`ConditionDamageVulnerability`].
+    /// [`crate::ConditionDamageVulnerability`].
     VulnerableToDamageType {
         /// Damage type that deals double damage to this character.
         damage_type: ContentId,

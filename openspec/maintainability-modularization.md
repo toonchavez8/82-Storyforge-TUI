@@ -20,8 +20,10 @@ documentation.
 - [ ] Review production files across all crates and record their responsibilities.
 - [x] Split `storyforge-tui/src/app.rs` into focused modules for application
   state, saves, spellbook, level-up, world interactions, and input as appropriate.
-- [ ] Split `storyforge-core/src/engine.rs` around coherent command and rule
-  responsibilities while preserving event replay boundaries.
+- [x] Split `storyforge-core/src/engine.rs` around coherent command and rule
+  responsibilities while preserving event replay boundaries. Shared spell
+  contexts, the public `GameEngine` API, and command adapters now live in
+  focused child modules; the root retains shared state and test wiring.
 - [x] Split `storyforge-tui/src/ui.rs` by rendering responsibility.
 - [x] Split ruleset loading, catalog inspection, and validation helpers into
   focused modules.
@@ -89,7 +91,7 @@ where ownership is clear.
 
 | File | Responsibilities to separate |
 | --- | --- |
-| Core `engine.rs` | Command dispatch, spell resolution, combat turns, travel and rest |
+| Core `engine.rs` | Shared state and module wiring; command dispatch, spell contexts, and public API are split into child modules |
 | Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
 | Content `validation.rs` | Campaign references, scene effects, quests, social and encounter validation |
@@ -340,3 +342,26 @@ Formatting, locked workspace check, strict Clippy, all 1,793 workspace tests
 doctor passed. The transcript suite includes 107 terminal playthroughs with
 spellbook casting and resume coverage. No campaign content or save schema
 changed.
+
+## Core engine module split - 2026-12-29
+
+The core engine now places the public `GameEngine` construction and inspection
+methods in `engine/api.rs`, deterministic command adapters and campaign gates
+in `engine/command_dispatch.rs`, and borrowed spell request/resolution contexts
+in `engine/spell_contexts.rs`. The `engine.rs` root retains the shared engine
+state, cross-cutting type facade, module wiring, and grouped tests. It has 964
+lines before the main test module; that test module remains together because
+its fixtures and scenarios share setup. New cross-module items are limited to
+`pub(super)`, and public command functions keep their existing re-export path.
+
+No gameplay events, serialized fields, save schema, or content versions
+changed. Verification on this layout passed formatting, locked workspace
+check, strict all-target/all-feature Clippy, and the all-feature workspace
+suite: 1,924 passed and 3 existing ignored tests. Strict Academy validation
+reported 20 scenes with zero diagnostics; Wands & Wizards, D&D 2014, and D&D
+2024 ruleset validation reported zero warnings or errors. Academy doctor
+reported `ok`; the full suite includes all 107 transcript terminal
+playthroughs. `cargo doc --locked -p storyforge-core --all-features --no-deps`
+also passed after repairing seven broken intra-doc links in replay, magic, and
+typed damage-rule documentation. The wider production-file audit remains open
+for `magic.rs`, `rules.rs`, `creation.rs`, and other large responsibilities.
