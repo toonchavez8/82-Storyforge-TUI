@@ -4023,3 +4023,18 @@ aggregate and dispatcher are surrounded by focused casting, profile,
 validation, scaling, and replay children, while `rules.rs` is a short facade
 over typed definition modules. Neither root needed another layer; their child
 files remain in the wider audit.
+
+## Campaign progress model/rule split — 2026-12-29
+
+Moved campaign definitions, saved progress state, commands, changes, and event
+payloads into `campaign_progress/models.rs`. `CampaignRules` validation and
+runtime operations now live in `campaign_progress/rules.rs`; the parent keeps
+the same public type re-exports and the crate-visible `condition_met` path.
+Saved fields and serde/event behavior are unchanged. Focused tests verify
+RON save/resume, event replay, and rejected transition no-ops.
+
+The two focused campaign tests passed. Formatting, locked workspace check,
+strict Clippy, and the all-feature suite passed (1,924 passed, 3 existing
+ignored; 107 terminal transcripts). Strict Academy, Wands & Wizards, D&D 2014,
+and D&D 2024 validation reported zero diagnostics, Academy doctor reported
+`ok`, and core rustdoc generated without warnings.

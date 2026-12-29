@@ -36,6 +36,8 @@ documentation.
   modules. No extra root split improves those boundaries.
 - [x] Move `CreationCommand` and `CreationEvent` into the documented
   `creation/protocol.rs` boundary while preserving their public re-exports.
+- [x] Split campaign progress models and replayable event types from campaign
+  validation and runtime transition planning, preserving public re-exports.
 - [ ] Continue reviewing large production files across all crates and split
   where distinct responsibilities benefit from named modules.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
@@ -106,6 +108,7 @@ where ownership is clear.
 | Core `state.rs` | Game state, event definitions and scene rules |
 | Core `character_model.rs` | Character sources, derived values, formulas and grants |
 | Core `companion_world.rs` | Goals, downtime assignments, commands and replay |
+| Core `campaign_progress.rs` | Arc, pressure, decision and saved progress models; validation and runtime transitions now live in `campaign_progress/rules.rs` |
 | TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
@@ -145,6 +148,25 @@ validation, scaling, replay, and event models already have named children.
 `rules.rs` has 33 production lines before its grouped tests and re-exports the
 typed definition modules. Neither root needs another layer; review of their
 children remains part of the workspace audit.
+
+## Campaign progress model and rules split — 2026-12-29
+
+Campaign definitions, saved progress, commands, changes, and campaign events
+now live in `storyforge-core/src/campaign_progress/models.rs`. Validation,
+command planning, transition application, and condition evaluation live in
+`campaign_progress/rules.rs`. The root re-exports the same public types and
+retains a crate-visible re-export for `condition_met`, so existing callers keep
+their paths. Serialized fields and event order did not change. The grouped
+tests still cover RON save/resume, replay, rejected transitions, and exact
+campaign changes.
+
+Formatting, the focused campaign tests (2 passed), locked workspace check,
+strict all-target/all-feature Clippy, and all-feature workspace tests (1,924
+passed, 3 existing ignored) passed. All 107 terminal transcript playthroughs
+passed. Strict Academy (20 scenes), Wands & Wizards (271 options), D&D 2014
+(53 options), and D&D 2024 (122 options) validation reported no diagnostics;
+Academy doctor reported `ok`. Core rustdoc generated without warnings. No
+campaign content or save schema changed.
 
 ## Ruleset validation split
 

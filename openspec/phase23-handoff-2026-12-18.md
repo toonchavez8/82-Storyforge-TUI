@@ -723,3 +723,19 @@ The production roots `magic.rs` and `rules.rs` were also reviewed. Casting,
 profiles, validation, scaling, replay, and rule definitions already live in
 focused child modules; neither short facade benefits from another layer. The
 review of child modules and other workspace production files remains open.
+
+## Campaign progress modularization — 2026-12-29
+
+Campaign definitions, saved progress, and replayable command/event models now
+live in `storyforge-core/src/campaign_progress/models.rs`; validation and
+runtime transitions live in `campaign_progress/rules.rs`. The root re-exports
+the same public model paths and the existing crate-visible condition helper.
+Field serialization, event ordering, and campaign/save schema remain unchanged.
+
+The focused campaign tests passed (2/2), including RON save/resume and event
+replay. Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite passed (1,924 passed, 3 existing ignored), including all 107
+terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014, and D&D 2024
+validation reported no diagnostics; Academy doctor reported `ok`; core rustdoc
+generated without warnings. The broad guide and maintainability goals remain
+active.
