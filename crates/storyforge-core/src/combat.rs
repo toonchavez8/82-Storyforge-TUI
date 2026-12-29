@@ -2,6 +2,7 @@
 
 mod action;
 mod ai;
+mod allies;
 mod area;
 mod battlefield;
 mod boss;
@@ -20,6 +21,7 @@ pub use ai::{
     AiGoalKind, AiGoalScore, AiObservedAction, AiPersonality, AiProfile, AiView, AiWeights,
     choose_ai_action, choose_ai_action_with_goals,
 };
+pub use allies::{AllyId, DuelAllyDefinition, DuelAllyState};
 pub use battlefield::{
     BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatantSnapshot, Cover, CoverArea,
     CoverRules,
@@ -427,8 +429,28 @@ mod tests {
             item_heal: 4,
         };
         assert!(setup.has_valid_additional_opponents());
+        let ally = DuelAllyDefinition {
+            id: AllyId(1),
+            name: "Courtyard partner".to_owned(),
+            hit_points: 8,
+            armor_class: 12,
+            position_feet: 5,
+        };
+        let mut setup = setup;
+        setup.battlefield = Some(BattlefieldDefinition {
+            allies: vec![ally.clone()],
+            ..BattlefieldDefinition::default()
+        });
 
-        let combat = CombatState::from_setup(setup);
+        let mut combat = CombatState::from_setup(setup);
+        assert_eq!(combat.allies, [DuelAllyState::from_definition(&ally)]);
+        combat.allies[0].hit_points = 4;
+        combat
+            .battlefield
+            .as_mut()
+            .expect("the ally needs a saved position")
+            .positions
+            .insert(BattlefieldActor::Ally(ally.id), 10);
         assert_eq!(
             combat
                 .additional_opponents
@@ -457,11 +479,21 @@ mod tests {
         let restored: CombatState =
             ron::from_str(&saved).expect("multi-opponent combat should resume");
         assert_eq!(restored, combat);
+        assert_eq!(restored.allies[0].hit_points, 4);
+        assert_eq!(
+            restored.battlefield.as_ref().unwrap().positions[&BattlefieldActor::Ally(ally.id)],
+            10
+        );
 
         let target = CombatTarget::AdditionalOpponent(OpponentId(2));
         let ruleset = RulesetCatalog::default();
         let mut state = GameState::new(ContentId::new("test.scene.duel").expect("valid scene"));
         state.combat = Some(restored);
+        assert!(state.combatant_snapshots().iter().any(|snapshot| {
+            snapshot.actor == BattlefieldActor::Ally(ally.id)
+                && snapshot.hit_points == Some(4)
+                && snapshot.position_feet == Some(10)
+        }));
         assert_eq!(
             crate::engine::target_hit_points(&state, &ruleset, target),
             Ok((12, 12))

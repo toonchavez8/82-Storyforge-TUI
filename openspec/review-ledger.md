@@ -3783,3 +3783,24 @@ The Wizard campaign's published predecessor map is bounds-safe for standalone
 releases without a corresponding Wizard campaign release. Save schema 11
 remains current. Source: [SRD 5.2.1 weapons table, page
 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+## Phase 9 encounter ally snapshot foundation — 2026-12-28
+
+The tactical demo's final Courtyard choice starts an encounter-local partner
+with stable ID, authored AC, 8 HP, and a position 5 feet from the player. Ally
+HP and position persist in combat state and snapshots; allies remain separate
+from social companions. The terminal combat panel displays the partner. Campaign
+0.1.7 accepts the exact prior 0.1.6 content fingerprint and updates the saved
+campaign version after migration. Save schema is unchanged.
+
+Core tests cover duplicate ally IDs, positions, and save round trips. A focused
+TUI render test covers the 120×36 panel. `cargo fmt --all -- --check`, locked
+workspace check, strict Clippy, and the all-features workspace suite pass; all
+107 terminal transcript playthroughs pass, as does the accessibility snapshot.
+Strict tactical-demo validation reports zero warnings and errors. Strict
+Academy and Wands & Wizards validation and Academy doctor pass. Tactical demo
+doctor reports fingerprint
+`e09ad6b128a2bdf91196bc9a585baef89152d5e5df6b6c42332d83155f8b5075`.
+
+The manual Courtyard partner save/resume route remains to be played. Ally
+attack targeting and the 2014 Protection reaction remain open Phase 5.2 work.

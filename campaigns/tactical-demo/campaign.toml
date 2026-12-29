@@ -1,6 +1,6 @@
 id = "tactical-demo"
 name = "The Covered Courtyard"
-version = "0.1.6"
+version = "0.1.7"
 schema-version = 1
 rules-profile = "storyforge.tactical-srd-demo"
 ruleset-path = "ruleset"

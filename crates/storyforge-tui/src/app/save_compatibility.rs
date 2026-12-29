@@ -433,11 +433,12 @@ pub(super) fn is_compatible_tactical_release(
         && compatibility.ruleset_fingerprint
             == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
         && compatibility.content_fingerprint
-            == "5005c120e01345064d2675927e9d9f5c3a3fd271d1fff3411885942f72905025"
+            == "e09ad6b128a2bdf91196bc9a585baef89152d5e5df6b6c42332d83155f8b5075"
         && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
         && matches!(
             envelope.content_fingerprint.as_str(),
-            "58901252c0d21bd81227e169ba0ef3a491df6394c26ad1bbb508d3ec8a58c03c"
+            "5005c120e01345064d2675927e9d9f5c3a3fd271d1fff3411885942f72905025"
+                | "58901252c0d21bd81227e169ba0ef3a491df6394c26ad1bbb508d3ec8a58c03c"
                 | "3cf51bafba2326a1630892d1baf4f2fc26c590f6323c106889ed19af4eedaca2"
                 | "e8894b9a87cfd2267cbab187ab71243f7044c089dfbbb102f21589b0fc5be7cc"
                 | "3d6a6f9e5835b00689ac21024395727476fb6e65de4e05cedbcdffcacd3e1195"

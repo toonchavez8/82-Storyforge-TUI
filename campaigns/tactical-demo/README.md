@@ -16,6 +16,11 @@ cover bonus in the target defense. Move away to enter the player's partial
 cover, then observe the opponent's attack. Movement can change either actor's
 cover. Save and reopen the same pack to check the positions.
 
+Choose **Practice with a courtyard partner** to see an encounter-local ally in
+the combat panel. The partner starts at 8 HP and 5 feet from the player. Save
+and reopen during the drill; the partner's position and hit points should stay
+visible after resume.
+
 Choose the full-cover drill to see direct attacks blocked. Use Move Closer
 to enter the echo's shelter and make direct targeting available. An area spell
 with an explicitly selected point can still affect a sheltered target when its

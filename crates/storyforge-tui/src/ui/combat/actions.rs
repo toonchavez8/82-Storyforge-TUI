@@ -65,27 +65,7 @@ pub(in crate::ui) fn render_combat_actions(
         return render_pending_hostile_spell_reaction(app, combat, pending, lines);
     }
     append_combat_separation_status(&mut lines, combat);
-    for snapshot in app.engine.state().combatant_snapshots() {
-        if let storyforge_core::BattlefieldActor::Companion(id) = snapshot.actor {
-            let name = app
-                .engine
-                .relationship_rules()
-                .actor(&id)
-                .map_or(id.as_str(), |actor| actor.name.as_str());
-            let position = snapshot.position_feet.map_or_else(
-                || "position unknown".to_owned(),
-                |feet| format!("{feet} ft"),
-            );
-            lines.push(format!(
-                "{name}: {position}, {}",
-                if snapshot.acted == Some(true) {
-                    "acted"
-                } else {
-                    "ready"
-                }
-            ));
-        }
-    }
+    append_support_actor_lines(app, combat, &mut lines);
     for (index, action) in actions.iter().enumerate() {
         let marker = if index == selected { ">" } else { " " };
         let label = render_combat_action_label(app, combat, *action);
@@ -129,6 +109,52 @@ pub(in crate::ui) fn render_combat_actions(
         "[Up/Down] Choose  [Enter] Resolve".to_owned(),
     ]);
     lines.join("\n")
+}
+
+/// Adds the position and status lines for companions and authored encounter allies.
+fn append_support_actor_lines(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    lines: &mut Vec<String>,
+) {
+    for snapshot in app.engine.state().combatant_snapshots() {
+        match snapshot.actor {
+            storyforge_core::BattlefieldActor::Companion(id) => {
+                let name = app
+                    .engine
+                    .relationship_rules()
+                    .actor(&id)
+                    .map_or(id.as_str(), |actor| actor.name.as_str());
+                let position = snapshot.position_feet.map_or_else(
+                    || "position unknown".to_owned(),
+                    |feet| format!("{feet} ft"),
+                );
+                lines.push(format!(
+                    "{name}: {position}, {}",
+                    if snapshot.acted == Some(true) {
+                        "acted"
+                    } else {
+                        "ready"
+                    }
+                ));
+            }
+            storyforge_core::BattlefieldActor::Ally(id) => {
+                let name = combat
+                    .setup
+                    .battlefield
+                    .as_ref()
+                    .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+                    .map_or("Encounter ally", |ally| ally.name.as_str());
+                let hit_points = snapshot.hit_points.unwrap_or_default();
+                let position = snapshot.position_feet.map_or_else(
+                    || "position unknown".to_owned(),
+                    |feet| format!("{feet} ft"),
+                );
+                lines.push(format!("{name}: {hit_points} HP, {position}"));
+            }
+            _ => {}
+        }
+    }
 }
 
 pub(in crate::ui) const WEAPON_REROLL_LABEL: &str = "Weapon strike · reroll low damage dice";

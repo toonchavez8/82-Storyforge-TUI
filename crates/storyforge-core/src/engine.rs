@@ -2746,6 +2746,7 @@ mod tests {
         let switch = ContentId::new("test.interaction.switch").unwrap();
         let definition = crate::BattlefieldDefinition {
             cover_areas: Vec::new(),
+            allies: Vec::new(),
             tactics: Some(crate::TacticalDefinition {
                 counters: Vec::new(),
                 boss: None,
@@ -3837,6 +3838,7 @@ mod tests {
         let shade = ContentId::new("test.zone.shade").unwrap();
         crate::BattlefieldDefinition {
             cover_areas: vec![],
+            allies: Vec::new(),
             tactics: Some(crate::TacticalDefinition {
                 zones: vec![
                     crate::TacticalZone {
@@ -14912,6 +14914,7 @@ mod tests {
         let combat = engine.state.combat.as_mut().unwrap();
         let definition = crate::BattlefieldDefinition {
             cover_areas: Vec::new(),
+            allies: Vec::new(),
             tactics: Some(crate::TacticalDefinition {
                 counters: vec![crate::CounterDefinition {
                     id: ContentId::new("test.counter.focus").unwrap(),

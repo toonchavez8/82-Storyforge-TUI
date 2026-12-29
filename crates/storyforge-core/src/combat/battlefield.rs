@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::OpponentId;
+use super::{AllyId, DuelAllyDefinition, OpponentId};
 use crate::{
     CombatActor, CombatTarget, CompanionStatus, ContentId, GameState, MoraleState,
     TacticalDefinition,
@@ -19,6 +19,8 @@ pub enum BattlefieldActor {
     AdditionalOpponent(OpponentId),
     /// An identified companion.
     Companion(ContentId),
+    /// A content-authored ally with encounter-local combat state.
+    Ally(AllyId),
     /// Another identified combatant.
     Other(ContentId),
 }
@@ -49,7 +51,7 @@ pub struct CombatantSnapshot {
 }
 
 impl GameState {
-    /// Returns the active combatants in stable player, opponent, and companion order.
+    /// Returns the active combatants in stable player, opponent, ally, and companion order.
     #[must_use]
     pub fn combatant_snapshots(&self) -> Vec<CombatantSnapshot> {
         let Some(combat) = self
@@ -77,6 +79,19 @@ impl GameState {
                 acted: None,
             },
         ];
+        for ally in &combat.allies {
+            if ally.hit_points <= 0 {
+                continue;
+            }
+            let actor = BattlefieldActor::Ally(ally.id);
+            snapshots.push(CombatantSnapshot {
+                position_feet: position(&actor),
+                hit_points: Some(ally.hit_points),
+                cover: combat.cover_between_actors(&BattlefieldActor::Opponent, &actor),
+                acted: None,
+                actor,
+            });
+        }
         for (id, _) in self
             .companions
             .records
@@ -139,6 +154,12 @@ pub struct CoverArea {
 pub struct BattlefieldDefinition {
     /// Non-overlapping cover areas on the duel axis.
     pub cover_areas: Vec<CoverArea>,
+    /// Passive allies whose positions and hit points belong to this encounter.
+    ///
+    /// Older battlefield definitions omit allies and continue to load as an
+    /// encounter with only the player and opponents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allies: Vec<DuelAllyDefinition>,
     /// Optional hazards, interactions, and objectives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tactics: Option<TacticalDefinition>,
@@ -148,9 +169,17 @@ impl BattlefieldDefinition {
     /// Checks bounds and overlap before a battlefield is installed.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.tactics
-            .as_ref()
-            .is_none_or(TacticalDefinition::is_valid)
+        let allies_valid = {
+            let mut ids = BTreeSet::new();
+            self.allies
+                .iter()
+                .all(|ally| ally.is_valid() && ids.insert(ally.id))
+        };
+        allies_valid
+            && self
+                .tactics
+                .as_ref()
+                .is_none_or(TacticalDefinition::is_valid)
             && self.cover_areas.iter().enumerate().all(|(index, area)| {
                 area.start <= area.end
                     && (-65_535..=65_535).contains(&area.start)
@@ -243,9 +272,19 @@ pub struct BattlefieldState {
 }
 
 impl BattlefieldState {
-    /// Creates the initial two-actor battlefield.
+    /// Creates the initial battlefield and installs all authored actor positions.
     #[must_use]
     pub fn new(definition: &BattlefieldDefinition, distance: u16) -> Self {
+        let mut positions = BTreeMap::from([
+            (BattlefieldActor::Player, 0),
+            (BattlefieldActor::Opponent, i32::from(distance)),
+        ]);
+        positions.extend(
+            definition
+                .allies
+                .iter()
+                .map(|ally| (BattlefieldActor::Ally(ally.id), ally.position_feet)),
+        );
         Self {
             summons: BTreeMap::new(),
             retired_summons: BTreeSet::new(),
@@ -260,11 +299,7 @@ impl BattlefieldState {
                 .map(MoraleState::new),
             surrender_demand: None,
             opponent_disabled_targets: BTreeSet::new(),
-            positions: [
-                (BattlefieldActor::Player, 0),
-                (BattlefieldActor::Opponent, i32::from(distance)),
-            ]
-            .into(),
+            positions,
             cover_areas: definition.cover_areas.clone(),
             disabled_interactables: BTreeSet::new(),
             completed_objectives: BTreeSet::new(),
@@ -405,5 +440,32 @@ mod tests {
             cover: Cover::Full,
         });
         assert!(!invalid.is_valid());
+    }
+
+    #[test]
+    fn battlefield_validates_unique_allies_and_preserves_their_starting_positions() {
+        let ally = DuelAllyDefinition {
+            id: AllyId(1),
+            name: "Courtyard partner".to_owned(),
+            hit_points: 8,
+            armor_class: 12,
+            position_feet: 5,
+        };
+        let definition = BattlefieldDefinition {
+            allies: vec![ally.clone()],
+            ..BattlefieldDefinition::default()
+        };
+        assert!(definition.is_valid());
+        let state = BattlefieldState::new(&definition, 30);
+        assert_eq!(
+            state.positions.get(&BattlefieldActor::Ally(ally.id)),
+            Some(&5)
+        );
+
+        let duplicate = BattlefieldDefinition {
+            allies: vec![ally.clone(), ally],
+            ..BattlefieldDefinition::default()
+        };
+        assert!(!duplicate.is_valid());
     }
 }

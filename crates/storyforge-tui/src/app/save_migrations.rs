@@ -206,16 +206,15 @@ pub(super) fn migrate_published_save_if_needed(
             previous_ruleset_version,
         );
     }
-    update_srd_campaign_version(
+    update_published_campaign_versions(
         envelope,
         compatibility,
         srd_upgrade || wizard_campaign_upgrade,
+        observatory_upgrade,
+        tactical_upgrade,
     );
     if academy_upgrade {
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
-    }
-    if observatory_upgrade {
-        "0.1.4".clone_into(&mut envelope.campaign_version);
     }
     update_save_ruleset_origin(
         envelope,
@@ -225,6 +224,21 @@ pub(super) fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+/// Apply campaign version updates after each release's exact migration gate matched.
+fn update_published_campaign_versions(
+    envelope: &mut SaveEnvelope,
+    compatibility: SaveCompatibility<'_>,
+    srd_upgrade: bool,
+    observatory_upgrade: bool,
+    tactical_upgrade: bool,
+) {
+    update_srd_campaign_version(envelope, compatibility, srd_upgrade);
+    if observatory_upgrade {
+        "0.1.4".clone_into(&mut envelope.campaign_version);
+    }
+    update_tactical_campaign_version(envelope, tactical_upgrade);
 }
 
 /// Update the Wizard campaign version only after an exact published migration gate matched.
@@ -260,6 +274,13 @@ fn update_srd_campaign_version(
             ))
     {
         "0.1.13".clone_into(&mut envelope.campaign_version);
+    }
+}
+
+/// Advance tactical-demo saves only after their exact published fingerprint matched.
+fn update_tactical_campaign_version(envelope: &mut SaveEnvelope, exact_migration_accepted: bool) {
+    if exact_migration_accepted {
+        "0.1.7".clone_into(&mut envelope.campaign_version);
     }
 }
 

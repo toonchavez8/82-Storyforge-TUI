@@ -105,6 +105,18 @@
             victory_target: Some("tactics.scene.courtyard"), escape_target: Some("tactics.scene.courtyard"),
             defeat_target: Some("tactics.scene.courtyard"), item_name: "Practice restorative", item_heal: 4,
         ))),
+        (id: "ally", label: "Practice with a courtyard partner.", target: Some("tactics.scene.drill"), combat: Some((
+            encounter_id: "tactics.encounter.ally-snapshot", enemy_name: "Practice Echo", enemy_hp: 20,
+            enemy_ac: 11, enemy_attack_bonus: 2,
+            opponent: Some((kind: Construct, distance_feet: 30, visible: true)),
+            movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 0, enemy_attack_range_feet: 60, player_basic_range_feet: 60)),
+            battlefield: Some((cover_areas: [], allies: [
+                (id: AllyId(1), name: "Courtyard partner", hit_points: 8, armor_class: 12, position_feet: 5),
+            ])),
+            enemy_damage: (label: "Practice echo", dice: [(count: 1, sides: 4)]), escape_dc: 10,
+            victory_target: Some("tactics.scene.courtyard"), escape_target: Some("tactics.scene.courtyard"),
+            defeat_target: Some("tactics.scene.courtyard"), item_name: "Practice restorative", item_heal: 4,
+        ))),
     ],
     terminal: false,
 )

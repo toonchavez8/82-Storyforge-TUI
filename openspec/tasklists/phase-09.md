@@ -80,6 +80,21 @@
 - [ ] Add other objective kinds, additional boss effects, and legal choices
   for a broader set of combatants.
 
+## Encounter ally snapshot foundation — 2026-12-28
+
+- [x] Add stable encounter-local ally IDs, authored Armor Class, starting hit
+  points, and position. Keep these profiles separate from social companions.
+- [x] Save current ally hit points and battlefield positions. Older combat
+  saves default to an empty ally roster.
+- [x] Include living encounter allies in combatant snapshots and show their
+  name, hit points, and position in the terminal combat panel.
+- [x] Test duplicate IDs, save/resume, and the 120×36 terminal render.
+- [x] Publish the fixture as tactical-demo 0.1.7. Accept the exact 0.1.6
+  fingerprint and update the saved campaign version after migration. Strict
+  validation reports no warnings or errors.
+- [ ] Play the Courtyard partner route and resume it manually.
+- [ ] Add ally attack targeting and the 2014 Protection reaction in Phase 5.2.
+
 ## Survival and surrender objectives — 2026-12-20
 
 - [x] Complete survival objectives after the specified number of full rounds.

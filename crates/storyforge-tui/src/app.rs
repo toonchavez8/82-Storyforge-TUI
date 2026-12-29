@@ -1693,6 +1693,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod encounter_allies;
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
     mod srd_2014_thrown_weapons;
@@ -24722,7 +24723,16 @@ mod tests {
             ruleset_catalog: Some(&campaign.ruleset.catalog),
         };
         let game = envelope.payload.game.clone();
+        envelope.campaign_version = "0.1.6".to_owned();
+        envelope.content_fingerprint =
+            "5005c120e01345064d2675927e9d9f5c3a3fd271d1fff3411885942f72905025".to_owned();
         assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.campaign_version, "0.1.7");
+        assert_eq!(envelope.payload.game, game);
+        assert!(!super::migrate_published_save_if_needed(
             &mut envelope,
             compatibility
         ));

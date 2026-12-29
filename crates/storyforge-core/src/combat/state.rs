@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     AdditionalOpponentState, BattlefieldActor, BattlefieldDefinition, BattlefieldState, CombatArea,
-    CombatAreaKind, CombatLifeState, CombatOutcome, CombatTarget, DroppedDuelObject,
+    CombatAreaKind, CombatLifeState, CombatOutcome, CombatTarget, DroppedDuelObject, DuelAllyState,
     DuelHostileSpellAction, DuelSetup, HeldDuelObject,
 };
 use crate::{ContentId, SpellDelayedDamage};
@@ -30,6 +30,12 @@ pub struct CombatState {
     /// Independent saved hit points and life states for added opponents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_opponents: Vec<AdditionalOpponentState>,
+    /// Current hit points for allies authored in the battlefield definition.
+    ///
+    /// Older combat snapshots have no ally state, and their embedded battlefield
+    /// definitions have no allies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allies: Vec<DuelAllyState>,
     /// Objects dropped by duel participants and still on the ground.
     #[serde(default)]
     pub dropped_objects: Vec<DroppedDuelObject>,
@@ -362,6 +368,13 @@ impl CombatState {
             .iter()
             .map(AdditionalOpponentState::from_definition)
             .collect();
+        let allies = setup
+            .battlefield
+            .as_ref()
+            .into_iter()
+            .flat_map(|battlefield| &battlefield.allies)
+            .map(DuelAllyState::from_definition)
+            .collect();
         let battlefield = setup.opponent.and_then(|opponent| {
             if setup.battlefield.is_none() && setup.additional_opponents.is_empty() {
                 return None;
@@ -383,6 +396,7 @@ impl CombatState {
             battlefield,
             enemy_held_objects,
             additional_opponents,
+            allies,
             dropped_objects: Vec::new(),
             enemy_hp: setup.enemy_hp,
             player_life_state: Some(CombatLifeState::Conscious),
@@ -526,7 +540,9 @@ impl CombatState {
             let position = |actor: &BattlefieldActor| match actor {
                 BattlefieldActor::Player | BattlefieldActor::Companion(_) => Some(0),
                 BattlefieldActor::Opponent => Some(i32::from(opponent.distance_feet)),
-                BattlefieldActor::AdditionalOpponent(_) | BattlefieldActor::Other(_) => None,
+                BattlefieldActor::AdditionalOpponent(_)
+                | BattlefieldActor::Ally(_)
+                | BattlefieldActor::Other(_) => None,
             };
             let (Some(source), Some(target)) = (position(from), position(to)) else {
                 return true;
