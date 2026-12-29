@@ -204,6 +204,16 @@ pub(super) fn validate(
                 });
             }
         }
+        AtomicEffect::ProtectionReaction => {
+            if !allow_feature_passives {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-protection-reaction",
+                    message: "Protection must be granted by an atomic feature".to_owned(),
+                    path: None,
+                });
+            }
+        }
         AtomicEffect::LunarTransformation { alignment } => {
             if !allow_feature_passives || alignment.trim().is_empty() {
                 diagnostics.push(Diagnostic {

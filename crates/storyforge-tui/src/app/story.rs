@@ -16,30 +16,7 @@ impl App {
         foresight: Option<usize>,
         opponent: bool,
     ) {
-        if self.engine.state().combat.as_ref().is_some_and(|combat| {
-            combat.pending_condition_resistance.is_some()
-                || !combat.pending_hazard_resistances.is_empty()
-        }) {
-            self.confirm_condition_resistance();
-            return;
-        }
-        if self
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.pending_enemy_spell.is_some())
-        {
-            self.confirm_hostile_spell_reaction();
-            return;
-        }
-        if self
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.pending_enemy_attack.is_some())
-        {
+        if self.confirm_pending_combat_reaction() {
             return;
         }
         let actions = self.combat_actions();
@@ -103,9 +80,7 @@ impl App {
                     target,
                     roll_index,
                 },
-                Some((_, true)) => {
-                    unreachable!("direct strikes do not use opponent Foresight")
-                }
+                Some((_, true)) => unreachable!("direct strikes do not use opponent Foresight"),
                 None => GameCommand::CombatActionAtTarget { action, target },
             }
         };
@@ -113,6 +88,50 @@ impl App {
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         let _ = self.persist_save();
+    }
+
+    /// Resolves an existing reaction prompt before accepting another combat action.
+    ///
+    /// A pending prompt owns the next command slot, so normal combat actions must
+    /// remain blocked until the player chooses or declines that reaction.
+    fn confirm_pending_combat_reaction(&mut self) -> bool {
+        if self.engine.state().combat.as_ref().is_some_and(|combat| {
+            combat.pending_condition_resistance.is_some()
+                || !combat.pending_hazard_resistances.is_empty()
+        }) {
+            self.confirm_condition_resistance();
+            return true;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_protection_attack.is_some())
+        {
+            self.confirm_protection_reaction();
+            return true;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_spell.is_some())
+        {
+            self.confirm_hostile_spell_reaction();
+            return true;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_enemy_attack.is_some())
+        {
+            return true;
+        }
+        false
     }
 
     pub(in crate::app) fn confirm_story_choice_with_foresight(

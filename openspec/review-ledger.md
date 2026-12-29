@@ -3813,3 +3813,35 @@ rendered buffer. This fixes the GitHub Actions failure where identical rows
 compared unequal because the checked-out snapshot used CRLF. `cargo test
 --locked -p storyforge-tui --bin storyforge-tui accessibility_layout_snapshots
 -- --nocapture` passes. No runtime behavior or save content changed.
+
+## Phase 5.2 / Phase 9 — 2014 Protection reaction — 2026-12-29
+
+Protection is a typed atomic feature in the standalone and embedded 2014 SRD
+catalogs. With a shield equipped, a reaction available, and the attacker
+visible, the primary opponent pauses before attacking a conscious encounter
+ally within 5 feet. Use imposes Disadvantage, spends the reaction once, and
+records a replayable event. Declining preserves the original attack mode.
+Pending state serializes and resumes. The d20 combination tests cover existing
+Advantage, Normal, and Disadvantage.
+
+The 2014 ruleset advances from `.1.39` to `.1.40`; the Wizard campaign advances
+from `.1.0` to `.1.1` without a save schema change. Exact `.1.39` and committed
+`.1.23` save fingerprints migrate, while altered fingerprints are rejected.
+Published historical campaign fingerprints remain explicitly listed so the
+current pack cannot synthesize a false historical predecessor.
+
+Verification passed: focused core reaction tests (4), content validation test
+(1), all 13 focused SRD migration tests, all-features workspace tests (1,902
+passed, 0 failed, 3 ignored), `cargo check --workspace --locked`, and strict
+Clippy. Academy campaign, Wands & Wizards ruleset, and 2014 campaign/ruleset
+strict validation all report zero diagnostics; both campaign doctor checks
+report `ok`.
+
+Manual terminal route: prepare a save containing a Shield, level into Fighter,
+choose Protection, equip the Shield, enter the Observatory practice circle,
+cast a cantrip at Practice Echo, and use Protection when it targets the
+partner. The event log records the offer and use, and the partner remains at
+8 HP on the verified run. The tactical-demo Courtyard partner route still
+needs its separate manual playthrough. Save/resume at the pending prompt is
+covered by core tests; the exact pending-prompt manual resume was not played.
+Source: [D&D Basic Rules (2014), Fighter](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes).

@@ -204,6 +204,44 @@ impl App {
         }
     }
 
+    /// Resolves the pre-roll Protection prompt and persists the resumed attack.
+    pub(in crate::app) fn confirm_protection_reaction(&mut self) {
+        let Some(pending) = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.pending_protection_attack.as_ref())
+        else {
+            return;
+        };
+        let target = pending.target;
+        let use_protection = self.engine.state().selected_choice.is_multiple_of(2);
+        let command = if use_protection {
+            GameCommand::UseProtectionReaction
+        } else {
+            GameCommand::DeclineCombatReaction
+        };
+        let events = self.dispatch_combat_reaction(command);
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        let ally_name = self.combat_action_target_name(target);
+        self.creation_message = Some(if use_protection {
+            format!("Protection imposed disadvantage on the attack against {ally_name}.")
+        } else {
+            format!("You let the attack against {ally_name} proceed.")
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "The Protection reaction resolved, but the save failed: {error}"
+            ));
+        }
+    }
+
     pub(in crate::app) fn dispatch_combat_reaction(
         &mut self,
         command: GameCommand,
@@ -492,6 +530,15 @@ impl App {
     }
 
     pub(crate) fn combat_action_choice_count(&self) -> usize {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_protection_attack.is_some())
+        {
+            return 2;
+        }
         if self
             .engine
             .state()

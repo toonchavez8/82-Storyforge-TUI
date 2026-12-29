@@ -37,7 +37,7 @@ ideas need player evidence and an explicit design decision before implementation
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices now work. Special stock, deferred Potioneer choices, and Murtlap Essence brewing also work. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
-| [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases with cumulative action changes, and companion snapshots and resources. Encounter allies now have stable IDs, saved hit points and positions, terminal snapshots, and primary-opponent attack targeting with replay and save coverage. | Play the ally fixture manually, then add the Phase 5.2 Protection reaction before closing multi-actor combat. |
+| [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases with cumulative action changes, and companion snapshots and resources. Encounter allies now have stable IDs, saved hit points and positions, terminal snapshots, primary-opponent attack targeting, and a tested 2014 Protection reaction. | Play the tactical-demo Courtyard ally route manually; the separate 2014 Protection terminal route is verified. Continue the remaining multi-actor combat work. |
 | [Phase 10](tasklists/phase-10.md) / Guide 17 | A public three-watch fixture crosses three arcs with decisions, pressure, faction continuity, protected saves, and three ending families. | Preserve the fixture's save and validation checks as later world systems land. |
 | [Phase 11](tasklists/phase-11.md) / Guide 18 | Accessibility settings, validated art, timed reveals, and transcript play are implemented. | Preserve the layout snapshots and transcript route. Verify a second terminal manually. |
 | [Phase 12](tasklists/phase-12.md) / Guide 19 | Explicit mod selection, safe paths, provenance scaffolding, and staged-content auditing are implemented. | Preserve the isolation and save-recovery checks. |
@@ -1358,3 +1358,20 @@ Focused TUI tests cover the authored encounter and exact migration/unknown
 fingerprint rejection. The fixture, migration, and response route are complete.
 Cleave's distinct-target extra attack remains the Phase 5.2 blocker for 2024
 Fighter entry.
+
+## 2014 Protection reaction — 2026-12-28
+
+Both 2014 SRD catalogs expose Protection as a typed Fighting Style feature.
+When the player has a shield and reaction, a visible primary opponent targeting
+a living encounter ally within 5 feet pauses before the attack roll. The
+player may impose disadvantage or let the original attack mode resolve. If
+the pending state is saved and resumed, the same choice remains available;
+using Protection spends the reaction once. Focused tests cover eligibility,
+decline, disadvantage, save/resume, replay, and content validation. The
+shield-equipped 2014 Wizard terminal route leveled into Fighter, chose
+Protection, equipped the Shield, and triggered the Practice Echo's attack on
+the partner. The prompt offered use or decline; using it recorded
+`CombatProtectionReactionUsed` and resolved the attack with Disadvantage.
+Exact `.1.39` and `.1.23` save fingerprints migrate to ruleset `.1.40` and
+campaign `.1.1`; altered fingerprints are rejected. The distinct tactical-demo
+Courtyard partner route remains an open manual check.

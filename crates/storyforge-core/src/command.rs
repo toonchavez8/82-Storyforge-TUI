@@ -323,6 +323,9 @@ pub enum GameCommand {
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
 
+    /// Uses the Protection Fighting Style against a paused attack on a nearby ally.
+    UseProtectionReaction,
+
     /// Spend the prepared counter against the pending hostile spell.
     UsePreparedCounter,
 
@@ -742,6 +745,7 @@ impl GameCommand {
             Self::CombatActionWithForesight { .. } => "combat-action-foresight",
             Self::CombatActionWithOpponentForesight { .. } => "combat-opponent-foresight",
             Self::DeclineCombatReaction
+            | Self::UseProtectionReaction
             | Self::UsePreparedCounter
             | Self::ResolveCombatReaction { .. }
             | Self::DeflectHostileSpell { .. }

@@ -2,7 +2,7 @@
 
 use storyforge_content::LoadedCampaign;
 
-const SRD_2014: [(&str, &str); 39] = [
+const SRD_2014: [(&str, &str); 40] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -159,6 +159,7 @@ const SRD_2014: [(&str, &str); 39] = [
         "0.1.38",
         "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
     ),
+    ("0.1.39", SRD_2014_WIZARD_PREVIOUS_RULESET),
 ];
 pub(crate) const SRD_2024: [(&str, &str); 45] = [
     (
@@ -347,6 +348,128 @@ pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
     "df6c22cd4618d5f120bf643d839bf891cc5ac99ccf536285c0d7da1c1c19def9";
 pub(crate) const SRD_2024_WIZARD_PREVIOUS_CAMPAIGN: &str =
     "56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55";
+pub(crate) const SRD_2014_WIZARD_PREVIOUS_RULESET: &str =
+    "b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd";
+pub(crate) const SRD_2014_WIZARD_CAMPAIGN: &str =
+    "e448302521c6e43daba2f184046526c86c26851afb8e4b4b2e8603dc50f5e535";
+pub(crate) const SRD_2014_WIZARD_PREVIOUS_CAMPAIGN: &str =
+    "ef3cb8c1704f77662662494dc0348fa400e4d0dca560d69ff91509032e9ccc3f";
+// Published campaign pairs stay fixed as the embedded content advances. A
+// fingerprint derived from today's campaign would invent a historical save.
+const SRD_2014_WIZARD_PREVIOUS_CAMPAIGNS: [(&str, &str); 28] = [
+    (
+        "0.1.6",
+        "4541b967dbf2f7025aae924d5a8d8d570841f58346e292fa4ccb624b12f8c318",
+    ),
+    (
+        "0.1.7",
+        "4153913f95bbe47708dd2b540caca39fa392727afe7382125beee7997c5ceb9d",
+    ),
+    (
+        "0.1.8",
+        "3a8edecf70c17e2658b7ee877922bdf70804064af3d801869eb918455e8d8e7a",
+    ),
+    (
+        "0.1.9",
+        "b26dcaf5139e9f61206ba41e8848f227c7af193bf6fb95c988a522b4a4e42aa8",
+    ),
+    (
+        "0.1.10",
+        "394967a5934db455b3ee773a48e9de24c8625e400cf2845e06bb822d7a08c161",
+    ),
+    (
+        "0.1.11",
+        "abbb4b556da47dab28d10072a8d8649622afbb3137f5cee492418dc10d69c995",
+    ),
+    (
+        "0.1.12",
+        "9a6be92fdc31a4e0fe525b9099e27c17e010ac81355dbc92c2b24cfdc1530dc4",
+    ),
+    (
+        "0.1.13",
+        "a2335331894284d4c5f62c340a68fa6eea32a590f036655b51848b30fc151662",
+    ),
+    (
+        "0.1.14",
+        "10f2bb56910a499393b698178f079f086b3576cf88e04d5c6138e7dcb893cd0c",
+    ),
+    (
+        "0.1.15",
+        "92409bd587e2b65ba08453fce9142c480d5bb8b256d345eb51e1ee8236e7fa3d",
+    ),
+    (
+        "0.1.16",
+        "2c716be9b2b8ff25e72568f8c2aa6ef0e927d1a1a2e0509320f13593a6ae1034",
+    ),
+    (
+        "0.1.17",
+        "fae21756b76807213a40b61b76dc680cabcdc5f770c84ee0182a61bb13b7708d",
+    ),
+    (
+        "0.1.18",
+        "f9f30cb61e0b81163ccdbad6cd2c4b06e5590831826d6638bd7f42406666ea85",
+    ),
+    (
+        "0.1.21",
+        "f7af6c0968a63985fb1af6948fef9c33a0514d9c25933e0f790c8d698aeaefb5",
+    ),
+    (
+        "0.1.23",
+        "5cbfb206e7c881b26b7ab5b237e44213d5f34e332ecec8e7e4e8414c2b390558",
+    ),
+    (
+        "0.1.24",
+        "699b7955d04b77f3fffe10e552651903004fe455857e67838659ea00bedc98f7",
+    ),
+    (
+        "0.1.25",
+        "a541799b4fc935a833d460efe7b10bcbb833f44969ff2c8d010420501c9c1de2",
+    ),
+    (
+        "0.1.26",
+        "b3193c175380c0d7e902d226ce26a9301800ef91e436646a8248d515d93f9b19",
+    ),
+    (
+        "0.1.27",
+        "25eb9546a4ef7ddefaddca216d43dbfd1a83ada71f6ecac5c86774a8cb27f285",
+    ),
+    (
+        "0.1.28",
+        "0b91de85bd67671f094978120a8866a18f2babf7a37e6f644e0a6c3011587b54",
+    ),
+    (
+        "0.1.29",
+        "1231d3bb465342496f2003c14cbc5ed410f920e2a69caa961cf3261cb59e6a7e",
+    ),
+    (
+        "0.1.30",
+        "36507bfb7ac932b64ca886e92524cdee1571e197599da6707203d202f5a4c01c",
+    ),
+    (
+        "0.1.31",
+        "9bda0a663d2bbe0f94d0e5792c7b1b12a7316a4ed5077320cacb3c607c5b5b34",
+    ),
+    (
+        "0.1.32",
+        "98988acf79ab9e706e3ff5a6c6bb7bf6f48d96a607325adce5051d6939dc2295",
+    ),
+    (
+        "0.1.33",
+        "e1e6f977dd209c0ebed9a45c1c535b7a1a3f6bde8d8f92c6c14d1a80b7eff62d",
+    ),
+    (
+        "0.1.34",
+        "cee91b02a31a199795dcc690a72f71bdb787535693c69ca0709b65e19f196b3a",
+    ),
+    (
+        "0.1.35",
+        "9beb78e6ded1590eff1d64824f1d08ceb3121120c6a597c39760616475201acd",
+    ),
+    (
+        "0.1.36",
+        "341e129e996f7ac929518ffe25fec2cb07b7a3475690eb39f8a8b9e7826898d5",
+    ),
+];
 
 // Each entry aligns with the same-index ruleset in `SRD_2024` and records the
 // exact Wizard campaign fingerprint published with that ruleset release.
@@ -401,6 +524,21 @@ pub(crate) fn previous_srd_campaign_fingerprint(
     campaign: &LoadedCampaign,
     ruleset: &str,
 ) -> String {
+    if campaign.manifest.id == "srd-2014-wizard" && campaign.fingerprint == SRD_2014_WIZARD_CAMPAIGN
+    {
+        if ruleset == SRD_2014_WIZARD_PREVIOUS_RULESET {
+            return SRD_2014_WIZARD_PREVIOUS_CAMPAIGN.to_owned();
+        }
+        if let Some((version, _)) = SRD_2014
+            .iter()
+            .find(|(_, previous_ruleset)| *previous_ruleset == ruleset)
+            && let Some((_, fingerprint)) = SRD_2014_WIZARD_PREVIOUS_CAMPAIGNS
+                .iter()
+                .find(|(previous_version, _)| *previous_version == *version)
+        {
+            return (*fingerprint).to_owned();
+        }
+    }
     if campaign.manifest.id == "srd-2024-wizard"
         && campaign.fingerprint == SRD_2024_WIZARD_CAMPAIGN
         && let Some(index) = SRD_2024
@@ -423,8 +561,8 @@ pub(crate) fn previous_srd_fingerprints(
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.39",
-            "b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd",
+            "0.1.40",
+            "71308918044198961ae21eaf5f7078270fa7fc6c67c55423a780b120b23472d5",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,

@@ -263,6 +263,8 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatObjectiveCompleted { .. }
             | GameEvent::CombatThreatAdvanced { .. }
             | GameEvent::CombatReactionOffered { .. }
+            | GameEvent::CombatProtectionReactionOffered { .. }
+            | GameEvent::CombatProtectionReactionUsed { .. }
             | GameEvent::CombatHostileSpellReactionOffered { .. }
             | GameEvent::CombatReactionDeclined
             | GameEvent::CombatAttackResolved { .. }

@@ -250,7 +250,7 @@ use combat_reactions::{
     append_combat_response, append_enemy_spell_reaction_offer,
     append_pending_enemy_attack_resolution, append_pending_hostile_spell_turn_resolution,
     counter_ability_modifier, decline_combat_reaction, deflect_pending_hostile_spell,
-    resist_pending_combat_condition, resolve_prepared_counter,
+    resist_pending_combat_condition, resolve_prepared_counter, use_protection_reaction,
 };
 mod stabilization;
 use spell_dispels::condition_duration_for_target;
@@ -403,7 +403,9 @@ use movement_effects::{
     append_movement_condition_save,
 };
 mod reaction_options;
-use reaction_options::available_reaction_spells;
+use reaction_options::{
+    available_reaction_spells, protection_reaction_available, protection_roll_mode,
+};
 mod condition_actions;
 pub(crate) use condition_actions::condition_prevents_actions;
 use condition_actions::{
@@ -1843,6 +1845,7 @@ mod tests {
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
     mod level_up_style_replacement_tests;
+    mod protection_reaction_tests;
     mod starting_money_tests;
     mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;

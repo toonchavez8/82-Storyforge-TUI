@@ -211,6 +211,13 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
             if *hit { "hit" } else { "miss" }
         ),
         GameEvent::CombatReactionOffered { pending } => combat_reaction_event_line(pending),
+        GameEvent::CombatProtectionReactionOffered { pending } => format!(
+            "Protection reaction offered before the attack against {:?}",
+            pending.target
+        ),
+        GameEvent::CombatProtectionReactionUsed { target } => {
+            format!("Protection imposed disadvantage against {target:?}")
+        }
         GameEvent::CombatHostileSpellCast(cast) => cast
             .casting_save
             .as_ref()

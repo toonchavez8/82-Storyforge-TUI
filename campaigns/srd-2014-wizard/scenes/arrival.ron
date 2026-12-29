@@ -15,6 +15,7 @@
             enemy_saving_throw_modifiers: {"core.ability.dexterity": 1, "core.ability.constitution": 1},
             movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 30, enemy_attack_range_feet: 5, player_basic_range_feet: 60)),
             opponent: Some((kind: Construct, distance_feet: 30, visible: true, size: Some(Medium), on_ground: Some(true))),
+            battlefield: Some((cover_areas: [], allies: [(id: AllyId(1), name: "Practice partner", hit_points: 8, armor_class: 11, position_feet: 5)], enemy_attack_target: Some(AllyId(1)))),
             enemy_damage: (label: "Practice echo", dice: [(count: 1, sides: 4)]),
             escape_dc: 10,
             victory_target: Some("observatory.scene.return"),

@@ -61,7 +61,8 @@ impl App {
             UiAction::Back
                 if self.screen == Screen::Story
                     && self.engine.state().combat.as_ref().is_some_and(|combat| {
-                        combat.pending_enemy_attack.is_some()
+                        combat.pending_protection_attack.is_some()
+                            || combat.pending_enemy_attack.is_some()
                             || combat.pending_enemy_spell.is_some()
                             || combat.pending_condition_resistance.is_some()
                             || !combat.pending_hazard_resistances.is_empty()
@@ -97,6 +98,12 @@ impl App {
             .combat
             .as_ref()
             .is_some_and(|combat| combat.pending_enemy_spell.is_some());
+        let pending_protection = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_protection_attack.is_some());
         let pending_condition = self.engine.state().combat.as_ref().is_some_and(|combat| {
             combat.pending_condition_resistance.is_some()
                 || !combat.pending_hazard_resistances.is_empty()
@@ -110,6 +117,8 @@ impl App {
         self.sync_character_from_engine();
         self.creation_message = Some(if pending_spell {
             "The opponent's spell resolves.".to_owned()
+        } else if pending_protection {
+            "You let the attack against your ally proceed.".to_owned()
         } else if pending_condition {
             "You let the condition remain.".to_owned()
         } else {

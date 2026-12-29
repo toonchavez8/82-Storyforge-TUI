@@ -5,7 +5,7 @@ use super::{
     append_combat_condition_status, append_combat_exhaustion_status,
     append_combat_separation_status, effective_player_exhaustion, render_pending_combat_reaction,
     render_pending_condition_resistance, render_pending_hazard_resistance,
-    render_pending_hostile_spell_reaction,
+    render_pending_hostile_spell_reaction, render_pending_protection_reaction,
 };
 
 pub(in crate::ui) fn selected_action_line(
@@ -57,6 +57,9 @@ pub(in crate::ui) fn render_combat_actions(
     }
     if let Some(pending) = combat.pending_hazard_resistances.first() {
         return render_pending_hazard_resistance(app, pending, lines);
+    }
+    if let Some(pending) = &combat.pending_protection_attack {
+        return render_pending_protection_reaction(app, combat, pending, lines);
     }
     if let Some(pending) = &combat.pending_enemy_attack {
         return render_pending_combat_reaction(app, combat, pending, lines);

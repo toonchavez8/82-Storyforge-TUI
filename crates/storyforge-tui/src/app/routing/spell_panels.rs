@@ -5,6 +5,19 @@ use super::{App, Focus, GameCommand, Screen, ShopMode, Theme, UiAction};
 impl App {
     pub(in crate::app) fn route_spell_panels(&mut self, action: UiAction) -> bool {
         match action {
+            UiAction::OpenSpellbook
+                if self.screen == Screen::Story
+                    && self
+                        .engine
+                        .state()
+                        .combat
+                        .as_ref()
+                        .is_some_and(|combat| combat.pending_protection_attack.is_some()) =>
+            {
+                self.creation_message =
+                    Some("Resolve the Protection reaction before opening the spellbook.".into());
+            }
+
             UiAction::OpenSpellbook if self.screen == Screen::Story => {
                 self.screen = Screen::Spellbook;
                 self.character_open = false;

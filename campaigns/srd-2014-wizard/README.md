@@ -196,6 +196,24 @@ to repeat the playtest.
 The shortbow uses an 80-foot normal range and a 320-foot maximum range.
 Ammunition consumption and recovery remain unmodeled.
 
+## Protection playtest
+
+Prepare a fresh save containing a Shield, then start the campaign:
+
+```powershell
+./scripts/prepare-2014-shield-playtest.ps1 -Destination target/2014-protection-playtest
+cargo run -p storyforge-tui -- play --pack target/2014-protection-playtest
+```
+
+Press `u` to level up as a Fighter and choose Protection. Open inventory with
+`I` and equip the Shield. Enter the practice circle and cast a cantrip at the
+Practice Echo. It moves into range and attacks the partner, then pauses before
+the attack roll and offers Protection. Use it to impose Disadvantage, then
+check the partner's HP and combat log. Relaunch the same copy while the
+reaction prompt is open to check that the choice resumes. Use a fresh
+destination for a second run and let the attack proceed to check the original
+roll mode and damage.
+
 ## Great Weapon Fighting playtest
 
 Run `./scripts/prepare-2014-great-weapon-fighting-playtest.ps1`, then
@@ -296,7 +314,8 @@ character sheet (`c`) shows Armor Class 17. Quit and resume the same pack to
 verify the equipment and Armor Class. Use a new destination for another run.
 
 The weapon portion of the starting loadout is fixed for now. Additional
-weapon choices and the Protection reaction remain open.
+weapon choices remain open. The Protection reaction playtest is documented
+above.
 
 ## Fighter armor and pack choices
 

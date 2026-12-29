@@ -839,6 +839,16 @@ pub enum GameEvent {
         /// Saved attack data and currently available reaction spells.
         pending: Box<crate::PendingEnemyAttack>,
     },
+    /// An enemy attack paused before rolling for the Protection choice.
+    CombatProtectionReactionOffered {
+        /// Attack facts retained until the player uses or declines Protection.
+        pending: Box<crate::PendingProtectionAttack>,
+    },
+    /// The player spent their reaction to impose disadvantage through Protection.
+    CombatProtectionReactionUsed {
+        /// Ally whose attack roll was hindered.
+        target: crate::CombatTarget,
+    },
     /// A hostile spell was paused for a possible spell reaction.
     CombatHostileSpellReactionOffered {
         /// Spell cast facts and the original targeted/area combatants.

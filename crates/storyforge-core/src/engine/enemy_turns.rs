@@ -555,5 +555,11 @@ pub(super) fn append_enemy_action(
         ruleset_catalog,
         rng,
     )?;
+    if events
+        .iter()
+        .any(|event| matches!(event, GameEvent::CombatProtectionReactionOffered { .. }))
+    {
+        return Ok((events, None, false));
+    }
     Ok((events, attack, false))
 }

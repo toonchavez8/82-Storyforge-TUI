@@ -842,6 +842,11 @@ fn srd_wizards_spend_hit_dice_in_terminal_and_resume() {
         fs::write(
             scene,
             source
+                .replacen(
+                    "enemy_attack_target: Some(AllyId(1))",
+                    "enemy_attack_target: None",
+                    1,
+                )
                 .replacen("enemy_hp: 12", "enemy_hp: 100", 1)
                 .replacen("enemy_attack_bonus: 2", "enemy_attack_bonus: 100", 1)
                 .replacen("escape_dc: 10", "escape_dc: 1", 1)
@@ -4571,11 +4576,12 @@ fn wizard_hold_person_repeats_saves_and_resumes_concentration() {
 fn wizard_2014_level_two_spells_are_playable_in_the_terminal() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    // This circle targets its partner, so Blur correctly leaves that attack normal.
     for (name, input, expected) in [
         (
             "blur",
             "1\n:keys p\n:keys z\n:confirm\n:quit\n",
-            "mode:Disadvantage",
+            "mode:Normal",
         ),
         (
             "ray",

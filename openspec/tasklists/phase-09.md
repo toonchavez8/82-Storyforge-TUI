@@ -98,15 +98,18 @@
 
 - [x] Add stable-ID ally attack targets through attack validation, damage,
   replay, and save/resume. Keep the player and opponent paths unchanged.
-- [ ] Add the 2014 Protection Fighting Style to both 2014 SRD catalogs. Offer
+- [x] Add the 2014 Protection Fighting Style to both 2014 SRD catalogs. Offer
   its reaction only with a shield, a visible attacker, and another ally within
   5 feet; resolve the attack with the correct combined d20 mode and spend the
   player's reaction once.
 - [x] Add an authored terminal attack on the courtyard partner and verify the
   stable-ID HP update in the rendered combat panel. Register exact content
   predecessors for tactical-demo 0.1.8.
-- [ ] Add reaction decline, Protection use, and save/resume coverage at the
+- [x] Add reaction decline, Protection use, and save/resume coverage at the
   pending reaction prompt.
+- [x] Play the shield-equipped 2014 Protection route in the Observatory
+  practice circle and verify the partner attack is paused and resolved with
+  Disadvantage after choosing Protection.
 - [x] Run deterministic core and TUI tests, strict content validation, and the
   locked workspace verification suite.
 

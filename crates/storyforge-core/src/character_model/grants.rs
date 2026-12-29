@@ -243,6 +243,7 @@ fn apply_effects(
             | AtomicEffect::WeaponAttackBonusWhileEquipped { .. }
             | AtomicEffect::RerollLowWeaponDamageDiceWhileEquipped { .. }
             | AtomicEffect::MinimumWeaponDamageDieWhileEquipped { .. }
+            | AtomicEffect::ProtectionReaction
             | AtomicEffect::SetCreatureSize(_)
             | AtomicEffect::SetStandingMovementCost(_)
             | AtomicEffect::IgnoreClimbingMovementCost

@@ -2,11 +2,12 @@
 
 use super::{
     AtomicEffect, CharacterResource, ContentId, CreationStage, GameEvent, GameState,
-    ProficiencyDomain, RulesetCatalog, SRD_2024_WIZARD_CAMPAIGN, SaveCompatibility, SaveEnvelope,
-    SavePayload, apply_option, eligible_bonus_spells, is_compatible_academy_release,
-    is_compatible_embedded_ruleset, is_compatible_observatory_release,
-    is_compatible_social_release, is_compatible_srd_2024_wizard_campaign_release,
-    is_compatible_tactical_release, is_compatible_wands_wizards_patch, update_save_ruleset_origin,
+    ProficiencyDomain, RulesetCatalog, SRD_2014_WIZARD_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN,
+    SaveCompatibility, SaveEnvelope, SavePayload, apply_option, eligible_bonus_spells,
+    is_compatible_academy_release, is_compatible_embedded_ruleset,
+    is_compatible_observatory_release, is_compatible_social_release,
+    is_compatible_srd_2024_wizard_campaign_release, is_compatible_tactical_release,
+    is_compatible_wands_wizards_patch, update_save_ruleset_origin,
 };
 
 pub(super) fn backfill_signature_spell_resources(game: &mut GameState) -> bool {
@@ -252,6 +253,14 @@ fn update_srd_campaign_version(
         content_fingerprint,
         ..
     } = compatibility;
+    if exact_migration_accepted
+        && campaign_id == "srd-2014-wizard"
+        && content_fingerprint == SRD_2014_WIZARD_CAMPAIGN
+        && envelope.campaign_version == "0.1.0"
+    {
+        "0.1.1".clone_into(&mut envelope.campaign_version);
+        return;
+    }
     if exact_migration_accepted
         && campaign_id == "srd-2024-wizard"
         && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN

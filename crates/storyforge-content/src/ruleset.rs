@@ -3064,6 +3064,19 @@ mod tests {
     }
 
     #[test]
+    fn protection_reaction_requires_an_atomic_feature() {
+        let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2014-srd"))
+            .expect("the 2014 SRD ruleset should load");
+        ruleset.catalog.options[0].effects = vec![AtomicEffect::ProtectionReaction];
+
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "ruleset.invalid-protection-reaction" })
+        );
+    }
+
+    #[test]
     fn wands_wizards_packs_configure_technique_sorcery_restoration() {
         let academy_path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo/ruleset");

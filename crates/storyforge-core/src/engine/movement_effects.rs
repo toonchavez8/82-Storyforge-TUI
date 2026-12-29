@@ -6,8 +6,8 @@ use super::{
     ability_name, apply_exhaustion_d20_penalty, attack_hits, combat_attack_roll_mode,
     condition_spell_save_mode, damage_after_typed_adjustments, exhaustion_effects_for_target,
     mark_saving_throw_penalty_spent, pending_saving_throw_penalty, project_condition_change,
-    roll_attack_with_mode, roll_concentration_save, roll_dice, roll_saving_throw_penalty,
-    spell_damage_adjustments, spell_save_dc, target_hit_points,
+    protection_reaction_available, roll_attack_with_mode, roll_concentration_save, roll_dice,
+    roll_saving_throw_penalty, spell_damage_adjustments, spell_save_dc, target_hit_points,
     target_saving_throw_state_with_conditions, typed_damage_adjustments,
 };
 
@@ -285,11 +285,12 @@ pub(super) fn append_enemy_attack_roll(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<GameEvent>, Option<EnemyAttackRoll>), String> {
+    let target = turn_combat.enemy_attack_target();
     let mode = combat_attack_roll_mode(
         state,
         Some(turn_combat),
         CombatTarget::Enemy,
-        combat.enemy_attack_target(),
+        target,
         ruleset_catalog,
     );
     let attack_modifier = apply_exhaustion_d20_penalty(
@@ -301,14 +302,6 @@ pub(super) fn append_enemy_attack_roll(
         ),
         exhaustion_effects_for_target(state, ruleset_catalog, CombatTarget::Enemy),
     )?;
-    let attack = roll_attack_with_mode(
-        rng,
-        &format!("{} attack", combat.setup.enemy_name),
-        attack_modifier,
-        mode,
-    )
-    .ok_or_else(|| "the enemy attack dice could not be rolled".to_owned())?;
-    let target = combat.enemy_attack_target();
     let target_ac = match target {
         CombatTarget::Player => u8::try_from(player_ac.max(0)).unwrap_or_default(),
         CombatTarget::Ally(id) => {
@@ -326,6 +319,24 @@ pub(super) fn append_enemy_attack_roll(
             return Err("the primary opponent has an invalid basic attack target".to_owned());
         }
     };
+    if protection_reaction_available(state, turn_combat, target, ruleset_catalog) {
+        events.push(GameEvent::CombatProtectionReactionOffered {
+            pending: Box::new(crate::PendingProtectionAttack {
+                target,
+                attack_modifier,
+                attack_mode: mode,
+                target_ac,
+            }),
+        });
+        return Ok((events, None));
+    }
+    let attack = roll_attack_with_mode(
+        rng,
+        &format!("{} attack", combat.setup.enemy_name),
+        attack_modifier,
+        mode,
+    )
+    .ok_or_else(|| "the enemy attack dice could not be rolled".to_owned())?;
     let hit = attack_hits(&attack, target_ac);
     events.push(GameEvent::DiceRolled {
         roll: Box::new(attack.clone()),

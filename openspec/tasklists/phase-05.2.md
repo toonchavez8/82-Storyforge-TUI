@@ -568,8 +568,24 @@ path. The manual route is recorded in `guide-05f-generic-character-playtest.md`.
 - [x] Provide an isolated terminal playtest for equipment and resume.
 - [x] Apply nonproficient shield penalties to Strength and Dexterity rolls,
   and prevent spellcasting until the shield is removed or proficiency is gained.
-- [ ] Add Protection's reaction for a visible attacker targeting an ally
+- [x] Add Protection's reaction for a visible attacker targeting an ally
   within 5 feet of the defender.
+
+## 2014 Protection reaction — 2026-12-28
+
+Both 2014 SRD catalogs expose Protection as a typed Fighting Style feature.
+With a shield equipped, a visible primary opponent pauses before attacking an
+encounter ally within 5 feet. The player can impose disadvantage or let the
+attack resolve with its original mode. The prompt, reaction use, save, resume,
+and event replay are covered by focused core tests. The isolated terminal
+playtest used a shield-equipped Fighter in the Observatory practice circle:
+the Practice Echo moved into range and targeted the partner, then the player
+used Protection before the attack roll. Exact `.1.39` and committed `.1.23`
+save fingerprints migrate to `.1.40`; altered fingerprints are rejected, and
+the campaign advances from `.1.0` to `.1.1`. The all-features workspace suite
+passes (1,902 passed, 0 failed, 3 ignored), as do locked workspace check,
+strict Clippy, and strict 2014 campaign/ruleset validation.
+Source: [D&D Basic Rules (2014), Fighter](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes).
 
 ## 2014 Leather Armor and Defense - 2026-12-22
 

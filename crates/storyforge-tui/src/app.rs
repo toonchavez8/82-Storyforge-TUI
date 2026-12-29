@@ -17,8 +17,8 @@ mod save_fingerprints;
 #[cfg(test)]
 use save_fingerprints::SRD_2024;
 use save_fingerprints::{
-    SRD_2024_WIZARD_CAMPAIGN, is_compatible_academy_release, previous_srd_campaign_fingerprint,
-    previous_srd_fingerprints,
+    SRD_2014_WIZARD_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN, is_compatible_academy_release,
+    previous_srd_campaign_fingerprint, previous_srd_fingerprints,
 };
 mod academy_upgrades;
 use academy_upgrades::{
@@ -1696,7 +1696,7 @@ mod tests {
     mod encounter_allies;
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
-    mod srd_2014_thrown_weapons;
+    mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
@@ -25413,7 +25413,7 @@ mod tests {
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
                 45
             } else {
-                39
+                40
             };
             assert_eq!(previous_fingerprints.len(), expected_predecessors);
             for (previous_version, previous_ruleset) in previous_fingerprints {

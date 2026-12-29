@@ -331,6 +331,23 @@ pub(super) fn apply(
                 state.advance_combat_reaction_sequence();
             }
         }
+        GameEvent::CombatProtectionReactionOffered { pending } => {
+            if let Some(combat) = state.combat.as_mut() {
+                combat.pending_protection_attack = Some((**pending).clone());
+                state.advance_combat_reaction_sequence();
+            }
+        }
+        GameEvent::CombatProtectionReactionUsed { target } => {
+            if let Some(combat) = state.combat.as_mut()
+                && combat
+                    .pending_protection_attack
+                    .as_ref()
+                    .is_some_and(|pending| pending.target == *target)
+            {
+                combat.pending_protection_attack = None;
+                combat.player_reaction_used = true;
+            }
+        }
         GameEvent::CombatHostileSpellReactionOffered { pending } => {
             if let Some(combat) = state.combat.as_mut() {
                 combat.pending_enemy_spell = Some(Box::new((**pending).clone()));
@@ -340,6 +357,7 @@ pub(super) fn apply(
         GameEvent::CombatReactionDeclined => {
             if let Some(combat) = state.combat.as_mut() {
                 combat.pending_enemy_attack = None;
+                combat.pending_protection_attack = None;
                 combat.pending_enemy_spell = None;
                 combat.pending_condition_resistance = None;
             }

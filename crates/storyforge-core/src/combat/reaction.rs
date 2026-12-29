@@ -7,6 +7,8 @@ use crate::{CombatState, CombatTarget, GameCommand, GameState};
 pub enum CombatReactionTrigger {
     /// An incoming attack hit and is waiting for damage resolution.
     HitByAttack,
+    /// An attack on a nearby ally is waiting for the Protection choice.
+    Protection,
     /// An opponent's spell is waiting for its effects to resolve.
     OpponentCastSpell,
     /// A magical effect applied a condition that the character can resist.
@@ -30,6 +32,8 @@ impl CombatState {
             || !self.pending_hazard_resistances.is_empty()
         {
             Some(CombatReactionTrigger::ConditionApplied)
+        } else if self.pending_protection_attack.is_some() {
+            Some(CombatReactionTrigger::Protection)
         } else if self.pending_enemy_attack.is_some() {
             Some(CombatReactionTrigger::HitByAttack)
         } else if self.pending_enemy_spell.is_some() {
@@ -58,6 +62,9 @@ impl GameState {
 pub(crate) fn reaction_accepts(trigger: CombatReactionTrigger, command: &GameCommand) -> bool {
     let target = match command {
         GameCommand::DeclineCombatReaction => return true,
+        GameCommand::UseProtectionReaction => {
+            return trigger == CombatReactionTrigger::Protection;
+        }
         GameCommand::UsePreparedCounter | GameCommand::DeflectHostileSpell { .. } => {
             return trigger == CombatReactionTrigger::OpponentCastSpell;
         }

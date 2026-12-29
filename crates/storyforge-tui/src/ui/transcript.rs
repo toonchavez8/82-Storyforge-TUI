@@ -6,15 +6,15 @@ use super::{
     cipher_labels, companion_action_lines, companion_planner_details, derive_character_in_state,
     dynamic_field_lines, hostile_spell_reaction_choices, hostile_spell_reaction_title,
     hunted_tracking_text, id, inspiration_summary, inventory_list_text, journal_text,
-    known_rumor_lines, level_up_details_text, magic_sense_text, planner_text, regional_details,
-    render_cipher_actions, render_combat_action_label, render_combat_battle,
-    render_condition_appearance, render_crafting_actions, render_crafting_preview,
-    render_creation_story, render_deferred_recipe_actions, render_exam_actions,
-    render_exam_details, render_map_actions, render_metamorph_actions, render_puzzle_actions,
-    render_puzzle_details, render_school_actions, render_school_details, render_wait_actions,
-    render_wait_details, render_world_conditions_actions, render_world_map, resource_actions,
-    resource_details, secret_journal_text, shop_list_text, spellbook_list_text,
-    visual_observation_text,
+    known_rumor_lines, level_up_details_text, magic_sense_text, planner_text,
+    protection_reaction_choices, regional_details, render_cipher_actions,
+    render_combat_action_label, render_combat_battle, render_condition_appearance,
+    render_crafting_actions, render_crafting_preview, render_creation_story,
+    render_deferred_recipe_actions, render_exam_actions, render_exam_details, render_map_actions,
+    render_metamorph_actions, render_puzzle_actions, render_puzzle_details, render_school_actions,
+    render_school_details, render_wait_actions, render_wait_details,
+    render_world_conditions_actions, render_world_map, resource_actions, resource_details,
+    secret_journal_text, shop_list_text, spellbook_list_text, visual_observation_text,
 };
 
 /// Produces unwrapped text and choices for the line-oriented interface.
@@ -141,6 +141,17 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
         }
         Screen::Story => {
             if let Some(combat) = &app.engine.state().combat {
+                if let Some(pending) = &combat.pending_protection_attack {
+                    return View {
+                        key: format!("protection-reaction:{}", combat.round),
+                        heading: "Protection reaction".into(),
+                        body: format!(
+                            "{} attacks an ally. Protection can impose disadvantage.",
+                            combat.setup.enemy_name
+                        ),
+                        actions: protection_reaction_choices(combat, pending),
+                    };
+                }
                 if let Some(pending) = combat.pending_enemy_spell.as_deref() {
                     let title = hostile_spell_reaction_title(app, combat, pending);
                     return View {
@@ -151,6 +162,7 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
                     };
                 }
                 let actions = if combat.pending_enemy_attack.is_some()
+                    || combat.pending_protection_attack.is_some()
                     || combat.pending_condition_resistance.is_some()
                     || !combat.pending_hazard_resistances.is_empty()
                 {

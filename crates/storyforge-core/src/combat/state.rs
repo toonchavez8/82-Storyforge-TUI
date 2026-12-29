@@ -63,6 +63,9 @@ pub struct CombatState {
     /// Incoming attack waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_attack: Option<PendingEnemyAttack>,
+    /// Enemy attack waiting for the player to use the Protection Fighting Style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_protection_attack: Option<PendingProtectionAttack>,
     /// Incoming spell waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_spell: Option<Box<PendingEnemySpell>>,
@@ -157,6 +160,19 @@ pub struct PendingEnemyAttack {
     /// Missing values retain the legacy primary opponent behavior.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attacker_opponent: Option<crate::OpponentId>,
+}
+
+/// An enemy attack paused before rolling while the player considers Protection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingProtectionAttack {
+    /// Ally selected by the encounter as the attack's target.
+    pub target: CombatTarget,
+    /// Attacker's bonus after active penalties.
+    pub attack_modifier: i16,
+    /// Attack mode before Protection imposes disadvantage.
+    pub attack_mode: crate::RollMode,
+    /// Target Armor Class captured when the reaction window opened.
+    pub target_ac: u8,
 }
 
 /// An enemy spell paused while the character may use a spell reaction.
@@ -425,6 +441,7 @@ impl CombatState {
             foresight_used_round: None,
             observed_rounds: 0,
             pending_enemy_attack: None,
+            pending_protection_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,
             pending_hostile_delayed_spell: None,
@@ -510,7 +527,12 @@ impl CombatState {
     /// not fall back to its authored starting position after movement.
     pub(crate) fn combatant_position_feet(&self, target: CombatTarget) -> Option<i32> {
         match target {
-            CombatTarget::Player => Some(0),
+            CombatTarget::Player => self
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.positions.get(&BattlefieldActor::Player))
+                .copied()
+                .or(Some(0)),
             CombatTarget::Enemy => self
                 .battlefield
                 .as_ref()

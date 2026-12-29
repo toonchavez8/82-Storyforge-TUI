@@ -10,8 +10,9 @@ use super::{
     configured_ability_modifier, configured_derived_value, derive_current_character,
     duel_stabilization_available, event_batch_downed_target, finish_hazard_reaction,
     has_living_additional_opponents, hostile_spell_interruption_options, player_can_react,
-    rejected_command, resolve_hostile_spell_cast, resolve_hostile_spell_deflection,
-    roll_attack_with_mode, roll_dice, spell_deflection_options, spell_target_armor_class,
+    protection_reaction_available, protection_roll_mode, rejected_command,
+    resolve_hostile_spell_cast, resolve_hostile_spell_deflection, roll_attack_with_mode, roll_dice,
+    spell_deflection_options, spell_target_armor_class,
 };
 
 pub(super) fn counter_ability_modifier(
@@ -125,6 +126,23 @@ pub(super) fn decline_combat_reaction(
     if let Some(pending) = state
         .combat
         .as_ref()
+        .and_then(|combat| combat.pending_protection_attack.clone())
+    {
+        return match append_pending_protection_attack_resolution(
+            vec![GameEvent::CombatReactionDeclined],
+            state,
+            &pending,
+            false,
+            ruleset_catalog,
+            rng,
+        ) {
+            Ok(events) => events,
+            Err(reason) => rejected_command(reason),
+        };
+    }
+    if let Some(pending) = state
+        .combat
+        .as_ref()
         .and_then(|combat| combat.pending_enemy_attack.clone())
     {
         return match append_pending_enemy_attack_resolution(
@@ -162,6 +180,120 @@ pub(super) fn decline_combat_reaction(
     match append_pending_hostile_spell_turn_resolution(events, state, ruleset_catalog, rng) {
         Ok(events) => events,
         Err(reason) => rejected_command(reason),
+    }
+}
+
+pub(super) fn use_protection_reaction(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Vec<GameEvent> {
+    let Some(pending) = state
+        .combat
+        .as_ref()
+        .and_then(|combat| combat.pending_protection_attack.clone())
+    else {
+        return rejected_command("there is no pending Protection reaction".to_owned());
+    };
+    match append_pending_protection_attack_resolution(
+        vec![GameEvent::CombatProtectionReactionUsed {
+            target: pending.target,
+        }],
+        state,
+        &pending,
+        true,
+        ruleset_catalog,
+        rng,
+    ) {
+        Ok(events) => events,
+        Err(reason) => rejected_command(reason),
+    }
+}
+
+fn append_pending_protection_attack_resolution(
+    mut events: Vec<GameEvent>,
+    state: &GameState,
+    pending: &crate::PendingProtectionAttack,
+    use_protection: bool,
+    ruleset_catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<Vec<GameEvent>, String> {
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "the pending Protection reaction has no active duel".to_owned())?;
+    if combat.pending_protection_attack.as_ref() != Some(pending) {
+        return Err("the pending Protection attack no longer matches the encounter".to_owned());
+    }
+    let crate::CombatTarget::Ally(ally_id) = pending.target else {
+        return Err("Protection can only defend an encounter ally".to_owned());
+    };
+    let Some(ally) = combat
+        .allies
+        .iter()
+        .find(|ally| ally.id == ally_id && ally.hit_points > 0)
+    else {
+        return Err("the protected ally is no longer conscious".to_owned());
+    };
+    if use_protection
+        && !protection_reaction_available(state, combat, pending.target, ruleset_catalog)
+    {
+        return Err("Protection is no longer available for this attack".to_owned());
+    }
+    let attack_mode = if use_protection {
+        protection_roll_mode(pending.attack_mode)
+    } else {
+        pending.attack_mode
+    };
+    let attack = roll_attack_with_mode(
+        rng,
+        &format!("{} attack", combat.setup.enemy_name),
+        pending.attack_modifier,
+        attack_mode,
+    )
+    .ok_or_else(|| "the enemy attack dice could not be rolled".to_owned())?;
+    let hit = attack_hits(&attack, pending.target_ac);
+    events.push(GameEvent::DiceRolled {
+        roll: Box::new(attack.clone()),
+    });
+    events.push(GameEvent::CombatAttackResolved {
+        attacker: CombatActor::Enemy,
+        target: Some(pending.target),
+        total: attack.total,
+        target_ac: pending.target_ac,
+        hit,
+    });
+    if hit {
+        let damage = roll_dice(rng, &combat.setup.enemy_damage)
+            .ok_or_else(|| "the enemy damage dice could not be rolled".to_owned())?;
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(damage.clone()),
+        });
+        append_enemy_basic_attack_damage_event(
+            &mut events,
+            state,
+            ruleset_catalog,
+            i32::from(damage.total.max(0)),
+            pending.target,
+            ally.hit_points,
+            rng,
+        )?;
+    }
+    let (events, ended) = append_condition_turn_end(
+        events,
+        state,
+        combat,
+        CombatTarget::Enemy,
+        ruleset_catalog,
+        rng,
+    )?;
+    if ended {
+        return Ok(events);
+    }
+    if combat.setup.additional_opponents.is_empty() {
+        Ok(append_round_advance(events, combat, state))
+    } else {
+        append_additional_opponent_responses(events, state, combat, ruleset_catalog, rng, None)
     }
 }
 

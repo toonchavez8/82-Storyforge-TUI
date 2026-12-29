@@ -15,7 +15,7 @@ use super::{
     resolve_combat_action_at_target, resolve_metamorph_magic, resolve_prepared_counter,
     resolve_scene_choice, rest, rest_with_preparation, roll_request, scene_effect_events,
     short_rest, short_rest_hit_dice, short_rest_slot_recovery, short_rest_spell_exchange,
-    start_duel, start_travel, use_magical_adrenaline, wait_at_location,
+    start_duel, start_travel, use_magical_adrenaline, use_protection_reaction, wait_at_location,
 };
 
 mod activities;
@@ -221,6 +221,7 @@ pub(super) fn handle_command_inner(
     let reaction_choice = matches!(
         command,
         GameCommand::DeclineCombatReaction
+            | GameCommand::UseProtectionReaction
             | GameCommand::UsePreparedCounter
             | GameCommand::ResistCombatCondition { .. }
     ) || matches!(
@@ -309,6 +310,22 @@ pub(super) fn handle_command_inner(
         return rejected_command(
             "resolve or decline the pending combat reaction before taking another action"
                 .to_owned(),
+        );
+    }
+    if state
+        .combat
+        .as_ref()
+        .is_some_and(|combat| combat.pending_protection_attack.is_some())
+        && !matches!(
+            command,
+            GameCommand::UseProtectionReaction
+                | GameCommand::DeclineCombatReaction
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::SelectPreviousChoice { .. }
+        )
+    {
+        return rejected_command(
+            "use or decline Protection before taking another action".to_owned(),
         );
     }
     if state
@@ -410,6 +427,7 @@ pub(super) fn handle_command_inner(
         | GameCommand::CastSpellAtTargetWithForesight { .. }
         | GameCommand::CastAdjustedSpellWithForesight { .. }
         | GameCommand::DeclineCombatReaction
+        | GameCommand::UseProtectionReaction
         | GameCommand::UsePreparedCounter
         | GameCommand::ResolveCombatReaction { .. }
         | GameCommand::DeflectHostileSpell { .. }

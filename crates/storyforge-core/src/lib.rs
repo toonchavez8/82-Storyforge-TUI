@@ -103,11 +103,12 @@ pub use combat::{
     MagicalHazardCondition, MoraleDefinition, MoraleIntimidation, MoraleState, OpponentId,
     PendingCleaveAttack, PendingCombatDamage, PendingConditionResistance, PendingDelayedSpell,
     PendingEnemyAttack, PendingEnemySpell, PendingHazardResistance, PendingHostileDelayedSpell,
-    RestInterruption, SummonDefinition, SummonedAlly, SurrenderDemandStatus, SurrenderResponse,
-    SurrenderStatus, SustainedCast, TacticalDefinition, TacticalZone, TemporaryExhaustionState,
-    TimedThreat, ZoneVisibility, choose_ai_action, choose_ai_action_with_goals,
-    hostile_spell_effects_need_attack_bonus, hostile_spell_effects_need_casting_ability_modifier,
-    hostile_spell_effects_supported, hostile_spell_effects_supported_with_attack_bonus,
+    PendingProtectionAttack, RestInterruption, SummonDefinition, SummonedAlly,
+    SurrenderDemandStatus, SurrenderResponse, SurrenderStatus, SustainedCast, TacticalDefinition,
+    TacticalZone, TemporaryExhaustionState, TimedThreat, ZoneVisibility, choose_ai_action,
+    choose_ai_action_with_goals, hostile_spell_effects_need_attack_bonus,
+    hostile_spell_effects_need_casting_ability_modifier, hostile_spell_effects_supported,
+    hostile_spell_effects_supported_with_attack_bonus,
     hostile_spell_effects_supported_with_caster_stats,
 };
 pub use command::{

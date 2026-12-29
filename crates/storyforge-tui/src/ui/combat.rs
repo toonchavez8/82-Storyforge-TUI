@@ -18,7 +18,8 @@ pub(super) use status::{
 };
 mod reactions;
 pub(super) use reactions::{
-    hostile_spell_reaction_choices, hostile_spell_reaction_title, render_pending_combat_reaction,
-    render_pending_condition_resistance, render_pending_hazard_resistance,
-    render_pending_hostile_spell_reaction,
+    hostile_spell_reaction_choices, hostile_spell_reaction_title, protection_reaction_choices,
+    render_pending_combat_reaction, render_pending_condition_resistance,
+    render_pending_hazard_resistance, render_pending_hostile_spell_reaction,
+    render_pending_protection_reaction,
 };

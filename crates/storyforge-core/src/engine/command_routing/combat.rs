@@ -4,7 +4,7 @@ use super::{
     ChaCha8Rng, CommandRoute, GameCommand, GameEvent, GameState, RuntimeRules,
     decline_combat_reaction, deflect_pending_hostile_spell, foresight_combat, foresight_spell,
     resist_pending_combat_condition, resolve_combat_action, resolve_combat_action_at_target,
-    resolve_prepared_counter, roll_request, start_duel,
+    resolve_prepared_counter, roll_request, start_duel, use_protection_reaction,
 };
 
 // Each route receives only commands selected by the parent dispatcher.
@@ -107,6 +107,14 @@ pub(super) fn route(
         GameCommand::DeclineCombatReaction => {
             let mut candidate_rng = rng.clone();
             let events = decline_combat_reaction(state, runtime_rules.ruleset, &mut candidate_rng);
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
+        GameCommand::UseProtectionReaction => {
+            let mut candidate_rng = rng.clone();
+            let events = use_protection_reaction(state, runtime_rules.ruleset, &mut candidate_rng);
             if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
                 *rng = candidate_rng;
             }

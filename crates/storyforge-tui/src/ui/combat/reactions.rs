@@ -2,6 +2,55 @@
 
 use super::super::{App, CombatTarget};
 
+/// Keeps the terminal prompt and transcript choices aligned for Protection.
+pub(in crate::ui) fn protection_reaction_choices(
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingProtectionAttack,
+) -> Vec<String> {
+    let target_name = match pending.target {
+        CombatTarget::Ally(id) => combat
+            .setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+            .map_or_else(|| format!("ally {}", id.0), |ally| ally.name.clone()),
+        _ => "the ally".to_owned(),
+    };
+    vec![
+        format!("Use Protection for {target_name} (impose disadvantage)"),
+        format!("Let {} attack {target_name}", combat.setup.enemy_name),
+    ]
+}
+
+pub(in crate::ui) fn render_pending_protection_reaction(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingProtectionAttack,
+    mut lines: Vec<String>,
+) -> String {
+    let choices = protection_reaction_choices(combat, pending);
+    let selected = app.engine.state().selected_choice % choices.len();
+    lines.extend([
+        String::new(),
+        format!(
+            "REACTION: {} attacks an ally within 5 feet.",
+            combat.setup.enemy_name
+        ),
+        "Protection requires a shield and spends your reaction.".to_owned(),
+    ]);
+    for (index, choice) in choices.iter().enumerate() {
+        lines.push(format!(
+            "{} {choice}",
+            if index == selected { ">" } else { " " }
+        ));
+    }
+    lines.extend([
+        String::new(),
+        "[Up/Down] Choose  [Enter] Confirm  [Esc] Let attack proceed".to_owned(),
+    ]);
+    lines.join("\n")
+}
+
 pub(in crate::ui) fn render_pending_hostile_spell_reaction(
     app: &App,
     combat: &storyforge_core::CombatState,

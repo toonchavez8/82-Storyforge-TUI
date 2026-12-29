@@ -71,7 +71,7 @@ use cipher::{
 use combat::{
     append_combat_condition_status, append_combat_separation_status,
     hostile_spell_reaction_choices, hostile_spell_reaction_title, is_persistent_form,
-    render_combat_action_label, render_combat_battle,
+    protection_reaction_choices, render_combat_action_label, render_combat_battle,
 };
 #[cfg(test)]
 use combat::{combat_player_role_label, opponent_hp_bar, selected_action_line};

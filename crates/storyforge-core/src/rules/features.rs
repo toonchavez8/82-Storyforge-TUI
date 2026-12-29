@@ -115,6 +115,8 @@ pub enum AtomicEffect {
         /// Positive bonus added to each qualifying attack roll.
         bonus: u8,
     },
+    /// Allow the character to protect a nearby ally with a shield as a reaction.
+    ProtectionReaction,
     /// Permit one reroll of each low weapon damage die for a tagged equipped weapon.
     RerollLowWeaponDamageDiceWhileEquipped {
         /// Tag identifying weapons wielded in the qualifying manner.
