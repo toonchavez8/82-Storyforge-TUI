@@ -53,7 +53,7 @@ pub struct ConditionDefinition {
     /// this condition against the original caster's spell save DC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_escape_ability: Option<ContentId>,
-    /// Voluntary movement restriction imposed by this condition.
+    /// Voluntary movement-speed effect imposed by this condition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement_restriction: Option<MovementRestriction>,
     /// Signed armor class modifier from this active condition. Distinct
@@ -256,6 +256,8 @@ pub enum MovementRestriction {
     Stopped,
     /// Reduce speed by this many feet. Multiple reductions use the largest value.
     ReducedBy(u16),
+    /// Increase speed by this many feet while the condition is active.
+    IncreasedBy(u16),
 }
 
 /// A damage action granted by a sustained spell condition in a duel.

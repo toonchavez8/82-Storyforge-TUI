@@ -725,8 +725,8 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog currently contains 29 spells: four
-cantrips and 25 leveled spells. Its class progression requires 40 known
+The embedded 2024 Wizard catalog currently contains 30 spells: four
+cantrips and 26 leveled spells. Its class progression requires 40 known
 spells at level 18 and 44 at level 20. The current catalog therefore cannot
 support a normal Wizard spell-learning path to either capstone.
 
@@ -760,6 +760,23 @@ the progression test must prove each spell can be learned when selected.
 Standalone SRD is 0.1.50; the embedded Wizard ruleset and campaign are 0.1.46
 and 0.1.16. The remaining Darkness interactions and the full natural-level-20
 spell catalog are still open.
+
+## 2024 Wizard Longstrider - 2026-12-29
+
+- [x] Add the SRD 5.2.1 level-one Transmutation spell to both 2024 SRD
+  catalogs, grant it to Wizard spellbooks, and make it a Spell Mastery option.
+- [x] Model its touch range and one-hour duration with a typed +10-foot speed
+  condition; preserve the movement change through deterministic replay.
+- [x] Register exact standalone and embedded predecessor fingerprints and the
+  Wizard campaign migration without changing save schema 11.
+- [x] Validate both catalogs and play the isolated terminal route through cast,
+  save, resume, and timed-condition inspection; core tests confirm the speed.
+- [ ] Model additional targets granted by higher-level slots.
+
+Source: [SRD 5.2.1, Longstrider (page 145)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=145).
+The current duel supports one creature per cast; higher-slot extra targets
+remain unmodeled. Standalone SRD is `.1.51`, embedded Wizard ruleset `.1.47`,
+and campaign `.1.17`.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

@@ -4096,14 +4096,14 @@ campaign fingerprints are recorded in the Phase 23 handoff.
 
 ## 2024 Wizard natural spellbook progression audit — 2026-12-29
 
-The embedded 2024 Wizard catalog contains 24 leveled spells plus four
-cantrips. The class table requires 40 known leveled spells at level 18 and 44
-at level 20. The existing Spell Mastery and Signature Spells fixtures use
-reduced spellbooks, so they do not prove the authored catalog can support a
-normal progression. Phase 5.2 now requires a deterministic tier-eligible path
-through both levels, capstone choices, and save/resume. No new spell content or
-code changed in this audit; the guide and OpenSpec acceptance criteria were
-updated from the current catalog and progression data.
+At the time of the audit, the embedded 2024 Wizard catalog contained 24 leveled
+spells plus four cantrips. Darkness and Longstrider later raised the catalog to
+26 leveled spells. The class table requires 40 known leveled spells at level
+18 and 44 at level 20. The existing Spell Mastery and Signature Spells
+fixtures use reduced spellbooks, so they do not prove the authored catalog can
+support a normal progression. Phase 5.2 requires a deterministic tier-eligible
+path through both levels, capstone choices, and save/resume. The audit itself
+changed only the guide and OpenSpec acceptance criteria.
 
 ## 2024 Wizard Darkness — 2026-12-29
 
@@ -4122,3 +4122,23 @@ fixture cast Darkness in the practice duel and confirmed the area and spent
 slot after resume. The playtest script and campaign README record the route.
 Object targeting, opaque covering, overlapping magical-light dispelling, and
 natural level-20 spellbook progression remain open in Phase 5.2.
+
+## 2024 Wizard Longstrider — 2026-12-29
+
+Added SRD 5.2.1 Longstrider to the standalone 2024 SRD and embedded Wizard
+catalogs. Its touch-targeted condition adds 10 feet to speed for up to 600 duel
+rounds. Both packs grant it to Wizard spellbooks and offer it for level-one
+Spell Mastery. Exact `.1.50` standalone and `.1.46` embedded ruleset
+predecessors, plus campaign `.1.16`, migrate to `.1.51`, `.1.47`, and `.1.17`;
+save schema 11 is unchanged. Higher-slot extra targets remain outside the duel
+model. Focused core and content tests, exact predecessor migration tests,
+formatting, locked workspace check, strict Clippy, and all-feature workspace
+tests passed. The Windows accessibility snapshot and all 107 terminal
+transcripts passed. Strict standalone 2024 SRD and Wizard campaign validation
+reported zero diagnostics; the bundled Wizard and isolated playtest doctor
+checks reported `ok`. The terminal cast used one first-level slot and showed
+`Longstrider (600 rounds)` before and after resume. Current fingerprints are
+standalone ruleset
+`54197c555b3e70488844450a7d8e6e0955f609f8032507c5446329f45e3aa421`, embedded
+ruleset `60c8b1a55e819390f8ea552da23015d9d9f383581db78ee19d11684064c0228f`, and
+campaign `a9bfa5b91bd41b9887e6ab5625315179ea40b69532692863d238f946e1b9968e`.

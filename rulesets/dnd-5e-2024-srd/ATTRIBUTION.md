@@ -6,5 +6,7 @@ made available under [Creative Commons Attribution 4.0 International](https://cr
 The catalog organizes and summarizes the rules for Storyforge. The source's
 first page provides its requested attribution wording. The Acid Arrow entry
 summarizes the spell on page 107; the point-centered Darkness entry summarizes
-the combat-area rules on page 122. The current duel model leaves Darkness's
-object-mounted and overlapping-light interactions open.
+the combat-area rules on page 122; Longstrider on page 145 summarizes its
+one-hour Speed increase. The current duel model leaves Darkness's object and
+overlapping-light interactions open, and Longstrider's higher-slot extra
+targets are not modeled.

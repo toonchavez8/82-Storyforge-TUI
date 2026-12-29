@@ -1083,10 +1083,11 @@ level-20 progression remains open.
 ## 2024 Wizard natural spellbook progression audit - 2026-12-29
 
 The audit measured 24 leveled spells and four cantrips against the 40 and 44
-known-spell targets at Wizard levels 18 and 20. A subsequent Darkness slice
-raised the embedded catalog to 25 leveled spells. The reduced capstone fixtures
-still do not prove natural progression. The OpenSpec requires a source-backed,
-tier-eligible path with six spells at level 1 and two at each later level,
+known-spell targets at Wizard levels 18 and 20. Subsequent Darkness and
+Longstrider slices raised the embedded catalog to 26 leveled spells. The
+reduced capstone fixtures still do not prove natural progression. The OpenSpec
+requires a source-backed, tier-eligible path with six spells at level 1 and two
+at each later level,
 ending with both capstone choices and save/resume checks. Source spell data is
 grounded in the [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 
@@ -1100,6 +1101,18 @@ lasts. It is selectable for level-two Spell Mastery. Rulesets are 0.1.50 and
 save schema 11 unchanged. The isolated terminal route cast Darkness at the
 Practice Echo and resumed with the area and spent slot saved. Object-mounted
 darkness, opaque covering, and overlapping-light dispelling remain open.
+
+## 2024 Wizard Longstrider - 2026-12-29
+
+Longstrider is now in the standalone 2024 SRD and embedded Wizard catalogs as
+a level-one Transmutation spell. A typed timed condition adds 10 feet to the
+target's speed for 600 duel rounds. Wizard spellbooks and level-one Spell
+Mastery can select it. Rulesets are `.1.51` and `.1.47`; the campaign is
+`.1.17`. Exact predecessor migration is covered, and save schema 11 is
+unchanged. The terminal route casts it on the Wizard and confirms the timed
+condition after resume; core tests verify the resulting movement speed.
+Higher-slot additional targets are not modeled. The natural level-20 spellbook
+gate remains open.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

@@ -15,15 +15,23 @@ pub(super) fn restricted_movement_speed(
 ) -> u16 {
     let mut halved = false;
     let mut reduction = 0;
+    let mut increase = 0_u16;
     for definition in active_condition_definitions(conditions, ruleset, target) {
         match definition.movement_restriction {
             Some(crate::MovementRestriction::Stopped) => return 0,
             Some(crate::MovementRestriction::Halved) => halved = true,
             Some(crate::MovementRestriction::ReducedBy(feet)) => reduction = reduction.max(feet),
+            Some(crate::MovementRestriction::IncreasedBy(feet)) => {
+                increase = increase.saturating_add(feet);
+            }
             None => {}
         }
     }
-    let speed = base_speed.saturating_sub(reduction);
+    // Apply positive effects before reductions and halving so every movement
+    // restriction sees the target's current, modified speed.
+    let speed = base_speed
+        .saturating_add(increase)
+        .saturating_sub(reduction);
     if halved { speed / 2 } else { speed }
 }
 

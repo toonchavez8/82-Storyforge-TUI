@@ -805,13 +805,14 @@ active.
 
 ## 2024 Wizard catalog capacity audit — 2026-12-29
 
-The embedded 2024 Wizard pack contains 28 spell entries: four cantrips and
-24 leveled spells. Its class progression requires 40 known leveled spells at
-level 18 and 44 at level 20. The synthetic capstone fixtures consequently do
-not demonstrate natural progression. Phase 5.2 now has explicit acceptance
-criteria for learning six spells at level 1 and two per level through 20 from
-source-backed, tier-eligible spell entries, followed by Spell Mastery and
-Signature Spells, save, and resume checks. The catalog work remains open.
+At the time of the audit, the embedded 2024 Wizard pack contained 28 spell
+entries: four cantrips and 24 leveled spells. Darkness and Longstrider later
+raised that count to 30 entries, with 26 leveled spells. Wizard progression
+still requires 40 known leveled spells at level 18 and 44 at level 20, so the
+synthetic capstone fixtures do not demonstrate natural progression. Phase 5.2
+requires learning six spells at level 1 and two per level through 20 from
+source-backed, tier-eligible entries, followed by Spell Mastery and Signature
+Spells, save, and resume checks. The catalog work remains open.
 
 ## 2024 Wizard Darkness — 2026-12-29
 
@@ -830,3 +831,16 @@ area and spent slot, then resumed the save. Object-mounted darkness, opaque
 covering, and dispelling overlapping magical light remain open. The natural
 level-20 spellbook-capacity gate also remains open; the updated Phase 5.2
 tasklist and continuation guide record both boundaries.
+
+## 2024 Wizard Longstrider — 2026-12-29
+
+Longstrider is now authored in the standalone 2024 SRD `0.1.51` and embedded
+Wizard ruleset `0.1.47`; the campaign is `0.1.17`. Its 600-round timed
+condition adds 10 feet to movement speed. Wizard spell grants and the level-one
+Spell Mastery category include it. Exact predecessor fingerprints are
+registered: standalone ruleset `54197c555b3e70488844450a7d8e6e0955f609f8032507c5446329f45e3aa421`,
+embedded ruleset `60c8b1a55e819390f8ea552da23015d9d9f383581db78ee19d11684064c0228f`,
+and campaign `a9bfa5b91bd41b9887e6ab5625315179ea40b69532692863d238f946e1b9968e`.
+Save schema 11 is unchanged. The model supports one creature per cast;
+higher-slot extra targets remain unmodeled. The natural Wizard spellbook
+progression gate remains open.

@@ -113,6 +113,20 @@ saved area. The duel currently models the point-centered casting option;
 darkness attached to an object, opaque covering, and overlapping-light
 dispelling remain open.
 
+For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
+
+```powershell
+./scripts/prepare-longstrider-playtest.ps1 -Destination target/longstrider-playtest
+cargo run -p storyforge-tui -- play --pack target/longstrider-playtest
+```
+
+Enter the practice circle, press `p`, select **Longstrider**, and press `z`.
+The cast preview should name Ada as the target; press Enter to cast. Check the
+combat status for `You: Longstrider (600 rounds)`, then quit and reopen the same
+directory to verify the timed condition resumes. Core coverage checks that the
+resulting duel speed is 40 feet. The model supports one creature per cast;
+extra targets from a higher-level slot are not modeled.
+
 To play Acid Arrow, prepare a fresh level-three Wizard save:
 
 ```powershell

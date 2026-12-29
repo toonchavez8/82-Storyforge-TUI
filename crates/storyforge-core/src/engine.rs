@@ -971,6 +971,7 @@ mod tests {
     mod combat_opponent_movement_tests;
     mod draught_of_peace_tests;
     mod level_up_style_replacement_tests;
+    mod longstrider_tests;
     mod protection_reaction_tests;
     mod starting_money_tests;
     mod thrown_weapon_tests;
