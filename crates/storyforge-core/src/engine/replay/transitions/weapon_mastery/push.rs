@@ -86,7 +86,7 @@ pub(super) fn apply(
                     opponent.targeting.distance_feet = *current_distance_feet;
                 }
             }
-            CombatTarget::Player => {}
+            CombatTarget::Player | CombatTarget::Ally(_) => {}
         }
     }
     ReplayStep::Applied
@@ -146,7 +146,7 @@ fn push_application_is_valid(
                 runtime.hit_points,
             )
         }
-        CombatTarget::Player => return false,
+        CombatTarget::Player | CombatTarget::Ally(_) => return false,
     };
     let Some(size) = size else {
         return false;

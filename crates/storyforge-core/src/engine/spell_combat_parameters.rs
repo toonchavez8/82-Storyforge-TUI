@@ -194,6 +194,7 @@ pub(super) fn spell_target_armor_class(
                 .ok_or_else(|| "the selected opponent is not part of this encounter".to_owned())?;
             duel_armor_class(opponent.armor_class, combat, ruleset, target)
         }
+        CombatTarget::Ally(_) => Err("spell attacks cannot target encounter allies".to_owned()),
         CombatTarget::Player => {
             let armor_class = player_base_armor_class(state, ruleset)?;
             if let Some(combat) = state.combat.as_ref() {
@@ -248,7 +249,9 @@ pub(super) fn ranged_spell_target_armor_class(
                 .find(|opponent| opponent.id == id)
                 .map(|opponent| opponent.armor_class)
                 .ok_or_else(|| "the selected opponent is not part of this encounter".to_owned())?,
-            CombatTarget::Player => return spell_target_armor_class(state, ruleset, target),
+            CombatTarget::Player | CombatTarget::Ally(_) => {
+                return spell_target_armor_class(state, ruleset, target);
+            }
         };
         let cover = match duel_cover(combat, target) {
             crate::Cover::Partial => crate::Cover::None,

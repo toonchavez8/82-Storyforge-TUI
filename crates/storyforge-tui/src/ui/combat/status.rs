@@ -191,6 +191,12 @@ pub(in crate::ui) fn append_combat_condition_status(
                     .iter()
                     .find(|opponent| opponent.id == id)
                     .map_or("Unknown opponent", |opponent| opponent.name.as_str()),
+                CombatTarget::Ally(id) => combat
+                    .setup
+                    .battlefield
+                    .as_ref()
+                    .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+                    .map_or("Unknown ally", |ally| ally.name.as_str()),
             };
             let definition = app.campaign.as_ref().and_then(|campaign| {
                 campaign

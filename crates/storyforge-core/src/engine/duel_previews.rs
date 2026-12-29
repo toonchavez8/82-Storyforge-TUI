@@ -75,7 +75,7 @@ impl GameEngine {
                     .find(|opponent| opponent.id == id)
                     .map(|opponent| opponent.targeting)
             }
-            CombatTarget::Player => None,
+            CombatTarget::Player | CombatTarget::Ally(_) => None,
         };
         let Some(spell) = self
             .ruleset_catalog
@@ -204,7 +204,7 @@ impl GameEngine {
             )
             .filter(|target| {
                 let living = match target {
-                    CombatTarget::Player => false,
+                    CombatTarget::Player | CombatTarget::Ally(_) => false,
                     CombatTarget::Enemy => combat.enemy_hp > 0,
                     CombatTarget::AdditionalOpponent(id) => combat
                         .additional_opponents
@@ -358,7 +358,7 @@ impl GameEngine {
             )
             .filter(|target| {
                 let living = match target {
-                    CombatTarget::Player => false,
+                    CombatTarget::Player | CombatTarget::Ally(_) => false,
                     CombatTarget::Enemy => combat.enemy_hp > 0,
                     CombatTarget::AdditionalOpponent(id) => combat
                         .additional_opponents

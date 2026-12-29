@@ -1955,6 +1955,7 @@ mod tests {
         setup.battlefield = Some(crate::BattlefieldDefinition {
             cover_areas: vec![],
             allies: Vec::new(),
+            enemy_attack_target: None,
             tactics: None,
         });
         engine.dispatch(GameCommand::StartDuel {

@@ -510,6 +510,7 @@ pub(super) fn spell_save_disadvantage_for_target(
                 .find(|opponent| opponent.id == id)
                 .map(|opponent| opponent.targeting.kind)
         }),
+        CombatTarget::Ally(_) => None,
     };
     catalog
         .spells

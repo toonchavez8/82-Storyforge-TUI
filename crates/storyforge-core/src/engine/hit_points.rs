@@ -83,6 +83,23 @@ pub(crate) fn target_hit_points(
             };
             Ok((opponent.hit_points, definition.hit_points.max(0)))
         }
+        CombatTarget::Ally(id) => {
+            let Some(combat) = state.combat.as_ref() else {
+                return Err("an ally can only be targeted during an active duel".to_owned());
+            };
+            let Some(definition) = combat
+                .setup
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+            else {
+                return Err("the selected ally is not part of this encounter".to_owned());
+            };
+            let Some(ally) = combat.allies.iter().find(|ally| ally.id == id) else {
+                return Err("the selected ally has no saved combat state".to_owned());
+            };
+            Ok((ally.hit_points, definition.hit_points.max(0)))
+        }
     }
 }
 
@@ -137,6 +154,29 @@ pub(crate) fn set_target_hit_points(
             let previous_state = opponent.effective_life_state();
             opponent.hit_points = hit_points;
             opponent.life_state = Some(life_state_after_hit_point_change(
+                previous_state,
+                hit_points,
+            ));
+        }
+        CombatTarget::Ally(id) => {
+            let ally_is_configured =
+                state.combat.as_ref().is_some_and(|combat| {
+                    combat.setup.battlefield.as_ref().is_some_and(|field| {
+                        field.allies.iter().any(|definition| definition.id == id)
+                    })
+                });
+            if !ally_is_configured {
+                return Err("the selected ally is not part of this encounter".to_owned());
+            }
+            let Some(combat) = state.combat.as_mut() else {
+                return Err("an ally can only be targeted during an active duel".to_owned());
+            };
+            let Some(ally) = combat.allies.iter_mut().find(|ally| ally.id == id) else {
+                return Err("the selected ally has no saved combat state".to_owned());
+            };
+            let previous_state = ally.effective_life_state();
+            ally.hit_points = hit_points;
+            ally.life_state = Some(life_state_after_hit_point_change(
                 previous_state,
                 hit_points,
             ));

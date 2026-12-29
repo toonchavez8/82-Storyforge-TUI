@@ -89,7 +89,7 @@ pub(super) fn unarmed_strike_damage_is_valid(
             .iter()
             .find(|opponent| opponent.id == id)
             .map(|opponent| opponent.armor_class),
-        CombatTarget::Player => None,
+        CombatTarget::Player | CombatTarget::Ally(_) => None,
     };
     let Some(target_base_ac) = target_base_ac else {
         return false;

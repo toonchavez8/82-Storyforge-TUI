@@ -275,6 +275,9 @@ pub(super) fn apply(
                 CombatTarget::AdditionalOpponent(_) => {
                     return Err("additional opponents do not yet track exhaustion".to_owned());
                 }
+                CombatTarget::Ally(_) => {
+                    return Err("encounter allies do not yet track exhaustion".to_owned());
+                }
             };
             let expected = next_exhaustion_level(previous, *levels, *maximum)?;
             if previous != *previous_levels || expected != *current_levels {
@@ -297,6 +300,9 @@ pub(super) fn apply(
                 CombatTarget::AdditionalOpponent(_) => {
                     return Err("additional opponents do not yet track exhaustion".to_owned());
                 }
+                CombatTarget::Ally(_) => {
+                    return Err("encounter allies do not yet track exhaustion".to_owned());
+                }
             }
             let effects = exhaustion_effects_for_target(state, ruleset_catalog, target);
             if effects.dead {
@@ -313,7 +319,7 @@ pub(super) fn apply(
                             combat.outcome = Some(CombatOutcome::Victory);
                         }
                     }
-                    CombatTarget::AdditionalOpponent(_) => {
+                    CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => {
                         return Err("additional opponents do not yet track exhaustion".to_owned());
                     }
                 }

@@ -17,9 +17,10 @@ cover, then observe the opponent's attack. Movement can change either actor's
 cover. Save and reopen the same pack to check the positions.
 
 Choose **Practice with a courtyard partner** to see an encounter-local ally in
-the combat panel. The partner starts at 8 HP and 5 feet from the player. Save
-and reopen during the drill; the partner's position and hit points should stay
-visible after resume.
+the combat panel. The partner starts at 8 HP and 5 feet from the player, and
+the echo targets them with its basic attack. If the partner reaches 0 HP, the
+echo targets the player. Save and reopen during the drill; the partner's
+position and hit points should stay visible after resume.
 
 Choose the full-cover drill to see direct attacks blocked. Use Move Closer
 to enter the echo's shelter and make direct targeting available. An area spell

@@ -350,6 +350,9 @@ pub(super) fn condition_duration_for_target(
                     .map(|opponent| opponent.targeting.kind)
             })
             .ok_or_else(|| "condition duration needs a defined opponent kind".to_owned())?,
+        CombatTarget::Ally(_) => {
+            return Err("condition duration needs a defined ally creature kind".to_owned());
+        }
     };
     let override_duration = overrides
         .iter()

@@ -24730,13 +24730,22 @@ mod tests {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.7");
+        assert_eq!(envelope.campaign_version, "0.1.8");
         assert_eq!(envelope.payload.game, game);
         assert!(!super::migrate_published_save_if_needed(
             &mut envelope,
             compatibility
         ));
         assert_eq!(envelope.payload.game, game);
+        assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+        envelope.campaign_version = "0.1.7".to_owned();
+        envelope.content_fingerprint =
+            "e09ad6b128a2bdf91196bc9a585baef89152d5e5df6b6c42332d83155f8b5075".to_owned();
+        assert!(super::migrate_published_save_if_needed(
+            &mut envelope,
+            compatibility
+        ));
+        assert_eq!(envelope.campaign_version, "0.1.8");
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
         envelope.content_fingerprint =
             "3d6a6f9e5835b00689ac21024395727476fb6e65de4e05cedbcdffcacd3e1195".to_owned();

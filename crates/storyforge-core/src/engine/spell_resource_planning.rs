@@ -75,6 +75,9 @@ pub(super) fn resolve_exhaustion_spell_effect(
         CombatTarget::AdditionalOpponent(_) => {
             return Err("additional opponents do not yet track exhaustion".to_owned());
         }
+        CombatTarget::Ally(_) => {
+            return Err("encounter allies do not yet track exhaustion".to_owned());
+        }
     };
     let current_levels = next_exhaustion_level(previous_levels, levels, maximum)?;
     Ok((

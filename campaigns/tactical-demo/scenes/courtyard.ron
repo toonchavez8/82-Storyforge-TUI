@@ -112,7 +112,7 @@
             movement: Some((retreat_limit_feet: 120, enemy_speed_feet: 0, enemy_attack_range_feet: 60, player_basic_range_feet: 60)),
             battlefield: Some((cover_areas: [], allies: [
                 (id: AllyId(1), name: "Courtyard partner", hit_points: 8, armor_class: 12, position_feet: 5),
-            ])),
+            ], enemy_attack_target: Some(AllyId(1)))),
             enemy_damage: (label: "Practice echo", dice: [(count: 1, sides: 4)]), escape_dc: 10,
             victory_target: Some("tactics.scene.courtyard"), escape_target: Some("tactics.scene.courtyard"),
             defeat_target: Some("tactics.scene.courtyard"), item_name: "Practice restorative", item_heal: 4,

@@ -46,6 +46,9 @@ pub struct DuelAllyState {
     pub id: AllyId,
     /// Current hit points after resolved attacks.
     pub hit_points: i32,
+    /// Saved life state; absent values are inferred from current hit points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_state: Option<crate::CombatLifeState>,
 }
 
 impl DuelAllyState {
@@ -55,6 +58,17 @@ impl DuelAllyState {
         Self {
             id: definition.id,
             hit_points: definition.hit_points,
+            life_state: Some(crate::CombatLifeState::Conscious),
+        }
+    }
+
+    /// Returns a life state consistent with current hit points.
+    #[must_use]
+    pub fn effective_life_state(&self) -> crate::CombatLifeState {
+        match (self.hit_points > 0, self.life_state) {
+            (true, _) => crate::CombatLifeState::Conscious,
+            (false, Some(crate::CombatLifeState::Stable)) => crate::CombatLifeState::Stable,
+            (false, _) => crate::CombatLifeState::Downed,
         }
     }
 }

@@ -36,7 +36,7 @@ pub(crate) fn push_application_event(
                 .find(|opponent| opponent.id == id)?;
             (opponent.targeting.size?, opponent.targeting.distance_feet)
         }
-        crate::CombatTarget::Player => return None,
+        crate::CombatTarget::Player | crate::CombatTarget::Ally(_) => return None,
     };
     if size > CreatureSize::Large {
         return None;

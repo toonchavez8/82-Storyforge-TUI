@@ -155,14 +155,15 @@ pub(super) fn apply(
                 })?
             });
             let enemy_basic_attack_damage = state.combat.as_ref().and_then(|combat| {
-                (*target == CombatTarget::Player
+                (matches!(target, CombatTarget::Player | CombatTarget::Ally(_))
                     && events[..event_index].iter().any(|prior| {
                         matches!(
                             prior,
                             GameEvent::CombatAttackResolved {
                                 attacker: CombatActor::Enemy,
+                                target: Some(attack_target),
                                 ..
-                            }
+                            } if attack_target == target
                         )
                     }))
                 .then(|| {
@@ -196,6 +197,9 @@ pub(super) fn apply(
                             damage_type == &adjustment.damage_type
                         }
                         CombatTarget::Player => expected_basic_attack_type
+                            .as_ref()
+                            .is_some_and(|damage_type| damage_type == &adjustment.damage_type),
+                        CombatTarget::Ally(_) => expected_basic_attack_type
                             .as_ref()
                             .is_some_and(|damage_type| damage_type == &adjustment.damage_type),
                         CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)

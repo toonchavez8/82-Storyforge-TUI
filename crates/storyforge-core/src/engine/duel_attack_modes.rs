@@ -200,7 +200,7 @@ pub(super) fn condition_attack_roll_mode_for_weapon(
                             .iter()
                             .find(|opponent| opponent.id == id)
                             .map(|opponent| opponent.targeting.distance_feet),
-                        CombatTarget::Player => None,
+                        CombatTarget::Player | CombatTarget::Ally(_) => None,
                     };
                     target_distance.map_or(definition.attack_rolls_against, |distance| {
                         Some(if distance <= 5 {
@@ -369,7 +369,7 @@ fn weapon_attack_mode_at_range(
     let ranged_disadvantage = normal_range.map(|normal_range| {
         combat.is_some_and(|combat| {
             let distance = match target {
-                CombatTarget::Player => None,
+                CombatTarget::Player | CombatTarget::Ally(_) => None,
                 CombatTarget::Enemy => combat
                     .setup
                     .opponent

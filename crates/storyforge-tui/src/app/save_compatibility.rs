@@ -433,7 +433,7 @@ pub(super) fn is_compatible_tactical_release(
         && compatibility.ruleset_fingerprint
             == "4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7825928828d01c5"
         && compatibility.content_fingerprint
-            == "e09ad6b128a2bdf91196bc9a585baef89152d5e5df6b6c42332d83155f8b5075"
+            == "0afc2d558999140b440e3584754fd2e5babd72f6646dbfe07449f0a06f9f3b49"
         && envelope.ruleset_fingerprint == compatibility.ruleset_fingerprint
         && matches!(
             envelope.content_fingerprint.as_str(),
@@ -444,6 +444,7 @@ pub(super) fn is_compatible_tactical_release(
                 | "3d6a6f9e5835b00689ac21024395727476fb6e65de4e05cedbcdffcacd3e1195"
                 | "b7162ba592d614459fee8b11408f0e4f043040656e6c86aca936044edbcc0259"
                 | "36e996d7fdff6b678ac9655035ce2dcae7d0174b555b6e0b10dcb0c5fe1522c7"
+                | "e09ad6b128a2bdf91196bc9a585baef89152d5e5df6b6c42332d83155f8b5075"
         )
 }
 

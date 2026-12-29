@@ -66,7 +66,7 @@ impl CombatArea {
             CombatTarget::Enemy => i32::from(opponent_distance_feet),
             // This legacy helper only receives the primary opponent's distance.
             // Callers with an added opponent use `contains_axis_position`.
-            CombatTarget::AdditionalOpponent(_) => return false,
+            CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => return false,
         };
         self.contains_axis_position(position)
     }

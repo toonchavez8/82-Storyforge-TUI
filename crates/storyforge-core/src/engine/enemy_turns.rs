@@ -216,7 +216,7 @@ pub(super) fn append_enemy_turn_inner(
     }
     if let Some(attack) = pending_attack {
         let available_spells = available_reaction_spells(state, ruleset_catalog);
-        if !available_spells.is_empty() {
+        if attack.target == CombatTarget::Player && !available_spells.is_empty() {
             events.push(GameEvent::CombatReactionOffered {
                 pending: Box::new(crate::PendingEnemyAttack {
                     roll: attack.roll,
@@ -229,7 +229,7 @@ pub(super) fn append_enemy_turn_inner(
         }
         events.push(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Enemy,
-            target: Some(CombatTarget::Player),
+            target: Some(attack.target),
             total: attack.roll.total,
             target_ac: attack.target_ac,
             hit: true,
@@ -252,18 +252,28 @@ pub(super) fn append_enemy_turn_inner(
             after_start_saves.combat = Some(turn_combat.clone());
             &after_start_saves
         };
+        let current_hit_points = match attack.target {
+            CombatTarget::Player => player_hp,
+            CombatTarget::Ally(id) => turn_combat
+                .allies
+                .iter()
+                .find(|ally| ally.id == id)
+                .map_or(0, |ally| ally.hit_points),
+            CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => 0,
+        };
         let remaining_hp = match append_enemy_basic_attack_damage_event(
             &mut events,
             damage_state,
             ruleset_catalog,
             rolled_damage,
-            player_hp,
+            attack.target,
+            current_hit_points,
             rng,
         ) {
             Ok(remaining_hp) => remaining_hp,
             Err(reason) => return rejected_command(reason),
         };
-        if remaining_hp <= 0 {
+        if remaining_hp <= 0 && attack.target == CombatTarget::Player {
             return append_combat_end(events, combat, CombatOutcome::Defeat, state);
         }
     }

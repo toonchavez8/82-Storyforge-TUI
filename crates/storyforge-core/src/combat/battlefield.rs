@@ -31,6 +31,7 @@ impl From<CombatTarget> for BattlefieldActor {
             CombatTarget::Player => Self::Player,
             CombatTarget::Enemy => Self::Opponent,
             CombatTarget::AdditionalOpponent(id) => Self::AdditionalOpponent(id),
+            CombatTarget::Ally(id) => Self::Ally(id),
         }
     }
 }
@@ -160,6 +161,12 @@ pub struct BattlefieldDefinition {
     /// encounter with only the player and opponents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allies: Vec<DuelAllyDefinition>,
+    /// Stable-ID ally chosen for the primary opponent's basic attack.
+    ///
+    /// The target is used while the ally is conscious; if the ally is downed,
+    /// the primary opponent returns to targeting the player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_attack_target: Option<AllyId>,
     /// Optional hazards, interactions, and objectives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tactics: Option<TacticalDefinition>,
@@ -176,6 +183,9 @@ impl BattlefieldDefinition {
                 .all(|ally| ally.is_valid() && ids.insert(ally.id))
         };
         allies_valid
+            && self
+                .enemy_attack_target
+                .is_none_or(|target| self.allies.iter().any(|ally| ally.id == target))
             && self
                 .tactics
                 .as_ref()
@@ -394,6 +404,7 @@ impl BattlefieldState {
                 BattlefieldActor::Player,
                 BattlefieldActor::AdditionalOpponent(id),
             ),
+            CombatTarget::Ally(id) => (BattlefieldActor::Opponent, BattlefieldActor::Ally(id)),
         };
         self.cover_between(&from, &to)
     }
@@ -453,6 +464,7 @@ mod tests {
         };
         let definition = BattlefieldDefinition {
             allies: vec![ally.clone()],
+            enemy_attack_target: Some(ally.id),
             ..BattlefieldDefinition::default()
         };
         assert!(definition.is_valid());
@@ -467,5 +479,20 @@ mod tests {
             ..BattlefieldDefinition::default()
         };
         assert!(!duplicate.is_valid());
+
+        let missing_target = BattlefieldDefinition {
+            enemy_attack_target: Some(AllyId(8)),
+            ..definition
+        };
+        assert!(!missing_target.is_valid());
+    }
+
+    #[test]
+    fn old_battlefield_saves_default_to_player_attack_targeting() {
+        let restored: BattlefieldDefinition =
+            ron::from_str("(cover_areas: [], allies: [], tactics: None)")
+                .expect("legacy battlefield data should still deserialize");
+
+        assert_eq!(restored.enemy_attack_target, None);
     }
 }

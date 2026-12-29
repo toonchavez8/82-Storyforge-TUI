@@ -129,6 +129,9 @@ pub(super) fn target_saving_throw_modifier(
             })?
             .try_into()
             .map_err(|_| format!("save modifier for `{ability}` exceeds the supported range"))?,
+        CombatTarget::Ally(_) => {
+            return Err("the ally has no configured saving throw modifiers".to_owned());
+        }
     };
     let condition_modifier = active_condition_definitions(conditions, ruleset, target)
         .filter_map(|condition| condition.saving_throw_modifiers.get(ability))
@@ -164,7 +167,7 @@ pub(super) fn exhaustion_effects_for_target(
             .map_or(0, |combat| combat.enemy_exhaustion_levels),
         // Added opponents do not yet persist exhaustion levels. Exhaustion
         // effects against them are rejected by the effect planner.
-        CombatTarget::AdditionalOpponent(_) => 0,
+        CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => 0,
     };
     rules.effects_at_level(levels)
 }

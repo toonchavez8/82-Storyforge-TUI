@@ -176,6 +176,11 @@ pub(super) fn append_movement_condition_failure(
             }
         }
         CombatTarget::Player => {}
+        CombatTarget::Ally(id) => {
+            if let Some(ally) = combat.allies.iter_mut().find(|ally| ally.id == id) {
+                ally.hit_points = remaining_hp;
+            }
+        }
     }
     Ok(())
 }
@@ -212,6 +217,7 @@ pub(super) fn append_enemy_basic_attack_damage_event(
     state: &GameState,
     ruleset: &RulesetCatalog,
     rolled_damage: i32,
+    target: CombatTarget,
     current_hit_points: i32,
     rng: &mut ChaCha8Rng,
 ) -> Result<i32, String> {
@@ -233,7 +239,7 @@ pub(super) fn append_enemy_basic_attack_damage_event(
             typed_damage_adjustments(
                 state,
                 ruleset,
-                CombatTarget::Player,
+                target,
                 damage_type,
                 state
                     .combat
@@ -253,15 +259,7 @@ pub(super) fn append_enemy_basic_attack_damage_event(
     let amount = damage_before_cap.min(current_hit_points.max(0));
     let remaining_hp = current_hit_points.saturating_sub(amount).max(0);
     let damage_event_index = events.len();
-    append_combat_damage_event(
-        events,
-        state,
-        ruleset,
-        CombatTarget::Player,
-        amount,
-        remaining_hp,
-        rng,
-    )?;
+    append_combat_damage_event(events, state, ruleset, target, amount, remaining_hp, rng)?;
     if let Some(GameEvent::CombatDamageApplied {
         damage_adjustment, ..
     }) = events.get_mut(damage_event_index)
@@ -291,7 +289,7 @@ pub(super) fn append_enemy_attack_roll(
         state,
         Some(turn_combat),
         CombatTarget::Enemy,
-        CombatTarget::Player,
+        combat.enemy_attack_target(),
         ruleset_catalog,
     );
     let attack_modifier = apply_exhaustion_d20_penalty(
@@ -310,7 +308,24 @@ pub(super) fn append_enemy_attack_roll(
         mode,
     )
     .ok_or_else(|| "the enemy attack dice could not be rolled".to_owned())?;
-    let target_ac = u8::try_from(player_ac.max(0)).unwrap_or_default();
+    let target = combat.enemy_attack_target();
+    let target_ac = match target {
+        CombatTarget::Player => u8::try_from(player_ac.max(0)).unwrap_or_default(),
+        CombatTarget::Ally(id) => {
+            let Some(ally) = combat
+                .setup
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+            else {
+                return Err("the primary opponent's ally target is not in the encounter".to_owned());
+            };
+            super::duel_armor_class(ally.armor_class, turn_combat, ruleset_catalog, target)?
+        }
+        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => {
+            return Err("the primary opponent has an invalid basic attack target".to_owned());
+        }
+    };
     let hit = attack_hits(&attack, target_ac);
     events.push(GameEvent::DiceRolled {
         roll: Box::new(attack.clone()),
@@ -318,7 +333,7 @@ pub(super) fn append_enemy_attack_roll(
     if !hit {
         events.push(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Enemy,
-            target: Some(CombatTarget::Player),
+            target: Some(target),
             total: attack.total,
             target_ac,
             hit: false,
@@ -330,6 +345,7 @@ pub(super) fn append_enemy_attack_roll(
         Some(EnemyAttackRoll {
             roll: attack,
             target_ac,
+            target,
         }),
     ))
 }

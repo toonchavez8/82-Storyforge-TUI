@@ -360,6 +360,7 @@ pub(super) fn apply(
                 CombatTarget::AdditionalOpponent(_) => {
                     condition_action_removal_event(combat, ruleset_catalog, *target, None)
                 }
+                CombatTarget::Ally(_) => None,
                 CombatTarget::Player
                     if matches!(
                         events.first(),

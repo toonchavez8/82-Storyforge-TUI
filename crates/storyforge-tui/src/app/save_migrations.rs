@@ -280,7 +280,7 @@ fn update_srd_campaign_version(
 /// Advance tactical-demo saves only after their exact published fingerprint matched.
 fn update_tactical_campaign_version(envelope: &mut SaveEnvelope, exact_migration_accepted: bool) {
     if exact_migration_accepted {
-        "0.1.7".clone_into(&mut envelope.campaign_version);
+        "0.1.8".clone_into(&mut envelope.campaign_version);
     }
 }
 

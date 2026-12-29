@@ -250,7 +250,7 @@ pub(super) fn append_condition_end_damage(
                 CombatTarget::Enemy => Some(CombatOutcome::Victory),
                 CombatTarget::Player => Some(CombatOutcome::Defeat),
                 // An added opponent can be defeated without ending the duel.
-                CombatTarget::AdditionalOpponent(_) => None,
+                CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => None,
             };
             return Ok(match outcome {
                 Some(outcome) => (append_combat_end(events, combat, outcome, state), true),

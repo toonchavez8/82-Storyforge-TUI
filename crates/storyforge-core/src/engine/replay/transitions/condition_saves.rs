@@ -101,7 +101,7 @@ pub(super) fn apply(
                 CombatTarget::Player => Some(CombatActor::Player),
                 CombatTarget::Enemy => Some(CombatActor::Enemy),
                 // Movement events do not yet represent added opponents.
-                CombatTarget::AdditionalOpponent(_) => None,
+                CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => None,
             };
             let moved = expected_actor.is_some_and(|expected_actor| {
                 events[..event_index]

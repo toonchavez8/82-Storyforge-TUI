@@ -229,6 +229,8 @@ pub(super) fn typed_damage_adjustments(
         CombatTarget::AdditionalOpponent(_) => {
             condition_resists_damage_type(state, ruleset_catalog, target, damage_type, magical)
         }
+        // Ally condition and damage-defense profiles are not authored yet.
+        CombatTarget::Ally(_) => false,
     };
     let configured_vulnerability = match target {
         CombatTarget::Player => {
@@ -251,6 +253,7 @@ pub(super) fn typed_damage_adjustments(
         CombatTarget::AdditionalOpponent(_) => {
             condition_vulnerable_to_damage_type(state, ruleset_catalog, target, damage_type)
         }
+        CombatTarget::Ally(_) => false,
     };
     let magical_vulnerability = double_damage_to_magic_resistance
         && target == CombatTarget::Enemy
@@ -311,6 +314,7 @@ pub(super) fn target_is_immune_to_damage_type(
         CombatTarget::AdditionalOpponent(_) => {
             condition_grants_damage_immunity(state, ruleset_catalog, target, damage_type)
         }
+        CombatTarget::Ally(_) => false,
     }
 }
 

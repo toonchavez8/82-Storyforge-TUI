@@ -60,7 +60,8 @@ pub(in crate::engine) fn append_push_mastery_after_hit(
             });
             opponent.targeting.distance_feet = *current_distance_feet;
         }
-        CombatTarget::Player => return None,
+        // Player weapon mastery cannot move an encounter ally.
+        CombatTarget::Player | CombatTarget::Ally(_) => return None,
     }
     events.push(event);
     Some(projected)

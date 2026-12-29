@@ -89,11 +89,26 @@
 - [x] Include living encounter allies in combatant snapshots and show their
   name, hit points, and position in the terminal combat panel.
 - [x] Test duplicate IDs, save/resume, and the 120×36 terminal render.
-- [x] Publish the fixture as tactical-demo 0.1.7. Accept the exact 0.1.6
-  fingerprint and update the saved campaign version after migration. Strict
-  validation reports no warnings or errors.
+- [x] Publish the ally-target drill as tactical-demo 0.1.8. Accept the exact
+  0.1.7 predecessor fingerprint and update saved campaign versions after
+  migration. Strict validation reports no warnings or errors.
 - [ ] Play the Courtyard partner route and resume it manually.
-- [ ] Add ally attack targeting and the 2014 Protection reaction in Phase 5.2.
+
+## Ally-targeted attacks and 2014 Protection — 2026-12-28
+
+- [x] Add stable-ID ally attack targets through attack validation, damage,
+  replay, and save/resume. Keep the player and opponent paths unchanged.
+- [ ] Add the 2014 Protection Fighting Style to both 2014 SRD catalogs. Offer
+  its reaction only with a shield, a visible attacker, and another ally within
+  5 feet; resolve the attack with the correct combined d20 mode and spend the
+  player's reaction once.
+- [x] Add an authored terminal attack on the courtyard partner and verify the
+  stable-ID HP update in the rendered combat panel. Register exact content
+  predecessors for tactical-demo 0.1.8.
+- [ ] Add reaction decline, Protection use, and save/resume coverage at the
+  pending reaction prompt.
+- [x] Run deterministic core and TUI tests, strict content validation, and the
+  locked workspace verification suite.
 
 ## Survival and surrender objectives — 2026-12-20
 

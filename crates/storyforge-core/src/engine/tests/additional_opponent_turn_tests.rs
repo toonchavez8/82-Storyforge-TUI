@@ -1,9 +1,10 @@
 //! Multi-opponent response order, movement, damage, and continuation coverage.
 
 use crate::{
-    CombatAction, CombatState, CombatTarget, DiceGroup, DiceRoll, DiceRollRequest,
-    DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameCommand,
-    GameEvent, LootRules, OpponentId, PendingEnemyAttack, RollMode, apply_events_with_magic_rules,
+    AllyId, BattlefieldDefinition, CombatAction, CombatState, CombatTarget, DiceGroup, DiceRoll,
+    DiceRollRequest, DuelAllyDefinition, DuelCreatureKind, DuelOpponent, DuelOpponentAttack,
+    DuelOpponentDefinition, GameCommand, GameEvent, LootRules, OpponentId, PendingEnemyAttack,
+    RollMode, apply_events_with_magic_rules,
 };
 use rand::SeedableRng;
 
@@ -174,6 +175,77 @@ fn response_moves_and_attacks_each_living_opponent_in_authored_order() {
         ron::from_str(&saved).expect("response event log should resume");
     assert_eq!(restored.combat, replayed.combat);
     assert_eq!(restored.event_log, replayed.event_log);
+}
+
+#[test]
+fn primary_opponent_attacks_the_authored_ally_and_saves_the_result() {
+    let mut engine = super::weapon_strike_engine(5, 237, false);
+    let mut setup = engine.state().combat.as_ref().unwrap().setup.clone();
+    setup.enemy_attack_bonus = 100;
+    setup.enemy_basic_attack_damage_type = Some(Box::new(
+        crate::ContentId::new("core.damage.bludgeoning").unwrap(),
+    ));
+    setup.enemy_damage = DiceRollRequest {
+        label: "primary opponent damage".to_owned(),
+        dice: vec![DiceGroup { count: 1, sides: 4 }],
+        modifier: 0,
+        mode: RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    setup.battlefield = Some(BattlefieldDefinition {
+        allies: vec![DuelAllyDefinition {
+            id: AllyId(73),
+            name: "Courtyard partner".to_owned(),
+            hit_points: 8,
+            armor_class: 5,
+            position_feet: 5,
+        }],
+        enemy_attack_target: Some(AllyId(73)),
+        ..BattlefieldDefinition::default()
+    });
+    engine.state.combat = Some(CombatState::from_setup(setup));
+    engine.state.combat.as_mut().unwrap().bonus_action_used = true;
+    let before = engine.state().clone();
+
+    let events = engine.dispatch(GameCommand::CombatAction {
+        action: CombatAction::EndTurn,
+    });
+
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAttackResolved {
+                attacker: crate::CombatActor::Enemy,
+                target: Some(CombatTarget::Ally(AllyId(73))),
+                hit: true,
+                ..
+            }
+        )),
+        "{events:#?}"
+    );
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatDamageApplied {
+                target: CombatTarget::Ally(AllyId(73)),
+                amount,
+                remaining_hp,
+                ..
+            } if *amount > 0 && *remaining_hp < 8
+        )),
+        "{events:#?}"
+    );
+    assert!(engine.state().combat.as_ref().unwrap().allies[0].hit_points < 8);
+
+    let mut replayed = before;
+    replay(&engine, &mut replayed, &events);
+    assert_eq!(replayed.combat, engine.state().combat);
+    let serialized = ron::ser::to_string(engine.state()).expect("combat state should save");
+    let restored: crate::GameState =
+        ron::from_str(&serialized).expect("combat state should resume");
+    assert_eq!(restored.combat, engine.state().combat);
 }
 
 #[test]

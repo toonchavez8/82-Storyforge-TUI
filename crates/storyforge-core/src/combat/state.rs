@@ -359,6 +359,24 @@ pub struct ConcentrationSave {
 }
 
 impl CombatState {
+    /// Returns the authored target for the primary opponent's basic attack.
+    ///
+    /// A configured ally target remains stable across saves, then falls back
+    /// to the player after that ally reaches 0 hit points.
+    #[must_use]
+    pub fn enemy_attack_target(&self) -> CombatTarget {
+        self.setup
+            .battlefield
+            .as_ref()
+            .and_then(|field| field.enemy_attack_target)
+            .filter(|id| {
+                self.allies
+                    .iter()
+                    .any(|ally| ally.id == *id && ally.hit_points > 0)
+            })
+            .map_or(CombatTarget::Player, CombatTarget::Ally)
+    }
+
     /// Creates runtime state from content-authored duel setup.
     #[must_use]
     pub fn from_setup(setup: DuelSetup) -> Self {
@@ -449,6 +467,13 @@ impl CombatState {
                         opponent.effective_life_state()
                     });
             }
+            CombatTarget::Ally(id) => {
+                return self
+                    .allies
+                    .iter()
+                    .find(|ally| ally.id == id)
+                    .map_or(CombatLifeState::Downed, DuelAllyState::effective_life_state);
+            }
         };
         match (hit_points > 0, saved_state) {
             (true, _) => CombatLifeState::Conscious,
@@ -469,6 +494,11 @@ impl CombatState {
                     .find(|opponent| opponent.id == id)
                 {
                     opponent.life_state = Some(life_state);
+                }
+            }
+            CombatTarget::Ally(id) => {
+                if let Some(ally) = self.allies.iter_mut().find(|ally| ally.id == id) {
+                    ally.life_state = Some(life_state);
                 }
             }
         }
@@ -506,6 +536,20 @@ impl CombatState {
                         .iter()
                         .find(|opponent| opponent.id == id)
                         .map(|opponent| opponent.position_feet)
+                }),
+            CombatTarget::Ally(id) => self
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.positions.get(&BattlefieldActor::Ally(id)))
+                .copied()
+                .or_else(|| {
+                    self.setup
+                        .battlefield
+                        .as_ref()?
+                        .allies
+                        .iter()
+                        .find(|ally| ally.id == id)
+                        .map(|ally| ally.position_feet)
                 }),
         }
     }

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{BattlefieldDefinition, Cover};
+use super::{AllyId, BattlefieldDefinition, Cover};
 use super::{DuelOpponentDefinition, OpponentId};
 use crate::{ContentId, DiceRollRequest, ItemInstance};
 
@@ -30,6 +30,8 @@ pub enum CombatTarget {
     Enemy,
     /// An additional encounter opponent with a stable identity.
     AdditionalOpponent(OpponentId),
+    /// An encounter-local ally with a stable identity.
+    Ally(AllyId),
 }
 
 /// Life state for a duel participant at the current hit-point total.

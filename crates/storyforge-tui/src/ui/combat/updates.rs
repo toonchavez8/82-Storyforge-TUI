@@ -111,6 +111,7 @@ pub(in crate::ui) fn recent_combat_updates(
                     storyforge_core::CombatTarget::AdditionalOpponent(id) => {
                         format!("Opponent {}", id.0)
                     }
+                    storyforge_core::CombatTarget::Ally(id) => format!("Ally {}", id.0),
                 },
                 amount,
                 remaining_hp

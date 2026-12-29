@@ -39,6 +39,7 @@ pub(in crate::ui) fn spell_condition_event_line(
                     CombatTarget::Player => "You".to_owned(),
                     CombatTarget::Enemy => "Opponent".to_owned(),
                     CombatTarget::AdditionalOpponent(id) => format!("Opponent {}", id.0),
+                    CombatTarget::Ally(id) => format!("Ally {}", id.0),
                 };
                 if is_persistent_form(definition) {
                     return Some(format!("{target} gained {title} (until restored)"));

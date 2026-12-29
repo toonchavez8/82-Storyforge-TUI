@@ -176,6 +176,9 @@ pub(super) fn validate_opponent_spell_target(
             .iter()
             .find(|opponent| opponent.id == id)
             .map(|opponent| opponent.targeting),
+        CombatTarget::Ally(_) => {
+            return Err("this spell can only target a duel opponent".to_owned());
+        }
         CombatTarget::Player => None,
     };
     if spell_target_allows_opponent(

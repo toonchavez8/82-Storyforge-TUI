@@ -275,7 +275,7 @@ fn target_armor_class(
             .iter()
             .find(|opponent| opponent.id == id)
             .map(|opponent| opponent.armor_class),
-        CombatTarget::Player => None,
+        CombatTarget::Player | CombatTarget::Ally(_) => None,
     }
     .ok_or_else(|| "the selected Cleave target is not an opponent".to_owned())?;
     duel_armor_class(base_ac, combat, catalog, target)
@@ -427,6 +427,6 @@ fn target_hit_points(combat: &crate::CombatState, target: CombatTarget) -> i32 {
             .iter()
             .find(|opponent| opponent.id == id)
             .map_or(0, |opponent| opponent.hit_points.max(0)),
-        CombatTarget::Player => 0,
+        CombatTarget::Player | CombatTarget::Ally(_) => 0,
     }
 }

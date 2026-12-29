@@ -132,7 +132,7 @@ pub(super) fn opponent_is_living(state: &GameState, target: CombatTarget) -> boo
             .additional_opponents
             .iter()
             .any(|opponent| opponent.id == id && opponent.hit_points > 0),
-        CombatTarget::Player => false,
+        CombatTarget::Player | CombatTarget::Ally(_) => false,
     }
 }
 

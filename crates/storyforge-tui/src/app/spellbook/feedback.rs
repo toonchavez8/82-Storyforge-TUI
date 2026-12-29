@@ -341,6 +341,21 @@ impl App {
                     || format!("Opponent {}", id.0),
                     |opponent| opponent.name.clone(),
                 ),
+            CombatTarget::Ally(id) => self
+                .engine
+                .state()
+                .combat
+                .as_ref()
+                .and_then(|combat| {
+                    combat
+                        .setup
+                        .battlefield
+                        .as_ref()?
+                        .allies
+                        .iter()
+                        .find(|ally| ally.id == id)
+                })
+                .map_or_else(|| format!("Ally {}", id.0), |ally| ally.name.clone()),
         }
     }
 

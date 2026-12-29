@@ -179,7 +179,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     .iter()
                     .find(|opponent| opponent.id == id)
                     .map_or(0, |opponent| opponent.hit_points),
-                CombatTarget::Player => 0,
+                CombatTarget::Player | CombatTarget::Ally(_) => 0,
             }
             .max(0);
             let mut target_defeated = false;
@@ -228,7 +228,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                         .iter()
                         .find(|opponent| opponent.id == id)
                         .map(|opponent| opponent.armor_class),
-                    CombatTarget::Player => None,
+                    CombatTarget::Player | CombatTarget::Ally(_) => None,
                 };
                 let Some(target_base_ac) = target_base_ac else {
                     return rejected_command(

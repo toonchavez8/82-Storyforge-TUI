@@ -281,7 +281,7 @@ pub(super) fn weapon_strike_replay_context<'rules>(
             .iter()
             .find(|opponent| opponent.id == id)
             .map(|opponent| opponent.armor_class),
-        CombatTarget::Player => None,
+        CombatTarget::Player | CombatTarget::Ally(_) => None,
     }?;
     let target_ac = duel_armor_class(target_base_ac, combat, ruleset_catalog, target).ok()?;
     Some(WeaponStrikeReplayContext {

@@ -110,7 +110,7 @@ pub(super) fn within_melee_duel_range_at_target(
     target: CombatTarget,
 ) -> bool {
     let distance_feet = match target {
-        CombatTarget::Player => None,
+        CombatTarget::Player | CombatTarget::Ally(_) => None,
         CombatTarget::Enemy => combat.setup.opponent.map(|opponent| opponent.distance_feet),
         CombatTarget::AdditionalOpponent(id) => combat
             .setup
@@ -226,7 +226,7 @@ pub(super) fn within_weapon_duel_range_at_target(
     target: CombatTarget,
 ) -> bool {
     let distance_feet = match target {
-        CombatTarget::Player => None,
+        CombatTarget::Player | CombatTarget::Ally(_) => None,
         CombatTarget::Enemy => combat.setup.opponent.map(|opponent| opponent.distance_feet),
         CombatTarget::AdditionalOpponent(id) => combat
             .setup

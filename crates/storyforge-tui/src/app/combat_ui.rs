@@ -64,6 +64,12 @@ impl App {
                 .iter()
                 .find(|opponent| opponent.id == id)
                 .map_or_else(|| "opponent".to_owned(), |opponent| opponent.name.clone()),
+            CombatTarget::Ally(id) => combat
+                .setup
+                .battlefield
+                .as_ref()
+                .and_then(|field| field.allies.iter().find(|ally| ally.id == id))
+                .map_or_else(|| format!("ally {}", id.0), |ally| ally.name.clone()),
         }
     }
 

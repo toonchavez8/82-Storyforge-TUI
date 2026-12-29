@@ -47,7 +47,9 @@ fn can_observe_target(state: &GameState, ruleset: &RulesetCatalog, target: Comba
                     .iter()
                     .any(|opponent| opponent.id == id && opponent.hit_points > 0)
         }
-        CombatTarget::Enemy | CombatTarget::Player => false,
+        // Ally definitions do not declare independent visibility. Foresight
+        // cannot be planned against them until encounter content can author it.
+        CombatTarget::Enemy | CombatTarget::Player | CombatTarget::Ally(_) => false,
     };
     combat.outcome.is_none()
         && target_is_visible

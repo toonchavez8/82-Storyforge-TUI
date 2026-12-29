@@ -207,6 +207,7 @@ impl CombatState {
                 BattlefieldActor::Player,
                 BattlefieldActor::AdditionalOpponent(id),
             ),
+            CombatTarget::Ally(id) => (BattlefieldActor::Opponent, BattlefieldActor::Ally(id)),
         };
         self.cover_between_actors(&from, &to)
     }

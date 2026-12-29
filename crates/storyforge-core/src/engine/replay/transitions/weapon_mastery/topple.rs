@@ -127,7 +127,7 @@ fn attack_context_is_valid(
                     .additional_opponents
                     .iter()
                     .any(|opponent| opponent.id == id && opponent.hit_points > 0),
-                CombatTarget::Player => false,
+                CombatTarget::Player | CombatTarget::Ally(_) => false,
             }
     });
     no_duplicate_topple && selected_weapon && weapon_matches && active_combat

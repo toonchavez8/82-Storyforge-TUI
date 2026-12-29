@@ -348,6 +348,7 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
                 CombatTarget::Player => "Player".to_owned(),
                 CombatTarget::Enemy => "Enemy".to_owned(),
                 CombatTarget::AdditionalOpponent(id) => format!("Opponent {}", id.0),
+                CombatTarget::Ally(id) => format!("Ally {}", id.0),
             },
             amount,
             remaining_hp
@@ -442,6 +443,7 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
                 "Opponent {} spent its action to remove {condition_title}",
                 id.0
             ),
+            CombatTarget::Ally(id) => format!("Ally {} removed {condition_title}", id.0),
         },
         GameEvent::CombatEnded { outcome, .. } => format!(
             "Duel ended: {}",

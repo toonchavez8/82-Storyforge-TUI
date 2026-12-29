@@ -1631,6 +1631,7 @@ struct ResolvedMovementCondition {
 struct EnemyAttackRoll {
     roll: DiceRoll,
     target_ac: u8,
+    target: CombatTarget,
 }
 
 #[derive(Clone, Copy)]
@@ -2747,6 +2748,7 @@ mod tests {
         let definition = crate::BattlefieldDefinition {
             cover_areas: Vec::new(),
             allies: Vec::new(),
+            enemy_attack_target: None,
             tactics: Some(crate::TacticalDefinition {
                 counters: Vec::new(),
                 boss: None,
@@ -3839,6 +3841,7 @@ mod tests {
         crate::BattlefieldDefinition {
             cover_areas: vec![],
             allies: Vec::new(),
+            enemy_attack_target: None,
             tactics: Some(crate::TacticalDefinition {
                 zones: vec![
                     crate::TacticalZone {
@@ -14915,6 +14918,7 @@ mod tests {
         let definition = crate::BattlefieldDefinition {
             cover_areas: Vec::new(),
             allies: Vec::new(),
+            enemy_attack_target: None,
             tactics: Some(crate::TacticalDefinition {
                 counters: vec![crate::CounterDefinition {
                     id: ContentId::new("test.counter.focus").unwrap(),

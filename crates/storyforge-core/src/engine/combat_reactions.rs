@@ -420,6 +420,7 @@ pub(super) fn append_pending_enemy_attack_resolution(
             state,
             ruleset_catalog,
             rolled_damage,
+            CombatTarget::Player,
             player.hp,
             rng,
         )?;

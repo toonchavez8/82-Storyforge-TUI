@@ -83,6 +83,7 @@ pub(in crate::ui) fn hostile_spell_reaction_choices(
                     );
                 format!("Redirect to {name}")
             }
+            CombatTarget::Ally(id) => format!("Redirect to ally {}", id.0),
         }));
     }
     if let Some(options) = app.pending_hostile_spell_interruption_options() {

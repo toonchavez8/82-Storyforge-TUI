@@ -50,6 +50,12 @@ pub(crate) fn validate_stabilize_target(
                         | crate::DuelCreatureKind::Boggart
                 )
             }),
+        // Encounter allies represent participating living characters.
+        CombatTarget::Ally(id) => combat
+            .setup
+            .battlefield
+            .as_ref()
+            .is_some_and(|field| field.allies.iter().any(|ally| ally.id == id)),
     };
     if !living_being {
         return Err("the selected target is not a living being".to_owned());
