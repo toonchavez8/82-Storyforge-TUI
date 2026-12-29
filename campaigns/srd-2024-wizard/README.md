@@ -120,13 +120,15 @@ For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
 cargo run -p storyforge-tui -- play --pack target/longstrider-playtest
 ```
 
-Enter the practice circle and get the Practice Echo within five feet. Open the
+Enter the practice circle. In the Actions panel, press Down until **Move
+closer (to 5 ft)** is selected, then press Enter. This spends 25 feet of
+movement and brings the Practice Echo from 30 feet to touch range. Open the
 spellbook with `p`, select **Longstrider**, and press `z`. Use the right arrow
-to choose a second-level slot. Press Tab to highlight another legal creature,
-then Space to add it to the cast. The preview lists the selected creatures;
-press Enter to cast. One slot affects both targets. Quit and reopen the same
-directory to verify the conditions resume. Core coverage checks the speed
-increase and replay for both targets.
+to choose a second-level slot. Press Tab to highlight Ada, then Space to add
+her to the cast. Confirm the preview names both creatures and press Enter.
+Check that the combat panel shows Longstrider on the Practice Echo and Ada and
+that one second-level slot was spent. Quit and reopen the same directory; both
+conditions and the slot count should resume.
 
 The current terminal flow supports the player and in-range duel opponents for
 this condition spell. Additional-target casts do not combine with free casts,

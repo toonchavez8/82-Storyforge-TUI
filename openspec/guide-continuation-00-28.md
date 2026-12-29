@@ -1113,8 +1113,10 @@ per-cast target list while defaulting schema-11 events to one target. Longstride
 gains one additional target per slot above 1st. The spellbook selects distinct
 legal targets for one cast; core validates and replays each condition and spends
 one slot. The TUI test casts on two targets, saves, resumes, and confirms both
-conditions. The close-range manual terminal check remains open. The natural
-level-20 spellbook gate remains open.
+conditions. The manual terminal route moved the Practice Echo from 30 feet to
+5, cast on the Echo and Ada with one second-level slot, then quit and resumed
+with both 600-round conditions and the slot count intact. The natural level-20
+spellbook gate remains open.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

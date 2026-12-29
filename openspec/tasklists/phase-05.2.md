@@ -775,8 +775,9 @@ spell catalog are still open.
 - [x] Cover target limits, duplicate rejection, one-slot spending, per-target
   conditions, event replay, schema-11 defaults, exact migrations, and the TUI
   cast/save/resume flow.
-- [ ] Play the documented close-range terminal route and inspect both timed
-  conditions after save and resume.
+- [x] Play the documented close-range terminal route: move the Practice Echo
+  from 30 feet to 5, cast at second level on the Echo and Ada, spend one slot,
+  then quit and resume with both 600-round conditions and the slot count intact.
 
 Source: [SRD 5.2.1, Longstrider (page 145)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=145).
 Standalone SRD `.1.52` accepts exact `.1.51` saves; embedded Wizard ruleset

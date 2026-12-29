@@ -4142,3 +4142,25 @@ standalone ruleset
 `54197c555b3e70488844450a7d8e6e0955f609f8032507c5446329f45e3aa421`, embedded
 ruleset `60c8b1a55e819390f8ea552da23015d9d9f383581db78ee19d11684064c0228f`, and
 campaign `a9bfa5b91bd41b9887e6ab5625315179ea40b69532692863d238f946e1b9968e`.
+
+## 2024 Wizard Longstrider upcast targets — 2026-12-29
+
+SRD 5.2.1 grants one extra creature for each slot level above 1st. The
+spellbook uses Tab and Space to select legal distinct targets, and a single
+second-level slot applies the timed condition to both. Replay validates each
+target/effect pair before spending the slot. Save schema 12 stores extra target
+IDs and defaults schema-11 cast events to one target. Standalone and embedded
+rulesets advanced to `.1.52` and `.1.48`; campaign `.1.18` accepts exact `.1.17`
+predecessor saves. The current standalone, embedded, and campaign fingerprints
+are recorded in the Phase 23 handoff.
+
+Focused core, content, migration, schema, and TUI save/resume tests pass. The
+full all-feature suite passes, including the Windows accessibility snapshot
+and all 107 transcript playthroughs. Strict 2024 SRD and Wizard campaign
+validation report zero diagnostics; Academy doctor reports `ok`. In the
+interactive terminal, the Practice Echo moved from 30 feet to 5, then the
+second-level cast applied `Longstrider (600 rounds)` to both the Echo and Ada
+while spending one slot. After quit and relaunch, both conditions and the
+remaining slot count were visible. Free casts, Metamagic, ally targets, and
+mixed effects remain outside this slice; natural level-20 spellbook
+progression remains open.

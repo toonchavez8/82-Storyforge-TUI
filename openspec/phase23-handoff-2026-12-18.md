@@ -860,4 +860,6 @@ and Wizard campaign to `.1.18`. Exact predecessors `.1.51`, `.1.47`, and `.1.17`
 remain migratable. Save schema 12 stores extra target IDs; schema-11 cast events
 deserialize with no extra targets. Focused core and TUI tests cover duplicate
 rejection, one-slot spending, both timed conditions, replay, schema migration,
-and save/resume. The close-range manual terminal playthrough remains open.
+and save/resume. The manual terminal route moved the Practice Echo from 30 feet
+to 5, added Ada as the second target, spent one second-level slot, and resumed
+with both 600-round conditions and the remaining slot count intact.
