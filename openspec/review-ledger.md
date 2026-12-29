@@ -4093,3 +4093,14 @@ includes the Windows accessibility snapshot and all 107 terminal transcripts.
 Strict 2014/2024 standalone and Wizard campaign validation reports zero
 diagnostics; both Wizard doctor checks report `ok`. Current ruleset and
 campaign fingerprints are recorded in the Phase 23 handoff.
+
+## 2024 Wizard natural spellbook progression audit — 2026-12-29
+
+The embedded 2024 Wizard catalog contains 24 leveled spells plus four
+cantrips. The class table requires 40 known leveled spells at level 18 and 44
+at level 20. The existing Spell Mastery and Signature Spells fixtures use
+reduced spellbooks, so they do not prove the authored catalog can support a
+normal progression. Phase 5.2 now requires a deterministic tier-eligible path
+through both levels, capstone choices, and save/resume. No new spell content or
+code changed in this audit; the guide and OpenSpec acceptance criteria were
+updated from the current catalog and progression data.

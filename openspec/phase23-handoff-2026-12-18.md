@@ -802,3 +802,13 @@ terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014, and D&D 2024
 validation reported no diagnostics; Academy doctor reported `ok`; core rustdoc
 generated without warnings. The broad guide and maintainability goals remain
 active.
+
+## 2024 Wizard catalog capacity audit — 2026-12-29
+
+The embedded 2024 Wizard pack contains 28 spell entries: four cantrips and
+24 leveled spells. Its class progression requires 40 known leveled spells at
+level 18 and 44 at level 20. The synthetic capstone fixtures consequently do
+not demonstrate natural progression. Phase 5.2 now has explicit acceptance
+criteria for learning six spells at level 1 and two per level through 20 from
+source-backed, tier-eligible spell entries, followed by Spell Mastery and
+Signature Spells, save, and resume checks. The catalog work remains open.

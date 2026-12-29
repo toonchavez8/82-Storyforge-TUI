@@ -723,6 +723,26 @@ All 1,715 workspace tests and strict verification gates passed.
 The terminal transcript selected both spells
 and confirmed them after resume.
 
+### Natural spellbook progression acceptance
+
+The embedded 2024 Wizard catalog currently contains 28 spells: four
+cantrips and 24 leveled spells. Its class progression requires 40 known
+spells at level 18 and 44 at level 20. The current catalog therefore cannot
+support a normal Wizard spell-learning path to either capstone.
+
+- [ ] Add source-backed Wizard spells and supported effects so a deterministic
+  character can learn six leveled spells at level 1, then two at each level
+  through level 20, reaching 40 at level 18 and 44 at level 20.
+- [ ] Check each level-up against the highest spell level available at that
+  class level; do not use synthetic spell IDs or repeat a known spell.
+- [ ] Complete the same playthrough with Spell Mastery at level 18 and two
+  distinct eligible Signature Spells at level 20.
+- [ ] Test the full authored catalog and level-up path, then save, resume, and
+  confirm both capstone choices and prepared-spell state.
+
+The count is a necessary gate, not a substitute for tier-by-tier eligibility:
+the progression test must prove each spell can be learned when selected.
+
 ## 2024 Wizard Dispel Magic - 2026-12-22
 
 - [x] Add level-three Dispel Magic to the 2024 Wizard spellbook catalog.

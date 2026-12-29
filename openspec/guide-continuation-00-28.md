@@ -1080,6 +1080,18 @@ independent slot-free casts that recover on a short or long rest. The terminal
 fixture exercises selection and resume. The full spell catalog for natural
 level-20 progression remains open.
 
+## 2024 Wizard natural spellbook progression audit - 2026-12-29
+
+The embedded 2024 Wizard catalog contains 24 leveled spells and four
+cantrips. The class progression requires 40 known leveled spells at level 18
+and 44 at level 20, so the reduced Spell Mastery and Signature Spells fixtures
+do not prove natural progression. The OpenSpec now requires a source-backed,
+tier-eligible playthrough that learns six spells at level 1 and two at each
+later level, reaches both totals, and saves and resumes with the capstone
+choices intact. This capacity audit does not close the catalog expansion.
+The source spell list and details are in the
+[SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+
 ## 2024 Wizard Dispel Magic - 2026-12-22
 
 Phase 5.2 now resolves Dispel Magic against all modeled ongoing spell conditions
