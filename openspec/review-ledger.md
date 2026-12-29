@@ -3899,3 +3899,24 @@ condition after resume. Formatting, locked workspace check, strict Clippy, and
 the complete all-features workspace suite pass. Strict Academy and W&W
 validation and Academy doctor report no diagnostics. Temporary indifference
 and its source-defined break triggers remain open under the [Phase 6 tasklist](tasklists/phase-06.md).
+
+## 2024 Fighter Tactical Mind — 2026-12-29
+
+The standalone SRD and isolated Fighter ruleset are `0.1.46`. Fighter level 2
+grants Tactical Mind; `T` adds a replayed d10 to the latest failed active check.
+Second Wind is charged only when the adjusted check succeeds. The exact `.1.45`
+ruleset predecessor is registered, and a Fighter campaign save migration test
+confirms the ruleset fingerprint update with save schema 11 unchanged.
+
+Verification passed: formatting check, locked workspace check, strict Clippy,
+and the all-features workspace suite (852 core, 347 content, 588 TUI, 107
+transcript tests; pre-existing ignored terminal budget tests remain ignored).
+Strict Fighter campaign validation reports 5 scenes and
+zero diagnostics; strict 2024 SRD validation reports 122 options and zero
+diagnostics. Fighter doctor reports `ok`. Strict Academy validation reports 20
+scenes with zero diagnostics, Wands & Wizards ruleset validation reports zero
+diagnostics, and Academy doctor reports `ok`.
+
+The manual level-two terminal use and resume check remains open in the Phase
+5.2 tasklist. The old accessibility snapshot failure is already fixed by
+`bccf72b`; its focused test passes on this Windows checkout.

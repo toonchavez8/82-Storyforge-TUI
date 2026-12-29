@@ -158,6 +158,8 @@ impl App {
 
             UiAction::UseMagicalAdrenaline => self.dispatch_magical_adrenaline(),
 
+            UiAction::UseTacticalMind => self.dispatch_tactical_mind(),
+
             UiAction::OpenHelp => self.screen = Screen::Help,
 
             UiAction::NextTheme => {

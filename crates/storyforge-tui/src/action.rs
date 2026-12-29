@@ -148,6 +148,8 @@ pub enum UiAction {
     ShortRest,
     /// Use Magical Adrenaline as a duel bonus action.
     UseMagicalAdrenaline,
+    /// Use Tactical Mind on the latest failed ability check.
+    UseTacticalMind,
     OpenHelp,
     Quit,
     None,
@@ -244,6 +246,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('r') => Self::Rest,
             KeyCode::Char('R') => Self::ShortRest,
             KeyCode::Char('M') => Self::UseMagicalAdrenaline,
+            KeyCode::Char('T') => Self::UseTacticalMind,
             KeyCode::Char('?') => Self::OpenHelp,
             KeyCode::Char('q') => Self::Quit,
             _ => Self::None,

@@ -1701,6 +1701,7 @@ mod tests {
     mod srd_2024_campaign_fixture;
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
+    mod srd_2024_fighter_tactical_mind;
     mod srd_2024_weapon_mastery;
     mod thrown_weapon;
     mod two_weapon_fighting;
@@ -25412,7 +25413,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                45
+                46
             } else {
                 40
             };

@@ -161,7 +161,7 @@ const SRD_2014: [(&str, &str); 40] = [
     ),
     ("0.1.39", SRD_2014_WIZARD_PREVIOUS_RULESET),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 45] = [
+pub(crate) const SRD_2024: [(&str, &str); 46] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -341,6 +341,10 @@ pub(crate) const SRD_2024: [(&str, &str); 45] = [
     (
         "0.1.44",
         "ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c",
+    ),
+    (
+        "0.1.45",
+        "c7079d39208a14ceb7fb86f90e18caa78e4245e8dc628b7c420fc6ceba1fe2a8",
     ),
 ];
 
@@ -566,8 +570,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.45",
-            "c7079d39208a14ceb7fb86f90e18caa78e4245e8dc628b7c420fc6ceba1fe2a8",
+            "0.1.46",
+            "77834d51c4584668c139b6a8de3d5223c9f56bf84b56dcad12006f548c91621f",
         ),
         _ => return None,
     };

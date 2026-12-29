@@ -153,6 +153,7 @@ pub(super) fn validate_effects(
             | AtomicEffect::GrantGrappleTakedown
             | AtomicEffect::GrantGrappleDisarm
             | AtomicEffect::ClassHealing { .. }
+            | AtomicEffect::TacticalMind { .. }
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::RerollLowHitDice
             | AtomicEffect::MinimumHitDieHealing { .. }

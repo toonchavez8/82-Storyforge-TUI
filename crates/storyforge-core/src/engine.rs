@@ -42,6 +42,8 @@ mod class_healing;
 mod short_rest_hit_dice;
 #[path = "short_rest_spell_exchange.rs"]
 mod short_rest_spell_exchange;
+#[path = "tactical_mind.rs"]
+mod tactical_mind;
 
 #[path = "companion_combat.rs"]
 mod companion_combat;
@@ -723,6 +725,11 @@ impl GameEngine {
     #[must_use]
     pub fn duel_class_healing_options(&self) -> Vec<(u16, &str)> {
         class_healing::options(&self.state, &self.ruleset_catalog)
+    }
+    /// Available Tactical Mind features for the most recent failed active check.
+    #[must_use]
+    pub fn tactical_mind_options(&self) -> Vec<(u16, &str)> {
+        tactical_mind::options(&self.state, &self.ruleset_catalog)
     }
     /// Returns whether a visible duel opponent can be targeted with Foresight.
     #[must_use]
@@ -7397,9 +7404,13 @@ mod tests {
                     maximum,
                 },
                 AtomicEffect::ClassHealing {
-                    class,
+                    class: class.clone(),
                     resource: resource.clone(),
                     die_sides: 10,
+                },
+                AtomicEffect::TacticalMind {
+                    class,
+                    resource: resource.clone(),
                 },
             ],
         });
@@ -7492,6 +7503,167 @@ mod tests {
             Some(&derived),
         );
         assert_eq!(restored[&resource].current, 2);
+        Ok(())
+    }
+
+    fn failed_check(total: i16, dc: u8, modifier: i8) -> crate::CheckResult {
+        crate::CheckResult {
+            ability: Ability::Intelligence,
+            dc,
+            dice: Some(crate::DiceRoll {
+                request: DiceRollRequest {
+                    label: "test ability check".to_owned(),
+                    dice: vec![DiceGroup {
+                        count: 1,
+                        sides: 20,
+                    }],
+                    modifier: i16::from(modifier),
+                    mode: RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![crate::RolledDie {
+                    sides: 20,
+                    value: 1,
+                    kept: true,
+                }],
+                total,
+            }),
+            roll: 1,
+            modifier,
+            total,
+            success: false,
+        }
+    }
+
+    #[test]
+    fn tactical_mind_spends_second_wind_when_it_turns_failure_into_success()
+    -> Result<(), crate::IdError> {
+        let (mut engine, resource, index) = class_healing_engine()?;
+        engine.state.last_check = Some(failed_check(29, 30, 28));
+        assert_eq!(engine.tactical_mind_options(), vec![(index, "Second Wind")]);
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::UseTacticalMind {
+            feature_index: index,
+        });
+        let [
+            GameEvent::DiceRolled { roll },
+            GameEvent::TacticalMindApplied {
+                previous_resource,
+                current_resource,
+                previous_check,
+                current_check,
+                ..
+            },
+        ] = events.as_slice()
+        else {
+            panic!("unexpected Tactical Mind events: {events:?}");
+        };
+        assert_eq!(
+            roll.request.dice,
+            [DiceGroup {
+                count: 1,
+                sides: 10
+            }]
+        );
+        assert!(!previous_check.success);
+        assert!(current_check.success);
+        assert_eq!(current_check.total, previous_check.total + roll.total);
+        assert_eq!(previous_resource.current, 2);
+        assert_eq!(current_resource.current, 1);
+
+        let mut replayed = before;
+        apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.character, engine.state.character);
+        assert_eq!(replayed.last_check, engine.state.last_check);
+        assert_eq!(replayed.character.unwrap().resources[&resource].current, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn tactical_mind_failure_keeps_the_second_wind_use_and_replays() -> Result<(), crate::IdError> {
+        let (mut engine, resource, index) = class_healing_engine()?;
+        engine.state.last_check = Some(failed_check(0, 30, -1));
+        let before_failure = engine.state().clone();
+        let events = engine.dispatch(GameCommand::UseTacticalMind {
+            feature_index: index,
+        });
+        let [
+            GameEvent::DiceRolled { .. },
+            GameEvent::TacticalMindApplied {
+                current_resource,
+                current_check,
+                ..
+            },
+        ] = events.as_slice()
+        else {
+            panic!("an unsuccessful Tactical Mind check should keep its use: {events:?}");
+        };
+        assert!(!current_check.success);
+        assert_eq!(current_resource.current, 2);
+        let mut replayed_failure = before_failure.clone();
+        apply_events_with_magic_rules(
+            &mut replayed_failure,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed_failure.last_check, engine.state.last_check);
+        assert_eq!(replayed_failure.character, engine.state.character);
+
+        let mut forged_failure = events;
+        if let GameEvent::TacticalMindApplied {
+            current_resource, ..
+        } = &mut forged_failure[1]
+        {
+            current_resource.current -= 1;
+        }
+        let mut rejected_failure = before_failure;
+        apply_events_with_magic_rules(
+            &mut rejected_failure,
+            &forged_failure,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(
+            rejected_failure.character.unwrap().resources[&resource].current,
+            2
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tactical_mind_rejects_a_successful_check_without_advancing_rng() -> Result<(), crate::IdError>
+    {
+        let (mut engine, _, index) = class_healing_engine()?;
+        let mut successful_check = failed_check(30, 30, 29);
+        successful_check.success = true;
+        engine.state.last_check = Some(successful_check);
+        let before_rejected_command = engine.state().clone();
+        let rejected = engine.dispatch(GameCommand::UseTacticalMind {
+            feature_index: index,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(
+            engine.state().rng_counter,
+            before_rejected_command.rng_counter
+        );
+        assert_eq!(engine.state().character, before_rejected_command.character);
         Ok(())
     }
 

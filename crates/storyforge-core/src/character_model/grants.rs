@@ -312,6 +312,7 @@ fn apply_effects(
             | AtomicEffect::GrantGrappleDisarm
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::ClassHealing { .. }
+            | AtomicEffect::TacticalMind { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::IncreaseTaggedSpellLevel { .. }
             | AtomicEffect::ExtendHealingSpellRange

@@ -406,6 +406,24 @@ pub enum GameEvent {
         dice: Option<Box<DiceRoll>>,
     },
 
+    /// Tactical Mind added its die to a failed ability check.
+    TacticalMindApplied {
+        /// Feature that grants Tactical Mind.
+        feature: ContentId,
+        /// Second Wind resource associated with the feature.
+        resource: ContentId,
+        /// Resource value before this check adjustment.
+        previous_resource: crate::CharacterResource,
+        /// Resource value after this check adjustment.
+        current_resource: crate::CharacterResource,
+        /// Failed check before adding the die.
+        previous_check: crate::CheckResult,
+        /// Check after adding the die.
+        current_check: crate::CheckResult,
+        /// Tactical Mind's 1d10 result.
+        roll: Box<DiceRoll>,
+    },
+
     /// A passive scene check used a fixed base of ten.
     PassiveAbilityCheckResolved(CheckResult),
 

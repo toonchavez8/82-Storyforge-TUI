@@ -119,6 +119,22 @@ pub(super) fn validate(
                     missing_reference("class healing granted resource", resource, diagnostics);
                 }
         }
+        AtomicEffect::TacticalMind { class, resource } => {
+            if !allow_feature_passives {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-tactical-mind",
+                    message: "Tactical Mind must be granted by an atomic feature".to_owned(),
+                    path: None,
+                });
+            }
+            if !classes.contains(class.as_str()) {
+                missing_reference("Tactical Mind class", class, diagnostics);
+            }
+            if !resources.contains(resource.as_str()) {
+                missing_reference("Tactical Mind resource", resource, diagnostics);
+            }
+        }
         AtomicEffect::AttackActionAttackCount { attacks } => {
             if !allow_feature_passives {
                 diagnostics.push(Diagnostic {

@@ -356,6 +356,13 @@ pub enum AtomicEffect {
         /// Number of sides on the healing die.
         die_sides: u8,
     },
+    /// Add 1d10 to a failed ability check and spend Second Wind on success.
+    TacticalMind {
+        /// Class that grants this feature.
+        class: ContentId,
+        /// Resource spent only when the check succeeds after the added die.
+        resource: ContentId,
+    },
     /// Allow Healing spells with being-only targets to target beasts.
     ///
     /// This passive is resolved when a known Healing spell targets a visible

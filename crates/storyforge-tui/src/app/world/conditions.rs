@@ -221,6 +221,51 @@ impl App {
             self.creation_message = Some(error.to_string());
         }
     }
+
+    /// Applies Tactical Mind to the most recent failed active check.
+    pub(in crate::app) fn dispatch_tactical_mind(&mut self) {
+        let Some((feature_index, _)) = self.engine.tactical_mind_options().first().copied() else {
+            self.creation_message = Some(
+                "Tactical Mind needs a failed active check and an available Second Wind use."
+                    .to_owned(),
+            );
+            return;
+        };
+        let events = self
+            .engine
+            .dispatch_interactive(GameCommand::UseTacticalMind { feature_index });
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        if let Some(reason) = events.iter().find_map(|event| match event {
+            GameEvent::CommandRejected { reason } => Some(reason.clone()),
+            _ => None,
+        }) {
+            self.creation_message = Some(reason);
+            return;
+        }
+        self.creation_message = events.iter().find_map(|event| match event {
+            GameEvent::TacticalMindApplied {
+                roll,
+                current_check,
+                current_resource,
+                ..
+            } => Some(format!(
+                "Tactical Mind added {}. Check total {}: {}; {} Second Wind uses remain.",
+                roll.total,
+                current_check.total,
+                if current_check.success {
+                    "success"
+                } else {
+                    "failure"
+                },
+                current_resource.current
+            )),
+            _ => None,
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(error.to_string());
+        }
+    }
 }
 
 impl App {

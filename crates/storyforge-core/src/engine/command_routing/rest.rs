@@ -1,5 +1,6 @@
 //! Route rest commands.
 
+use super::super::tactical_mind;
 use super::{
     ChaCha8Rng, CommandRoute, GameCommand, GameState, RuntimeRules, long_rest_cantrip,
     long_rest_mastery, rejected_command, rest, rest_with_preparation, short_rest,
@@ -80,6 +81,9 @@ pub(super) fn route(
         .unwrap_or_else(rejected_command),
         GameCommand::UseMagicalAdrenaline => {
             use_magical_adrenaline(state, runtime_rules.ruleset, rng)
+        }
+        GameCommand::UseTacticalMind { feature_index } => {
+            tactical_mind::resolve(state, runtime_rules.ruleset, *feature_index, rng)
         }
         _ => unreachable!("command routed to the wrong handler"),
     })

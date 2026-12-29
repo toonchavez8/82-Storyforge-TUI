@@ -21,9 +21,9 @@ Push, and Topple; Fighter entry remains gated.
 Formatting, locked workspace check, strict Clippy, and the full all-features
 workspace suite pass. Strict 2014 and 2024 SRD and W&W ruleset validation,
 strict Academy and 2024 Wizard campaign validation, and both campaign doctors
-pass. The CI accessibility snapshot failure shown in the December 23 run is
-already fixed by `3d9f8cf`; `accessibility_layout_snapshots` passed in the
-current full suite. That run also caught a hard-coded predecessor count, now
+pass. The CI accessibility snapshot failure shown in the December 23 run was
+fixed in `bccf72b`; the focused Windows snapshot test passed again in this
+checkout. The run also caught a hard-coded predecessor count, now
 updated from 39 to 40 and covered by the focused XP-upgrade regression.
 
 ### Phase 5.2 spell-target progress — 2026-12-28
@@ -617,3 +617,18 @@ all-features workspace test suite also pass.
 Temporary indifference and its attack, spell-harm, and witnessed friend-harm
 break triggers remain open; Phase 6 / Guide 13 and the broader continuation goal
 remain active.
+
+## 2024 Fighter Tactical Mind — 2026-12-29
+
+The standalone 2024 SRD and isolated Fighter ruleset advance to `0.1.46` with
+the level-two Tactical Mind feature. A failed active check can receive a
+replayable 1d10 bonus; Second Wind is charged only if the new total succeeds.
+The terminal binds `T` and displays the option while the latest active check
+has failed. Save schema 11 is unchanged, and the exact `.1.45` predecessor
+fingerprint is registered and covered by a Fighter campaign migration test.
+
+Core tests cover success and failure, replay, forged resource spending, and
+rejection without RNG or resource mutation. Strict standalone/Fighter
+validation and Fighter doctor report no errors. A manual level-two terminal
+playthrough with save/resume is still pending; continue that check before
+closing this slice. Phase 5.2/5.3 and Phase 6 remain active.

@@ -452,7 +452,8 @@ pub(super) fn handle_command_inner(
         | GameCommand::SpendShortRestHitDie
         | GameCommand::SpendShortRestHitDieOf { .. }
         | GameCommand::ShortRestWithSpellExchange { .. }
-        | GameCommand::UseMagicalAdrenaline => rest::route(state, command, runtime_rules, rng),
+        | GameCommand::UseMagicalAdrenaline
+        | GameCommand::UseTacticalMind { .. } => rest::route(state, command, runtime_rules, rng),
         GameCommand::Item(..)
         | GameCommand::Magic(..)
         | GameCommand::FlexibleCasting { .. }

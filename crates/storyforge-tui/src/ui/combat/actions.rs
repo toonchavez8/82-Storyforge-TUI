@@ -104,6 +104,9 @@ pub(in crate::ui) fn render_combat_actions(
     {
         lines.push("[M] Use Magical Adrenaline bonus action".to_owned());
     }
+    if !app.engine.tactical_mind_options().is_empty() {
+        lines.push("[T] Tactical Mind: add 1d10 to the failed check".to_owned());
+    }
     if app.engine.metamorph_magic_available() {
         lines.push("[A] Metamorph Magic".to_owned());
     }

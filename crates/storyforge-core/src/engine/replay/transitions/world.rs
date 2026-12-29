@@ -3,7 +3,8 @@
 use super::super::super::{
     CombatAction, GameEvent, can_study_creature_tracks, foresight_combat, foresight_pool_size,
     foresight_spell, long_rest_mastery, magic_rules_for_state, plan_cipher_spell_cast, roll_dice,
-    spell_cast_resolution_from_magic_events, valid_hunted_tracking, validate_metamorph_state,
+    spell_cast_resolution_from_magic_events, tactical_mind, valid_hunted_tracking,
+    validate_metamorph_state,
 };
 use super::super::{apply_foresight_event, rng_from_state};
 use super::{ReplayContext, ReplayStep};
@@ -323,6 +324,9 @@ pub(super) fn apply(
                 total: *total,
                 success: *success,
             });
+        }
+        GameEvent::TacticalMindApplied { .. } => {
+            tactical_mind::apply(state, ruleset_catalog, event);
         }
 
         GameEvent::DiceRolled { roll } | GameEvent::DisguiseInspected { roll, .. } => {

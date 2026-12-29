@@ -514,6 +514,9 @@ pub(super) fn render_story_actions(app: &App) -> String {
 }
 
 pub(super) fn append_story_hints(app: &App, lines: &mut Vec<String>) {
+    if !app.engine.tactical_mind_options().is_empty() {
+        lines.push("[T] Tactical Mind: add 1d10 to the failed check".to_owned());
+    }
     if !app.world_action_removable_conditions().is_empty() {
         lines.push("[x] Dismiss a world condition".to_owned());
     }

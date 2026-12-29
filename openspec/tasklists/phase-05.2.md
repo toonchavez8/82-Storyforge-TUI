@@ -794,3 +794,21 @@ opponents. Ordered response turns, the live content-fingerprint migration, the
 paired-echo terminal route, and the separate Cleave extra attack are complete.
 The isolated Cleave setup and terminal route in Guide 05f were validated;
 bundled SRD content keeps Greatclub's source-backed Push property.
+
+## 2024 Fighter Tactical Mind - 2026-12-29
+
+- [x] Add the level-two Tactical Mind feature to the standalone SRD and Fighter
+  ruleset catalogs.
+- [x] Add a deterministic command that adds 1d10 to a failed active check and
+  spends Second Wind only when the updated check succeeds.
+- [x] Validate and replay the check/resource event; reject ineligible checks
+  without spending resources or advancing the random stream.
+- [x] Expose the feature through the terminal `T` shortcut and contextual hint.
+- [x] Register the exact `0.1.45` SRD fingerprint predecessor; verify a Fighter
+  campaign save migrates to `0.1.46` without changing save schema 11.
+- [x] Cover success/failure resource behavior, event replay, terminal shortcut
+  feedback, exact migration, and strict ruleset validation.
+- [ ] Play the isolated level-two Fighter route in a terminal and resume after
+  using Tactical Mind; verify the new check total and remaining Second Wind.
+
+Source: [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48).

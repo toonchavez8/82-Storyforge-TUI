@@ -114,6 +114,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::ExperienceAwarded(..)
             | GameEvent::PassiveAbilityCheckResolved(..)
             | GameEvent::AbilityCheckRolled { .. }
+            | GameEvent::TacticalMindApplied { .. }
             | GameEvent::DiceRolled { .. }
             | GameEvent::DisguiseInspected { .. }
             | GameEvent::SceneEntered { .. } => world::apply(&mut context, index, event),

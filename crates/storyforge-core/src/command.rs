@@ -274,6 +274,12 @@ pub enum GameCommand {
         request: Box<DiceRollRequest>,
     },
 
+    /// Add Tactical Mind's d10 to the latest failed ability check.
+    UseTacticalMind {
+        /// Granted class feature to use.
+        feature_index: u16,
+    },
+
     /// Starts a content-authored one-versus-one duel.
     StartDuel {
         /// Encounter setup to install in game state.
@@ -738,6 +744,7 @@ impl GameCommand {
             Self::ChooseSceneChoiceWithForesight { .. } => "scene-choice-foresight",
             Self::ChooseSceneChoiceWithHeroicInspiration { .. } => "scene-choice-inspiration",
             Self::RollDice { .. } => "roll-dice",
+            Self::UseTacticalMind { .. } => "tactical-mind",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",
             Self::CombatActionAtTarget { .. } => "combat-action-targeted",
