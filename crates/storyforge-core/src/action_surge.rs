@@ -294,6 +294,7 @@ fn command_spell_id(command: &GameCommand) -> Option<&ContentId> {
             _ => None,
         },
         GameCommand::CastSpellAtTarget { spell, .. }
+        | GameCommand::CastSpellAtTargets { spell, .. }
         | GameCommand::CastSpellAtTargetWithForesight { spell, .. }
         | GameCommand::CastFreeSpellAtTarget { spell, .. }
         | GameCommand::CastSpellAtTargetWithMetamagic { spell, .. }

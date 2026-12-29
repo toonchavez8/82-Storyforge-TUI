@@ -73,9 +73,11 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
     let ruleset = &campaign.ruleset;
     let history = super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset)
         .expect("the published 2024 Wizard ruleset has migration history");
-    for (previous_version, previous_campaign_version) in
-        [("0.1.45", "0.1.15"), ("0.1.46", "0.1.16")]
-    {
+    for (previous_version, previous_campaign_version) in [
+        ("0.1.45", "0.1.15"),
+        ("0.1.46", "0.1.16"),
+        ("0.1.47", "0.1.17"),
+    ] {
         let (version, fingerprint) = history
             .iter()
             .find(|(version, _)| *version == previous_version)
@@ -118,8 +120,8 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.17");
-        assert_eq!(envelope.ruleset_version, "0.1.47");
+        assert_eq!(envelope.campaign_version, "0.1.18");
+        assert_eq!(envelope.ruleset_version, "0.1.48");
         assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
@@ -137,10 +139,10 @@ fn standalone_srd_rulesets_register_the_exact_acid_arrow_predecessors() {
         ),
         (
             "dnd-5e-2024-srd",
+            "0.1.52",
+            "a60625e5f28018e0f728fcaf166cd12d8e15f71deb117f7a093fa647a99f659b",
             "0.1.51",
             "54197c555b3e70488844450a7d8e6e0955f609f8032507c5446329f45e3aa421",
-            "0.1.50",
-            "1c763acba356b1dee9efd8d3cabd32f8aab500da52c001dfe754d2c69db69ea6",
         ),
     ] {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../rulesets/{pack}"));

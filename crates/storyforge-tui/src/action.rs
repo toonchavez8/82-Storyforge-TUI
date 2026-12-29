@@ -64,6 +64,9 @@ pub enum UiAction {
     /// Begin casting the selected known ritual spell without a slot.
     CastRitual,
 
+    /// Add or remove the current creature from an upcast spell's target list.
+    ToggleSpellTarget,
+
     /// Open Metamagic choices for the staged spellbook cast.
     OpenMetamagicSelection,
 
@@ -199,6 +202,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('p') => Self::OpenSpellbook,
             KeyCode::Char('z') => Self::CastSpell,
             KeyCode::Char('y') => Self::CastRitual,
+            KeyCode::Char(' ') => Self::ToggleSpellTarget,
             KeyCode::Char('f') => Self::FlexibleCasting,
             KeyCode::Char('g') => Self::OpenMetamagicSelection,
             KeyCode::Char('h') => Self::CycleFierceSpellIncrease,

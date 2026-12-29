@@ -19,6 +19,10 @@ pub struct SpellCasting {
     /// Additional restrictions for an actor target.
     #[serde(default)]
     pub targets: SpellTargets,
+    /// Additional creatures this spell can target per slot level above its
+    /// base spell level. The base cast always targets one creature.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub additional_targets_per_slot_above_base: u8,
     /// Whether the spell's source range is touch. Its normal duel reach is five feet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub touch_range: bool,
@@ -67,6 +71,7 @@ impl Default for SpellCasting {
         Self {
             time: SpellCastingTime::default(),
             targets: SpellTargets::default(),
+            additional_targets_per_slot_above_base: 0,
             touch_range: false,
             save_disadvantage_for: None,
             save_disadvantage_for_kinds: Vec::new(),
@@ -80,6 +85,30 @@ impl Default for SpellCasting {
             somatic_component: true,
         }
     }
+}
+
+impl SpellCasting {
+    /// Maximum targets for a spell cast at the supplied slot level.
+    ///
+    /// Content defines the number of extra targets granted by each slot above
+    /// the spell's base level. Invalid lower slot levels behave as the base
+    /// cast so callers can use this for previews before slot validation.
+    #[must_use]
+    pub const fn maximum_targets_at_slot_level(&self, base_spell_level: u8, slot_level: u8) -> u8 {
+        1_u8.saturating_add(
+            slot_level
+                .saturating_sub(base_spell_level)
+                .saturating_mul(self.additional_targets_per_slot_above_base),
+        )
+    }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if callback accepts a reference"
+)]
+const fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 /// Event that allows a spell to be cast using the caster's reaction.

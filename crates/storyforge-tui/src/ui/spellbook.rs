@@ -203,9 +203,7 @@ pub(super) fn append_spellbook_cast_preview(
     ) {
         lines.push("Casting time: Bonus action".to_owned());
     }
-    if app.spellbook_can_cycle_cast_target() {
-        lines.push("Tab switches target.".to_owned());
-    }
+    append_spellbook_target_preview(app, lines);
     if app.spellbook_can_cycle_area_center() {
         lines.push(
             if let Some(feet) = app.spellbook_cast_area_center_feet_from_player {
@@ -256,4 +254,25 @@ pub(super) fn append_spellbook_cast_preview(
     } else {
         lines.push("Enter casts; Esc returns to the spell list.".to_owned());
     }
+}
+
+fn append_spellbook_target_preview(app: &App, lines: &mut Vec<String>) {
+    if app.spellbook_can_cycle_cast_target() {
+        lines.push("Tab switches target.".to_owned());
+    }
+    if !app.spellbook_can_select_multiple_targets() {
+        return;
+    }
+    let selected = app
+        .spellbook_selected_cast_targets()
+        .iter()
+        .map(|target| app.spellbook_target_name(*target))
+        .collect::<Vec<_>>()
+        .join(", ");
+    lines.push(format!(
+        "Targets {}/{}: {selected}.",
+        app.spellbook_selected_cast_targets().len(),
+        app.spellbook_cast_target_limit()
+    ));
+    lines.push("Space adds or removes the highlighted target.".to_owned());
 }

@@ -30,6 +30,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: None,
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 0,
@@ -38,6 +39,32 @@ pub(super) fn handle_game_targeted_spell_command(
             held_object_target: None,
             object_drop_direction: None,
         },
+        GameCommand::CastSpellAtTargets {
+            spell,
+            slot_level,
+            character_level,
+            targets,
+        } => {
+            let Some((target, additional_targets)) = targets.split_first() else {
+                return rejected_command("a spell cast needs at least one target".to_owned());
+            };
+            TargetedSpellCastRequest {
+                spell: spell.clone(),
+                slot_level: Some(*slot_level),
+                ritual: false,
+                free_cast_resource: None,
+                character_level: *character_level,
+                target: *target,
+                additional_targets: additional_targets.to_vec(),
+                area_center_feet_from_player: None,
+                metamagic_options: Vec::new(),
+                fierce_spell_level_increase: 0,
+                resistant_spell_level_increase: 0,
+                condition_to_remove: None,
+                held_object_target: None,
+                object_drop_direction: None,
+            }
+        }
         GameCommand::CastFreeSpellAtTarget {
             spell,
             resource,
@@ -51,6 +78,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: Some(resource.clone()),
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             metamagic_options: Vec::new(),
             fierce_spell_level_increase: 0,
@@ -72,6 +100,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: None,
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: 0,
@@ -94,6 +123,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: Some(resource.clone()),
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: 0,
@@ -121,6 +151,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: free_cast_resource.clone(),
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: *fierce_spell_level_increase,
@@ -149,6 +180,7 @@ pub(super) fn handle_game_targeted_spell_command(
             free_cast_resource: free_cast_resource.clone(),
             character_level: *character_level,
             target: *target,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: Some(*center_feet_from_player),
             metamagic_options: metamagic_options.clone(),
             fierce_spell_level_increase: *fierce_spell_level_increase,
@@ -216,6 +248,7 @@ pub(super) fn handle_game_ritual_spell_cast(
         free_cast_resource: None,
         character_level,
         target: CombatTarget::Player,
+        additional_targets: Vec::new(),
         area_center_feet_from_player: None,
         metamagic_options: Vec::new(),
         fierce_spell_level_increase: 0,

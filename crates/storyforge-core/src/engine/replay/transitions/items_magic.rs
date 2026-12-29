@@ -8,7 +8,8 @@ use super::super::super::{
     apply_spell_effect_application, break_sustaining_effects_on_cast, magic_rules_for_state,
     player_spell_effects, resolve_flexible_casting, scene_flag_spell_updates,
     shop_location_rejection, should_defer_nonverbal_hostile_spell_condition,
-    spell_damage_feature_dice, targeted_spell_casting_time, validate_forceful_magic_bonus_order,
+    spell_damage_feature_dice, targeted_spell_casting_time, validate_additional_spell_targets,
+    validate_forceful_magic_bonus_order,
 };
 use super::super::{
     apply_combat_condition_resisted_event, apply_hostile_spell_cast_event, consume_free_spell_cast,
@@ -271,6 +272,27 @@ pub(super) fn apply(
             }) else {
                 return ReplayStep::SkipCleanup;
             };
+            if !cast.additional_targets.is_empty() {
+                let Some(spell) = ruleset_catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id == resolution.spell)
+                else {
+                    return ReplayStep::SkipCleanup;
+                };
+                if validate_additional_spell_targets(
+                    state,
+                    ruleset_catalog,
+                    spell,
+                    resolution,
+                    cast.target,
+                    &cast.additional_targets,
+                )
+                .is_err()
+                {
+                    return ReplayStep::SkipCleanup;
+                }
+            }
             let Ok(casting_time) = targeted_spell_casting_time(
                 state,
                 ruleset_catalog,
@@ -294,7 +316,13 @@ pub(super) fn apply(
                 return ReplayStep::SkipCleanup;
             }
             let effects = player_spell_effects(state, ruleset_catalog, &resolution.effects);
-            if effects.len() != cast.applications.len() {
+            let targets = std::iter::once(cast.target)
+                .chain(cast.additional_targets.iter().copied())
+                .collect::<Vec<_>>();
+            let Some(application_count) = effects.len().checked_mul(targets.len()) else {
+                return ReplayStep::SkipCleanup;
+            };
+            if application_count != cast.applications.len() {
                 return ReplayStep::SkipCleanup;
             }
             let forceful_magic_bonus_dice = spell_damage_feature_dice(state, ruleset_catalog);
@@ -317,7 +345,10 @@ pub(super) fn apply(
             let mut valid =
                 consume_free_spell_cast(projected_character, ruleset_catalog, resolution).is_ok()
                     && consume_metamagic_resources(projected_character, resolution).is_ok();
-            for (effect, application) in effects.into_iter().zip(&cast.applications) {
+            let ordered_effects = targets
+                .iter()
+                .flat_map(|target| effects.iter().map(move |effect| (*target, *effect)));
+            for ((target, effect), application) in ordered_effects.zip(&cast.applications) {
                 let defer_hostile_condition = should_defer_nonverbal_hostile_spell_condition(
                     events,
                     event_index,
@@ -349,7 +380,7 @@ pub(super) fn apply(
                     apply_hostile_spell_interruption_application_with_condition_timing(
                         &mut projected,
                         ruleset_catalog,
-                        cast.target,
+                        target,
                         effect,
                         application,
                         cast_source,
@@ -359,7 +390,7 @@ pub(super) fn apply(
                     apply_spell_effect_application(
                         &mut projected,
                         ruleset_catalog,
-                        cast.target,
+                        target,
                         effect,
                         application,
                         false,

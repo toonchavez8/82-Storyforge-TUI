@@ -227,6 +227,77 @@ pub(super) fn validate_opponent_spell_target(
     Err("the opponent does not meet this spell's targeting requirements".to_owned())
 }
 
+pub(super) fn validate_additional_spell_targets(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    spell: &crate::SpellDefinition,
+    resolution: &crate::SpellCastResolution,
+    primary_target: CombatTarget,
+    additional_targets: &[CombatTarget],
+) -> Result<(), String> {
+    if additional_targets.is_empty() {
+        return Ok(());
+    }
+    if spell.casting.additional_targets_per_slot_above_base == 0 {
+        return Err("this spell does not grant additional targets when upcast".to_owned());
+    }
+    if resolution.effects.is_empty()
+        || resolution
+            .effects
+            .iter()
+            .any(|effect| !matches!(effect, SpellEffect::ApplyCondition { .. }))
+    {
+        return Err(
+            "additional-target casting currently supports condition effects only".to_owned(),
+        );
+    }
+
+    let slot_level = resolution.slot_level.unwrap_or(spell.level);
+    let maximum_targets = spell
+        .casting
+        .maximum_targets_at_slot_level(spell.level, slot_level);
+    let selected_target_count = additional_targets.len().saturating_add(1);
+    if selected_target_count > usize::from(maximum_targets) {
+        return Err(format!(
+            "this slot can target at most {maximum_targets} creatures"
+        ));
+    }
+
+    let mut selected_targets = vec![primary_target];
+    for target in additional_targets {
+        if selected_targets.contains(target) {
+            return Err("a creature can only be selected once for this cast".to_owned());
+        }
+        selected_targets.push(*target);
+    }
+
+    let targets = player_spell_targets(state, ruleset, spell)
+        .ok_or_else(|| "the spell's extended range exceeds the supported distance".to_owned())?;
+    for target in selected_targets {
+        match target {
+            CombatTarget::Player if targets.allows_player() => {}
+            CombatTarget::Player => {
+                return Err("this spell cannot target the player".to_owned());
+            }
+            CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_) => {
+                validate_opponent_spell_target(
+                    state,
+                    ruleset,
+                    spell,
+                    target,
+                    slot_level,
+                    state.combat.as_ref(),
+                )?;
+            }
+            CombatTarget::Ally(_) => {
+                return Err("this spell can only target the player or duel opponents".to_owned());
+            }
+        }
+        validate_targeted_spell_effects(state, ruleset, target, &resolution.effects)?;
+    }
+    Ok(())
+}
+
 pub(super) fn targeted_spell_casting_time(
     state: &GameState,
     ruleset: &RulesetCatalog,

@@ -1107,12 +1107,14 @@ darkness, opaque covering, and overlapping-light dispelling remain open.
 Longstrider is now in the standalone 2024 SRD and embedded Wizard catalogs as
 a level-one Transmutation spell. A typed timed condition adds 10 feet to the
 target's speed for 600 duel rounds. Wizard spellbooks and level-one Spell
-Mastery can select it. Rulesets are `.1.51` and `.1.47`; the campaign is
-`.1.17`. Exact predecessor migration is covered, and save schema 11 is
-unchanged. The terminal route casts it on the Wizard and confirms the timed
-condition after resume; core tests verify the resulting movement speed.
-Higher-slot additional targets are not modeled. The natural level-20 spellbook
-gate remains open.
+Mastery can select it. Rulesets are `.1.52` and `.1.48`; the campaign is
+`.1.18`. Exact predecessor migration is covered, and save schema 12 stores the
+per-cast target list while defaulting schema-11 events to one target. Longstrider
+gains one additional target per slot above 1st. The spellbook selects distinct
+legal targets for one cast; core validates and replays each condition and spends
+one slot. The TUI test casts on two targets, saves, resumes, and confirms both
+conditions. The close-range manual terminal check remains open. The natural
+level-20 spellbook gate remains open.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

@@ -78,7 +78,8 @@ mod spell_targeting;
 mod world_conditions;
 use spell_targeting::{
     player_spell_targets, spell_target_allows_opponent, targeted_spell_casting_time,
-    validate_ritual_spell_cast, validate_targeted_spell_cast, validate_targeted_spell_effects,
+    validate_additional_spell_targets, validate_ritual_spell_cast, validate_targeted_spell_cast,
+    validate_targeted_spell_effects,
 };
 pub(crate) use world_conditions::condition_can_live_in_world;
 use world_conditions::{
@@ -11001,6 +11002,7 @@ mod tests {
         if targeted {
             GameEvent::TargetedSpellCast(Box::new(crate::TargetedSpellCast {
                 target: CombatTarget::Enemy,
+                additional_targets: Vec::new(),
                 area_center_feet_from_player: None,
                 condition_to_remove: None,
                 magic_events,
@@ -11398,6 +11400,7 @@ mod tests {
             &[GameEvent::TargetedSpellCast(Box::new(
                 crate::TargetedSpellCast {
                     target: CombatTarget::Enemy,
+                    additional_targets: Vec::new(),
                     area_center_feet_from_player: None,
                     condition_to_remove: None,
                     held_object_target: None,

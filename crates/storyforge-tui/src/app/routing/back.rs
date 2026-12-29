@@ -51,6 +51,7 @@ impl App {
                 self.spellbook_cast_condition = None;
                 self.spellbook_cast_free_resource = None;
                 self.spellbook_cast_slot = None;
+                self.spellbook_multi_targets.clear();
                 self.spellbook_cast_metamagic_options.clear();
                 self.spellbook_cast_fierce_spell_level_increase = 0;
                 self.spellbook_cast_resistant_spell_level_increase = 0;

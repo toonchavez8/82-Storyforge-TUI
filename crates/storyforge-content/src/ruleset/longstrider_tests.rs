@@ -24,6 +24,10 @@ fn srd2024_longstrider_grants_the_source_speed_increase_in_both_packs() {
             .expect("Longstrider is present in both 2024 SRD spell catalogs");
         assert_eq!(spell.level, 1);
         assert_eq!(spell.school, "Transmutation");
+        assert_eq!(spell.casting.additional_targets_per_slot_above_base, 1);
+        assert_eq!(spell.casting.maximum_targets_at_slot_level(1, 1), 1);
+        assert_eq!(spell.casting.maximum_targets_at_slot_level(1, 2), 2);
+        assert_eq!(spell.casting.maximum_targets_at_slot_level(1, 9), 9);
         assert_eq!(
             spell.casting.targets,
             SpellTargets::CreatureWithin { feet: 5 }
@@ -71,4 +75,25 @@ fn srd2024_longstrider_grants_the_source_speed_increase_in_both_packs() {
             .expect("the level-one Spell Mastery category exists");
         assert!(mastery.options.contains(&spell.id));
     }
+}
+
+#[test]
+fn cantrips_cannot_grant_additional_targets_by_slot_level() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
+    let mut ruleset = load_ruleset(&root).expect("the standalone 2024 SRD ruleset loads");
+    let cantrip = ruleset
+        .catalog
+        .spells
+        .iter_mut()
+        .find(|spell| spell.level == 0)
+        .expect("the ruleset includes a cantrip");
+    cantrip.casting.additional_targets_per_slot_above_base = 1;
+    let cantrip_id = cantrip.id.to_string();
+
+    let diagnostics = validate_ruleset(&ruleset);
+
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.code == "ruleset.invalid-spell-target-upcast"
+            && diagnostic.message.contains(&cantrip_id)
+    }));
 }

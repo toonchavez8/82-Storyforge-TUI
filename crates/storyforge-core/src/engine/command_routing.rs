@@ -497,6 +497,7 @@ pub(super) fn handle_command_inner(
         | GameCommand::FlexibleCasting { .. }
         | GameCommand::CastRitualSpellAtTarget { .. }
         | GameCommand::CastSpellAtTarget { .. }
+        | GameCommand::CastSpellAtTargets { .. }
         | GameCommand::CastFreeSpellAtTarget { .. }
         | GameCommand::CastSpellAtTargetWithMetamagic { .. }
         | GameCommand::CastFreeSpellAtTargetWithMetamagic { .. }

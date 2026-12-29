@@ -20,6 +20,7 @@ pub(super) struct TargetedSpellCastRequest {
     pub(super) free_cast_resource: Option<crate::ContentId>,
     pub(super) character_level: u8,
     pub(super) target: CombatTarget,
+    pub(super) additional_targets: Vec<CombatTarget>,
     pub(super) area_center_feet_from_player: Option<u16>,
     pub(super) metamagic_options: Vec<crate::ContentId>,
     pub(super) fierce_spell_level_increase: u8,

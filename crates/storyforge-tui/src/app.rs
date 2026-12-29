@@ -110,8 +110,8 @@ use storyforge_core::{
 };
 
 /// Current on-disk save schema.
-const SAVE_SCHEMA_VERSION: u32 = 11;
-const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 10;
+const SAVE_SCHEMA_VERSION: u32 = 12;
+const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 11;
 pub(crate) const WAIT_DURATIONS: [u32; 5] = [5, 15, 30, 60, 120];
 const SCHEMA_NINE_SAVE_SCHEMA_VERSION: u32 = 9;
 const SCHEMA_EIGHT_SAVE_SCHEMA_VERSION: u32 = 8;
@@ -323,6 +323,9 @@ pub struct App {
 
     /// Target selected for a staged spell cast.
     pub(crate) spellbook_cast_target: CombatTarget,
+
+    /// Distinct creatures selected for a spell that supports upcast targets.
+    pub(crate) spellbook_multi_targets: Vec<CombatTarget>,
 
     /// Selected empty point for a duel area spell, measured from the player.
     pub(crate) spellbook_cast_area_center_feet_from_player: Option<u16>,
@@ -1590,6 +1593,7 @@ impl Default for App {
             spellbook_cast_pending: false,
             spellbook_cast_ritual: false,
             spellbook_cast_target: CombatTarget::Player,
+            spellbook_multi_targets: Vec::new(),
             spellbook_cast_area_center_feet_from_player: None,
             spellbook_cast_condition: None,
             spellbook_cast_held_object: None,
@@ -1699,12 +1703,14 @@ mod tests {
     mod encounter_allies;
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
+    mod save_schema_12;
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
     mod srd_2024_fighter_action_surge;
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
+    mod srd_2024_longstrider_upcast;
     mod srd_2024_weapon_mastery;
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
@@ -25593,7 +25599,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                52
+                53
             } else {
                 43
             };
@@ -27493,14 +27499,14 @@ mod tests {
     }
 
     #[test]
-    fn schema_ten_save_migrates_with_empty_quest_progress() {
+    fn schema_eleven_save_migrates_with_empty_quest_progress() {
         let scene = ContentId::new("academy.scene.arrival").expect("valid test scene ID");
         let mut old = save_envelope(GameState::new(scene), "matching-content-fingerprint");
         old.schema_version = PREVIOUS_SAVE_SCHEMA_VERSION;
-        let text = ron::ser::to_string(&old).expect("schema-10 save should serialize");
+        let text = ron::ser::to_string(&old).expect("schema-11 save should serialize");
         assert!(
             !text.contains("quests:"),
-            "schema-10 saves should not contain quest progress"
+            "schema-11 saves should not contain quest progress"
         );
 
         let (envelope, migrated) = decode_save(
@@ -27511,7 +27517,7 @@ mod tests {
             "1.4-storyforge.4",
             "ruleset-fingerprint",
         )
-        .expect("schema-10 save should migrate");
+        .expect("schema-11 save should migrate");
 
         assert!(migrated);
         assert_eq!(envelope.schema_version, SAVE_SCHEMA_VERSION);
@@ -27823,6 +27829,7 @@ mod tests {
         };
         let event = GameEvent::TargetedSpellCast(Box::new(storyforge_core::TargetedSpellCast {
             target: CombatTarget::Enemy,
+            additional_targets: Vec::new(),
             area_center_feet_from_player: None,
             condition_to_remove: None,
             held_object_target: None,

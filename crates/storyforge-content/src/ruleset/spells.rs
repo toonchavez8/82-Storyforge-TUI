@@ -121,6 +121,17 @@ pub(super) fn validate(
                 path: None,
             });
         }
+        if spell.casting.additional_targets_per_slot_above_base > 0 && spell.level == 0 {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-spell-target-upcast",
+                message: format!(
+                    "cantrip `{}` cannot grant additional targets by spell-slot level",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
         if matches!(
             spell.casting.targets,
             SpellTargets::VisibleLivingWithin { feet: 0 }

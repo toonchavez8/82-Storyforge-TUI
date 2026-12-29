@@ -118,6 +118,7 @@ fn spell_damage_event(
 
     Ok(GameEvent::TargetedSpellCast(Box::new(TargetedSpellCast {
         target,
+        additional_targets: Vec::new(),
         area_center_feet_from_player: None,
         condition_to_remove: None,
         held_object_target: None,

@@ -14,6 +14,17 @@ pub(in crate::engine) fn command_for_delayed_spell_check(
     cast: &TargetedSpellCast,
 ) -> Option<GameCommand> {
     let resolution = delayed_spell_resolution(cast)?;
+    if !cast.additional_targets.is_empty() {
+        let slot_level = resolution.slot_level?;
+        return Some(GameCommand::CastSpellAtTargets {
+            spell: resolution.spell.clone(),
+            slot_level,
+            character_level: resolution.character_level,
+            targets: std::iter::once(cast.target)
+                .chain(cast.additional_targets.iter().copied())
+                .collect(),
+        });
+    }
     if let Some(center_feet_from_player) = cast.area_center_feet_from_player {
         return Some(GameCommand::CastSpellAtAreaPoint {
             spell: resolution.spell.clone(),
@@ -71,6 +82,16 @@ pub(in crate::engine) fn replay_targeted_spell_cast(
             resolution,
         );
     }
+    if !cast.additional_targets.is_empty() {
+        return replay_additional_targeted_spell_cast(
+            state,
+            events,
+            index,
+            runtime_rules,
+            cast,
+            resolution,
+        );
+    }
     let has_held_object_target = resolution
         .effects
         .iter()
@@ -112,7 +133,15 @@ pub(in crate::engine) fn replay_targeted_spell_cast(
         };
         return replay_command_batch(state, events, index, runtime_rules, &command);
     }
-    let command = match (
+    let command = command_for_targeted_spell_cast(cast, resolution);
+    replay_command_batch(state, events, index, runtime_rules, &command)
+}
+
+fn command_for_targeted_spell_cast(
+    cast: &TargetedSpellCast,
+    resolution: &SpellCastResolution,
+) -> GameCommand {
+    match (
         resolution.free_cast_resource.as_ref(),
         resolution.metamagic_options.is_empty(),
     ) {
@@ -144,6 +173,39 @@ pub(in crate::engine) fn replay_targeted_spell_cast(
             target: cast.target,
             metamagic_options: resolution.metamagic_options.clone(),
         },
+    }
+}
+
+/// Rebuilds the supported slot-cast command for an event with extra targets.
+///
+/// Additional-target casts currently exclude free casts, spell adjustments,
+/// and targeting modes that carry more state than the target list.
+fn replay_additional_targeted_spell_cast(
+    state: &mut GameState,
+    events: &[GameEvent],
+    index: usize,
+    runtime_rules: &RuntimeRules<'_>,
+    cast: &TargetedSpellCast,
+    resolution: &SpellCastResolution,
+) -> Option<usize> {
+    if resolution.free_cast_resource.is_some()
+        || !resolution.metamagic_options.is_empty()
+        || resolution.fierce_spell_level_increase > 0
+        || resolution.resistant_spell_level_increase > 0
+        || cast.area_center_feet_from_player.is_some()
+        || cast.condition_to_remove.is_some()
+        || cast.held_object_target.is_some()
+        || cast.object_drop_direction.is_some()
+    {
+        return None;
+    }
+    let command = GameCommand::CastSpellAtTargets {
+        spell: resolution.spell.clone(),
+        slot_level: resolution.slot_level?,
+        character_level: resolution.character_level,
+        targets: std::iter::once(cast.target)
+            .chain(cast.additional_targets.iter().copied())
+            .collect(),
     };
     replay_command_batch(state, events, index, runtime_rules, &command)
 }
@@ -189,6 +251,7 @@ pub(in crate::engine) fn replay_ritual_targeted_spell_cast(
         free_cast_resource: None,
         character_level: resolution.character_level,
         target: CombatTarget::Player,
+        additional_targets: Vec::new(),
         area_center_feet_from_player: None,
         metamagic_options: Vec::new(),
         fierce_spell_level_increase: 0,

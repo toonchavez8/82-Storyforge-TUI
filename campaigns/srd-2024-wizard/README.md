@@ -120,12 +120,17 @@ For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
 cargo run -p storyforge-tui -- play --pack target/longstrider-playtest
 ```
 
-Enter the practice circle, press `p`, select **Longstrider**, and press `z`.
-The cast preview should name Ada as the target; press Enter to cast. Check the
-combat status for `You: Longstrider (600 rounds)`, then quit and reopen the same
-directory to verify the timed condition resumes. Core coverage checks that the
-resulting duel speed is 40 feet. The model supports one creature per cast;
-extra targets from a higher-level slot are not modeled.
+Enter the practice circle and get the Practice Echo within five feet. Open the
+spellbook with `p`, select **Longstrider**, and press `z`. Use the right arrow
+to choose a second-level slot. Press Tab to highlight another legal creature,
+then Space to add it to the cast. The preview lists the selected creatures;
+press Enter to cast. One slot affects both targets. Quit and reopen the same
+directory to verify the conditions resume. Core coverage checks the speed
+increase and replay for both targets.
+
+The current terminal flow supports the player and in-range duel opponents for
+this condition spell. Additional-target casts do not combine with free casts,
+Metamagic, or other slot adjustments.
 
 To play Acid Arrow, prepare a fresh level-three Wizard save:
 

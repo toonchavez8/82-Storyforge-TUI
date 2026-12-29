@@ -844,3 +844,20 @@ and campaign `a9bfa5b91bd41b9887e6ab5625315179ea40b69532692863d238f946e1b9968e`.
 Save schema 11 is unchanged. The model supports one creature per cast;
 higher-slot extra targets remain unmodeled. The natural Wizard spellbook
 progression gate remains open.
+
+## 2024 Wizard Longstrider upcast targets — 2026-12-29
+
+Longstrider's higher-slot target count now follows SRD 5.2.1: one additional
+creature for each slot level above 1st. A cast uses one slot and applies the
+condition to each distinct selected creature. The spellbook uses Tab to move
+between legal targets and Space to add or remove the highlighted creature.
+Core validates and replays the full target/effect sequence, including slot
+spending. Additional-target support is limited to condition-only spells and
+does not combine with free casts, Metamagic, or other slot adjustments.
+
+The standalone 2024 SRD advances to `.1.52`, embedded Wizard ruleset to `.1.48`,
+and Wizard campaign to `.1.18`. Exact predecessors `.1.51`, `.1.47`, and `.1.17`
+remain migratable. Save schema 12 stores extra target IDs; schema-11 cast events
+deserialize with no extra targets. Focused core and TUI tests cover duplicate
+rejection, one-slot spending, both timed conditions, replay, schema migration,
+and save/resume. The close-range manual terminal playthrough remains open.

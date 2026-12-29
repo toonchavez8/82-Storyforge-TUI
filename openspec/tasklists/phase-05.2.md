@@ -768,15 +768,23 @@ spell catalog are still open.
 - [x] Model its touch range and one-hour duration with a typed +10-foot speed
   condition; preserve the movement change through deterministic replay.
 - [x] Register exact standalone and embedded predecessor fingerprints and the
-  Wizard campaign migration without changing save schema 11.
-- [x] Validate both catalogs and play the isolated terminal route through cast,
-  save, resume, and timed-condition inspection; core tests confirm the speed.
-- [ ] Model additional targets granted by higher-level slots.
+  Wizard campaign migration; bump save schema to 12 for persisted target lists.
+- [x] Add one extra target per slot above 1st and let the spellbook select
+  distinct legal creatures with one slot. Validate every target and replay the
+  ordered effects before committing the slot spend.
+- [x] Cover target limits, duplicate rejection, one-slot spending, per-target
+  conditions, event replay, schema-11 defaults, exact migrations, and the TUI
+  cast/save/resume flow.
+- [ ] Play the documented close-range terminal route and inspect both timed
+  conditions after save and resume.
 
 Source: [SRD 5.2.1, Longstrider (page 145)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=145).
-The current duel supports one creature per cast; higher-slot extra targets
-remain unmodeled. Standalone SRD is `.1.51`, embedded Wizard ruleset `.1.47`,
-and campaign `.1.17`.
+Standalone SRD `.1.52` accepts exact `.1.51` saves; embedded Wizard ruleset
+`.1.48` accepts `.1.47`; campaign `.1.18` accepts `.1.17`. Current standalone,
+embedded, and campaign fingerprints are recorded in the Phase 23 handoff. The
+terminal supports player and in-range duel-opponent targets for condition-only
+effects. Free casts, Metamagic, ally targets, and mixed effects remain outside
+this slice.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

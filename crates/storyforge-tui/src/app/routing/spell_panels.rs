@@ -26,6 +26,7 @@ impl App {
                 self.spellbook_cast_pending = false;
                 self.spellbook_cast_ritual = false;
                 self.spellbook_cast_area_center_feet_from_player = None;
+                self.spellbook_multi_targets.clear();
                 self.spellbook_cast_condition = None;
                 self.spellbook_cast_held_object = None;
                 self.spellbook_cast_drop_direction = None;
@@ -47,6 +48,12 @@ impl App {
 
             UiAction::CastRitual if self.screen == Screen::Spellbook => {
                 self.begin_spellbook_ritual_cast();
+            }
+
+            UiAction::ToggleSpellTarget
+                if self.screen == Screen::Spellbook && self.spellbook_cast_pending =>
+            {
+                self.toggle_spellbook_cast_target();
             }
 
             UiAction::OpenMetamagicSelection if self.screen == Screen::Spellbook => {

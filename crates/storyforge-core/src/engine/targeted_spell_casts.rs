@@ -10,9 +10,10 @@ use super::{
     effect_contains_held_object_target, magic_rejection, magic_rules_for_state, rejected_command,
     resolve_hostile_spell_cast, resolve_prior_incantato_history, roll_attack_with_mode,
     targeted_magic_command, targeted_spell_casting_time, targeted_spell_reaction_options,
-    validate_casting_components, validate_condition_cure_selection,
-    validate_magic_command_free_cast, validate_metamagic_resources, validate_ritual_spell_cast,
-    validate_targeted_spell_cast, validate_targeted_spell_effects,
+    validate_additional_spell_targets, validate_casting_components,
+    validate_condition_cure_selection, validate_magic_command_free_cast,
+    validate_metamagic_resources, validate_ritual_spell_cast, validate_targeted_spell_cast,
+    validate_targeted_spell_effects,
 };
 
 #[expect(
@@ -98,6 +99,25 @@ pub(super) fn handle_game_targeted_spell_cast(
         return rejected_command(reason);
     }
     let resolved_spell_id = resolution.spell.clone();
+    if !request.additional_targets.is_empty() {
+        let Some(spell) = ruleset_catalog
+            .spells
+            .iter()
+            .find(|spell| spell.id == resolved_spell_id)
+        else {
+            return rejected_command("the selected spell is not in the active ruleset".to_owned());
+        };
+        if let Err(reason) = validate_additional_spell_targets(
+            state,
+            ruleset_catalog,
+            spell,
+            resolution,
+            request.target,
+            &request.additional_targets,
+        ) {
+            return rejected_command(reason);
+        }
+    }
     if request.target != CombatTarget::Player
         && request.area_center_feet_from_player.is_none()
         && state
@@ -207,6 +227,7 @@ pub(super) fn handle_game_targeted_spell_cast(
             let pending = crate::PendingDelayedSpell {
                 cast: TargetedSpellCast {
                     target: request.target,
+                    additional_targets: request.additional_targets.clone(),
                     area_center_feet_from_player: request.area_center_feet_from_player,
                     condition_to_remove: request.condition_to_remove.clone(),
                     held_object_target: request.held_object_target.clone(),
@@ -257,11 +278,37 @@ pub(super) fn handle_game_targeted_spell_cast(
         object_drop_direction: request.object_drop_direction,
         foresight_roll: Some(&foresight_roll),
     };
-    let (projected_state, applications, dice_rolls) =
+    let (mut projected_state, mut applications, mut dice_rolls) =
         match apply_targeted_spell_effects(state, &context, &mut candidate_rng) {
             Ok(result) => result,
             Err(reason) => return rejected_command(reason),
         };
+    for target in &request.additional_targets {
+        let additional_context = TargetedSpellEffectsContext {
+            ruleset_catalog,
+            magic_rules: None,
+            magic_events: &magic_events,
+            resolution,
+            target: *target,
+            area_center_feet_from_player: None,
+            condition_to_remove: None,
+            held_object_target: None,
+            object_drop_direction: None,
+            foresight_roll: Some(&foresight_roll),
+        };
+        let (next_state, mut target_applications, mut target_rolls) =
+            match apply_targeted_spell_effects(
+                &projected_state,
+                &additional_context,
+                &mut candidate_rng,
+            ) {
+                Ok(result) => result,
+                Err(reason) => return rejected_command(reason),
+            };
+        projected_state = next_state;
+        applications.append(&mut target_applications);
+        dice_rolls.append(&mut target_rolls);
+    }
     let mut selected_roll = if let Some((index, _)) = foresight {
         if foresight_roll.get().is_some() {
             return rejected_command("the spell did not make an eligible roll".into());
@@ -309,6 +356,7 @@ pub(super) fn handle_game_targeted_spell_cast(
 
     let cast = TargetedSpellCast {
         target: request.target,
+        additional_targets: request.additional_targets.clone(),
         area_center_feet_from_player: request.area_center_feet_from_player,
         condition_to_remove: request.condition_to_remove.clone(),
         held_object_target: request.held_object_target.clone(),

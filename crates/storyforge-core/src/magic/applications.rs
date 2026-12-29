@@ -10,6 +10,10 @@ use super::{
 pub struct TargetedSpellCast {
     /// Target selected for effects that need a combatant.
     pub target: CombatTarget,
+    /// Other targets selected for a single spell slot when the spell grants
+    /// extra targets at higher slot levels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_targets: Vec<CombatTarget>,
     /// Optional empty point selected between the player and opponent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area_center_feet_from_player: Option<u16>,

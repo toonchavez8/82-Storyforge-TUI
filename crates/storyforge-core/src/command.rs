@@ -482,6 +482,19 @@ pub enum GameCommand {
         target: crate::CombatTarget,
     },
 
+    /// Casts one spell at several creatures while spending one slot and one
+    /// action. The spell definition must explicitly grant extra targets.
+    CastSpellAtTargets {
+        /// Spell to cast.
+        spell: ContentId,
+        /// Selected slot level.
+        slot_level: u8,
+        /// Current total character level for cantrip scaling.
+        character_level: u8,
+        /// Distinct targets selected for the single cast, in application order.
+        targets: Vec<crate::CombatTarget>,
+    },
+
     /// Cast a targeted spell using a stored result for its first attack roll.
     CastSpellAtTargetWithForesight {
         /// Spell to cast.
@@ -701,13 +714,14 @@ pub enum GameCommand {
 impl GameCommand {
     /// Returns the target of a spell command eligible for Foresight selection.
     #[must_use]
-    pub const fn foresight_cast_target(&self) -> Option<crate::CombatTarget> {
+    pub fn foresight_cast_target(&self) -> Option<crate::CombatTarget> {
         match self {
             Self::CastSpellAtTarget { target, .. }
             | Self::CastFreeSpellAtTarget { target, .. }
             | Self::CastSpellAtTargetWithMetamagic { target, .. }
             | Self::CastFreeSpellAtTargetWithMetamagic { target, .. }
             | Self::CastSpellAtTargetWithAdjustments { target, .. } => Some(*target),
+            Self::CastSpellAtTargets { targets, .. } => targets.first().copied(),
             _ => None,
         }
     }
@@ -783,6 +797,7 @@ impl GameCommand {
             Self::Magic(_)
             | Self::FlexibleCasting { .. }
             | Self::CastSpellAtTarget { .. }
+            | Self::CastSpellAtTargets { .. }
             | Self::CastSpellAtTargetWithForesight { .. }
             | Self::CastAdjustedSpellWithForesight { .. }
             | Self::CastRitualSpellAtTarget { .. }

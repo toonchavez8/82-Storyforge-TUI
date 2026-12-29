@@ -191,6 +191,14 @@ impl App {
             .effects
             .iter()
             .any(spell_effect_requires_held_object_target);
+        if self.spellbook_can_select_multiple_targets() {
+            return GameCommand::CastSpellAtTargets {
+                spell,
+                slot_level: resolution.slot_level.unwrap_or_default(),
+                character_level: self.spellbook_character_level(),
+                targets: self.spellbook_selected_cast_targets(),
+            };
+        }
         if resolution.effects.iter().any(SpellEffect::requires_target) {
             if let Some(center_feet_from_player) = self.spellbook_cast_area_center_feet_from_player
             {
@@ -314,7 +322,11 @@ impl App {
     }
 
     pub(crate) fn spellbook_cast_target_name(&self) -> String {
-        match self.spellbook_cast_target {
+        self.spellbook_target_name(self.spellbook_cast_target)
+    }
+
+    pub(crate) fn spellbook_target_name(&self, target: CombatTarget) -> String {
+        match target {
             CombatTarget::Player => self
                 .engine
                 .state()
@@ -388,6 +400,19 @@ impl App {
         }
         if let Some(target_summary) = self.spellbook_target_size_preview() {
             preview.push(target_summary);
+        }
+        if self.spellbook_can_select_multiple_targets() {
+            let selected = self
+                .spellbook_selected_cast_targets()
+                .iter()
+                .map(|target| self.spellbook_target_name(*target))
+                .collect::<Vec<_>>()
+                .join(", ");
+            preview.push(format!(
+                "Targets {}/{}: {selected}. Tab changes target; Space adds or removes it.",
+                self.spellbook_selected_cast_targets().len(),
+                self.spellbook_cast_target_limit()
+            ));
         }
         let ruleset_catalog = self
             .campaign

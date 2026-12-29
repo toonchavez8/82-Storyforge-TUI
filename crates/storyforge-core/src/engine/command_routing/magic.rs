@@ -38,6 +38,7 @@ pub(super) fn route(
             rng,
         ),
         GameCommand::CastSpellAtTarget { .. }
+        | GameCommand::CastSpellAtTargets { .. }
         | GameCommand::CastFreeSpellAtTarget { .. }
         | GameCommand::CastSpellAtTargetWithMetamagic { .. }
         | GameCommand::CastFreeSpellAtTargetWithMetamagic { .. }

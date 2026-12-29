@@ -69,6 +69,7 @@ impl App {
                 .copied()
                 .unwrap_or(CombatTarget::Player)
         };
+        self.spellbook_multi_targets = vec![self.spellbook_cast_target];
         self.spellbook_cast_area_center_feet_from_player =
             self.initial_spellbook_area_center(targets);
         self.spellbook_cast_pending = true;
@@ -163,6 +164,7 @@ impl App {
         self.spellbook_cast_pending = true;
         self.spellbook_cast_ritual = true;
         self.spellbook_cast_target = CombatTarget::Player;
+        self.spellbook_multi_targets.clear();
         self.spellbook_cast_area_center_feet_from_player = None;
         self.spellbook_cast_condition = None;
         self.spellbook_cast_held_object = None;
@@ -676,7 +678,7 @@ impl App {
             .collect()
     }
 
-    fn spellbook_cast_target_options(&self) -> Vec<CombatTarget> {
+    pub(in crate::app) fn spellbook_cast_target_options(&self) -> Vec<CombatTarget> {
         let Some((spell_id, spell_level, player_is_valid, stabilize)) = self
             .spellbook_entries()
             .get(self.spellbook_selected)
@@ -766,6 +768,7 @@ impl App {
             if slot.is_none_or(|level| level <= 2) {
                 self.spellbook_cast_drop_direction = None;
             }
+            self.normalize_spellbook_multi_targets();
         }
     }
 
@@ -902,6 +905,7 @@ impl App {
         self.spellbook_cast_metamagic_options.clear();
         self.spellbook_cast_fierce_spell_level_increase = 0;
         self.spellbook_cast_resistant_spell_level_increase = 0;
+        self.spellbook_multi_targets.clear();
         self.record_game_rolls(&events);
         self.sync_character_from_engine();
         if resolving_reaction
@@ -937,6 +941,7 @@ impl App {
         self.spellbook_cast_metamagic_options.clear();
         self.spellbook_cast_fierce_spell_level_increase = 0;
         self.spellbook_cast_resistant_spell_level_increase = 0;
+        self.spellbook_multi_targets.clear();
         let count = self.spellbook_entries().len();
         if count == 0 {
             self.spellbook_selected = 0;
