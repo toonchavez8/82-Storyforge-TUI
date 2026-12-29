@@ -13,3 +13,16 @@ represented by the duel. Longstrider on page 145 increases Speed and supports
 additional targets from higher slots. Grease on page 137 models the initial
 Dexterity save and one-minute difficult-terrain area; repeat saves on entry or
 at turn end are not represented by the current duel model.
+
+Chill Touch on page 115 models its 5-foot spell attack and character-level
+damage scaling. The duel does not model melee-specific attack interactions or
+prevent the target from regaining Hit Points.
+Disintegrate on page 124 models its Dexterity save and base damage; upcasting,
+object destruction, and dusting a creature reduced to 0 Hit Points remain
+unmodeled. Finger of Death on page 131 models its Constitution save, necrotic
+damage, and half damage on a successful save; raising a slain Humanoid as a
+Zombie is not represented by the duel. Circle of Death on page 115 models its
+60-foot radius, Constitution save, necrotic damage, and 2d8-per-slot upcast;
+the costly material component is not tracked. Sunbeam on page 166 models the
+line's damage, Constitution save, concentration, and one-round blindness;
+line geometry, sunlight-specific traits, and repeated beams are not represented.

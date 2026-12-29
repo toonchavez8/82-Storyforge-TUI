@@ -1713,6 +1713,7 @@ mod tests {
     mod srd_2024_freezing_sphere;
     mod srd_2024_grease;
     mod srd_2024_longstrider_upcast;
+    mod srd_2024_spellbook_progression;
     mod srd_2024_weapon_mastery;
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
@@ -5026,6 +5027,11 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.longstrider"
                     && spell.id.as_str() != "srd2024.spell.grease"
                     && spell.id.as_str() != "srd2024.spell.freezing-sphere"
+                    && spell.id.as_str() != "srd2024.spell.chill-touch"
+                    && spell.id.as_str() != "srd2024.spell.disintegrate"
+                    && spell.id.as_str() != "srd2024.spell.finger-of-death"
+                    && spell.id.as_str() != "srd2024.spell.circle-of-death"
+                    && spell.id.as_str() != "srd2024.spell.sunbeam"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25608,7 +25614,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                55
+                56
             } else {
                 43
             };

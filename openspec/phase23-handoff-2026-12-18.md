@@ -921,3 +921,39 @@ requires 30 spells and adds a level-7 slot; the catalog is two spells short at
 that level and has no level-7 choice yet. Formatting, locked
 workspace check, strict Clippy, and the all-feature workspace suite pass,
 including the Windows accessibility snapshot and 107 terminal transcripts.
+
+## 2024 Wizard progression correction — 2026-12-29
+
+The earlier capacity note counted level-8 Sunburst and level-9 Meteor Swarm as
+available at level 12. That was incorrect. The tier-aware pool had 26 choices
+through level 6 before this slice. Chill Touch, Disintegrate, and Finger of
+Death raised the level-7-eligible pool to only 28; Circle of Death and Sunbeam
+complete the actual level-12/13 gate.
+
+The standalone SRD is now `.1.55`, embedded Wizard ruleset `.1.51`, and Wizard
+campaign `.1.21`. Current fingerprints are standalone ruleset
+`5276293a6ba90c7afd59c891b920b7e4d43a3736bfabf8a6d3fa0c9dca7c79e9`, embedded
+ruleset `d25e2b34c12906b3ae490445be6081e79cebcb9ca3372fd625a02eb73824745f`,
+and campaign `6fe5daca8f1d1d6ea45f6f1bde7dd91462cdea59a8a685a7cda59c6c91f25cab`.
+Exact predecessors `.1.54`, `.1.50`, and `.1.20` are registered; save schema
+12 is unchanged.
+
+The grant now has five cantrips and 32 leveled spells. At level 12, 29 leveled
+choices are eligible for 28 required spells. At level 13, exactly 30 eligible
+choices are available for 30 required spells, with Finger of Death as the
+single level-7 choice. Content tests validate both catalogs and the chooser;
+TUI tests cast and save/resume all five new spells. Strict standalone
+ruleset validation and Wizard doctor pass. The isolated terminal script
+prepares all five spells. Finger of Death was cast through the line-oriented
+terminal; its failed Constitution save and seventh-level slot spend were
+visible, and the same copy resumed in round 2. Manual checks for the other
+four spell routes remain open. Natural progression still needs eight more
+leveled spells for level 18 and twelve for level 20, followed by a full
+level-by-level capstone save/resume run.
+
+Final verification for this slice passed `cargo fmt --all`, locked workspace
+check, strict all-target/all-feature Clippy, and the all-feature workspace
+test suite. Strict Academy, Wands & Wizards, D&D 2014, D&D 2024, and Wizard
+campaign validation report zero diagnostics; Academy and Wizard doctor report
+`ok`. The Windows accessibility snapshot and all 107 transcript playthroughs
+pass.

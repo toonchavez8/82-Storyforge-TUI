@@ -725,16 +725,40 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog currently contains 32 spells: four
-cantrips and 28 leveled spells. Its class progression requires 40 known
-spells at level 18 and 44 at level 20. The current catalog therefore cannot
-support a normal Wizard spell-learning path to either capstone; it is short by
-12 leveled spells at level 18 and 16 at level 20. The new sixth-level spell
-fills the level-eleven pool. At level 12, the Wizard progression requires 28
-known spells and allows spells through level 6, so the current 28-spell pool
-can meet that count. Level 13 requires 30 known spells and adds a level-7
-slot; the catalog is two spells short for that level, and it has no level-7
-choice yet.
+The embedded 2024 Wizard catalog now contains 37 spells: five cantrips and 32
+leveled spells. The earlier count that treated all 28 leveled spells as
+eligible at level 12 was incorrect: Sunburst and Meteor Swarm are level 8 and
+9, above the level-12 Wizard's available slots. Level 12 requires 28 known
+leveled spells and has 29 tier-eligible choices. Level 13 requires 30 and has
+exactly 30 eligible choices through level 7, including Finger of Death as its
+level-7 option. The full catalog still falls short of level 18's 40 spells by
+8 and level 20's 44 spells by 12.
+
+#### 2024 Wizard level 13 spellbook choices — 2026-12-29
+
+- [x] Add Chill Touch, Disintegrate, Finger of Death, Circle of Death, and
+  Sunbeam to the standalone and embedded SRD catalogs and the Wizard grant.
+- [x] Cover sourced damage, saves, scaling, concentration, and modeled
+  conditions with deterministic content tests. Disclose unsupported healing
+  prevention and melee-specific attack interactions, object/creature
+  disintegration, Zombie creation, Circle material cost, Sunbeam line geometry,
+  sunlight traits, and repeated beams.
+- [x] Verify both catalogs have five cantrips, 32 leveled spells, 29 choices
+  through level 6, and exactly 30 through level 7. Exercise the exact level-13
+  chooser candidates and cast/resume paths for all five spells.
+- [x] Preserve save schema 12 and register exact standalone, embedded, and
+  Wizard campaign predecessor fingerprints.
+- [x] Play the Finger of Death fixture through the line-oriented terminal,
+  confirm its failed Constitution save and seventh-level slot spend, then
+  relaunch the same copy and confirm the duel resumes in round 2.
+- [ ] Manually play the other four documented spell fixtures and check their
+  source-specific effects and spent slots after resume.
+
+Formatting, `cargo check --workspace --locked`, strict Clippy, and
+`cargo test --workspace --all-features --locked` pass. Strict Academy, Wands &
+Wizards, D&D 2014, D&D 2024, and Wizard campaign validation report zero
+diagnostics; Academy and Wizard doctor report `ok`. The full suite includes
+the accessibility snapshot and 107 terminal transcript playthroughs.
 
 - [ ] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level
@@ -747,7 +771,8 @@ choice yet.
   confirm both capstone choices and prepared-spell state.
 
 The count is a necessary gate, not a substitute for tier-by-tier eligibility:
-the progression test must prove each spell can be learned when selected.
+the remaining progression test must prove each spell can be learned at its
+specific level and complete the level-18/20 capstone and resume path.
 
 ## 2024 Wizard Grease — 2026-12-29
 

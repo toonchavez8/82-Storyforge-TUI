@@ -1,0 +1,74 @@
+param(
+    [ValidateSet("ChillTouch", "Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam")]
+    [string]$Spell = "FingerOfDeath",
+    [string]$Destination
+)
+
+$ErrorActionPreference = "Stop"
+$workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$source = Join-Path $workspace "campaigns/srd-2024-wizard"
+$fixture = Join-Path $PSScriptRoot "fixtures/srd2024-wizard-sunburst.ron"
+$spellId = switch ($Spell) {
+    "ChillTouch" { "srd2024.spell.chill-touch" }
+    "Disintegrate" { "srd2024.spell.disintegrate" }
+    "FingerOfDeath" { "srd2024.spell.finger-of-death" }
+    "CircleOfDeath" { "srd2024.spell.circle-of-death" }
+    "Sunbeam" { "srd2024.spell.sunbeam" }
+}
+$sourceSpellId = if ($Spell -eq "ChillTouch") {
+    "srd2024.spell.fire-bolt"
+} else {
+    "srd2024.spell.sunburst"
+}
+$sourceSpellReferences = if ($Spell -eq "ChillTouch") { 2 } else { 4 }
+$spellSlug = [regex]::Replace($Spell, "(?<=[a-z0-9])(?=[A-Z])", "-").ToLowerInvariant()
+if ([string]::IsNullOrWhiteSpace($Destination)) {
+    $Destination = Join-Path $workspace "target/2024-wizard-$spellSlug-playtest"
+}
+$destinationPath = [System.IO.Path]::GetFullPath($Destination)
+if (Test-Path -LiteralPath $destinationPath) {
+    throw "The destination already exists. Choose a new directory to preserve its saves."
+}
+
+$savePath = Join-Path $destinationPath ".storyforge-save.ron"
+$fixtureText = [System.IO.File]::ReadAllText($fixture)
+$sourceCount = [regex]::Matches($fixtureText, [regex]::Escape($sourceSpellId)).Count
+if ($sourceCount -ne $sourceSpellReferences) {
+    throw "Expected $sourceSpellReferences references to $sourceSpellId in the level-fifteen fixture; found $sourceCount."
+}
+$fixtureText = $fixtureText.Replace($sourceSpellId, $spellId)
+
+# Restore the level-six and level-seven slots omitted from the older synthetic
+# fixture so the cast can use its source-level slot in a real terminal run.
+if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam")) {
+    $slotMarker = "                        8: (current: 1, maximum: 1),"
+    if ([regex]::Matches($fixtureText, [regex]::Escape($slotMarker)).Count -ne 1) {
+        throw "The level-fifteen fixture slot map changed; review it before preparing this playtest."
+    }
+    $slotEntries = @(
+        "                        6: (current: 1, maximum: 1),"
+        "                        7: (current: 1, maximum: 1),"
+        $slotMarker
+    ) -join "`r`n"
+    $fixtureText = $fixtureText.Replace($slotMarker, $slotEntries)
+}
+
+$fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_hp:\s*)100,\r?`$", '${1}1000,')
+$fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_ac:\s*)11,\r?`$", '${1}0,')
+$fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_attack_bonus:\s*)2,\r?`$", '${1}-128,')
+foreach ($ability in @("constitution", "dexterity")) {
+    $pattern = "(?m)^(\s*`"core\.ability\.$ability`":\s*)1,\r?`$"
+    $fixtureText = [regex]::Replace($fixtureText, $pattern, '${1}-128,')
+}
+if ($Spell -eq "ChillTouch") {
+    if ([regex]::Matches($fixtureText, "distance_feet: 30").Count -ne 2) {
+        throw "The Practice Echo should have two 30-foot fixture snapshots. Review the fixture before changing it."
+    }
+    $fixtureText = $fixtureText.Replace("distance_feet: 30", "distance_feet: 5")
+}
+
+New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force | Out-Null
+Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
+[System.IO.File]::WriteAllText($savePath, $fixtureText, [System.Text.UTF8Encoding]::new($false))
+
+Write-Host "Prepared the isolated level-fifteen $Spell playtest at $destinationPath"

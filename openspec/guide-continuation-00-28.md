@@ -1537,7 +1537,29 @@ now has 28 leveled spells; 12 are still needed for level 18 and 16 for level
 20. Level 12 requires 28 known spells and allows spells through level 6, so
 the pool can meet its count. Level 13 requires 30 spells and adds a level-7
 slot; the catalog is two spells short at that level and has no level-7 choice
-yet. The
-all-feature workspace suite, formatting, locked check, strict Clippy, and
-strict content validation pass, including the Windows accessibility snapshot
-and 107 terminal transcripts.
+yet. The all-feature workspace suite, formatting, locked check, strict Clippy,
+and strict content validation pass, including the Windows accessibility
+snapshot and 107 terminal transcripts.
+
+## 2024 Wizard progression correction — 2026-12-29
+
+The earlier capacity note counted level-8 Sunburst and level-9 Meteor Swarm as
+choices at level 12. They are above that level's slots. The corrected catalog
+has five cantrips and 32 leveled Wizard spells. It supplies 29 eligible leveled
+spells through level 6 for the level-12 requirement of 28, and exactly 30
+eligible spells through level 7 for the level-13 requirement of 30. Finger of
+Death is the sole level-7 choice. The full pool is still short by eight spells
+at level 18 and twelve at level 20, so natural capstone progression remains
+open.
+
+The standalone SRD `.1.55`, embedded Wizard ruleset `.1.51`, and campaign
+`.1.21` preserve exact predecessor migrations with save schema 12 unchanged.
+Both catalogs validate. Six content tests verify the five choices and counts;
+six TUI tests verify the level-13 chooser and spell casts through save/resume.
+The isolated script prepares all five terminal fixtures. Finger of Death was
+cast through the line-oriented terminal and resumed in round 2 with the
+seventh-level slot spent. Manual checks for the other four spells remain open.
+Formatting, locked check, strict Clippy, and the all-feature workspace suite
+pass; the accessibility snapshot and 107 transcript playthroughs pass. Strict
+Academy, Wands & Wizards, both SRD rulesets, and Wizard campaign validation
+report zero diagnostics. Academy and Wizard doctor report `ok`.
