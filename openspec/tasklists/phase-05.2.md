@@ -47,9 +47,11 @@ their first class level. The existing save field can store those rolls.
   Verify its damage bonus during replay and in the terminal.
 - [x] Offer the 2014 Archery style for tagged ranged weapons. Verify range,
   attack modifiers, replay, and the isolated Shortbow playtest.
-- [ ] Complete the remaining source-defined 2024 Fighter styles and weapon
-  masteries. The dedicated creation route currently exposes the four modeled
-  styles and ten modeled masteries; the full Fighter profile remains open.
+- [x] Implement the currently modeled 2024 Fighter styles and weapon masteries.
+  The dedicated creation route exposes four Fighting Styles and ten weapon
+  masteries, including all eight mastery properties. The full Fighter profile
+  and remaining source-defined progression stay open in the baseline-adapter
+  work below.
   - [x] Add the four SRD 5.2.1 Fighting Style feats and validate their effects.
     Verify Great Weapon Fighting's damage floor and replay in an isolated duel.
   - [x] Model versatile weapons held in two hands and apply Great Weapon
