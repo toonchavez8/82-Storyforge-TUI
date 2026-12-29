@@ -3845,3 +3845,20 @@ partner. The event log records the offer and use, and the partner remains at
 needs its separate manual playthrough. Save/resume at the pending prompt is
 covered by core tests; the exact pending-prompt manual resume was not played.
 Source: [D&D Basic Rules (2014), Fighter](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes).
+
+## Phase 9 Courtyard partner manual save/resume — 2026-12-29
+
+A fresh copy of tactical-demo `0.1.8` under `target/partner-route-manual-complete`
+was played at 120x30. Eli Wren completed the configured Wizard creation flow
+and entered the Courtyard partner drill. The terminal showed the partner at
+8 HP and 5 feet; casting a cantrip advanced combat to round 2. After quitting
+and reopening the same copy, the combat panel restored round 2 and the same
+partner HP and position. The schema-11 save records the stable ally ID and
+encounter state.
+
+Strict campaign validation reported 0 warnings and 0 errors. Campaign doctor
+passed with ruleset fingerprint
+`4840c64310f9aa5f1d3c375856004096b8b301a6f2821575b7828828d01c5` and campaign
+fingerprint `0afc2d558999140b440e3584754fd2e5babd72f6646dbfe07449f0a06f9f3b49`.
+The isolated copy stayed under `target`; no production campaign or save was
+used.

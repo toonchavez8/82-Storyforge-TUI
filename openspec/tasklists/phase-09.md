@@ -92,7 +92,12 @@
 - [x] Publish the ally-target drill as tactical-demo 0.1.8. Accept the exact
   0.1.7 predecessor fingerprint and update saved campaign versions after
   migration. Strict validation reports no warnings or errors.
-- [ ] Play the Courtyard partner route and resume it manually.
+- [x] Play the Courtyard partner route and resume it manually.
+  A fresh tactical-demo `0.1.8` copy was played at 120x30 on 2026-12-29.
+  After completing Eli Wren's character creation, the partner drill entered
+  combat and a cantrip advanced it to round 2. Quit and reopening restored
+  round 2 with the partner at 8 HP and 5 feet. Strict validation reported zero
+  warnings and errors; `doctor` passed. The copy stayed under `target`.
 
 ## Ally-targeted attacks and 2014 Protection — 2026-12-28
 
