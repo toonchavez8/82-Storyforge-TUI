@@ -7,7 +7,7 @@ use crate::{
     Ability, CharacterAggregate, CombatAction, CombatActor, CombatCondition, CombatOutcome,
     CombatState, CombatTarget, ContentId, CraftingEvent, DiceRoll, DuelSetup, EquipmentSlot,
     FlexibleCastingResolution, ItemEvent, JourneyState, MagicEvent, Money, PlayerCharacter,
-    ScheduleHookSetup, TargetedSpellCast, TravelEventSetup, WorldState,
+    ScheduleHookSetup, TargetedSpellCast, TimedConditionEndTrigger, TravelEventSetup, WorldState,
 };
 use serde::{Deserialize, Serialize};
 
@@ -835,6 +835,15 @@ pub enum GameEvent {
         previous_conditions: Vec<crate::CombatCondition>,
         /// Conditions after ending effects whose rules say harm breaks them.
         current_conditions: Vec<crate::CombatCondition>,
+    },
+    /// An item's temporary indifference overlay ended on a recorded combat trigger.
+    TimedConditionEndedByTrigger {
+        /// The secondary timed condition that ended.
+        condition: ContentId,
+        /// Source-defined occurrence that ended the temporary indifference.
+        trigger: TimedConditionEndTrigger,
+        /// The exact combat event that caused the early ending.
+        cause: Box<GameEvent>,
     },
     /// A player disarm contest resolved against one opponent-held object.
     ///

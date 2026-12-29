@@ -418,6 +418,9 @@ use condition_actions::{
 };
 mod character_events;
 use character_events::{append_character_grant_events, append_harm_ended_condition_events};
+mod timed_condition_events;
+use timed_condition_events::append_timed_condition_end_events;
+pub(super) use timed_condition_events::trigger_was_observed;
 mod duel_equipment;
 use duel_equipment::{
     append_combat_end, duel_stand_cost, equipped_weapon_item_in_slot, equipped_weapon_profile,
@@ -23617,6 +23620,7 @@ mod tests {
                 crate::ConditionTag::Frightened,
             ],
             restore_removed_conditions_on_expiry: true,
+            temporary_indifference_condition: None,
         });
         let mut combat = CombatState::from_setup(duel_setup());
         for (target, condition) in [
@@ -23708,6 +23712,7 @@ mod tests {
             rounds: 600,
             removes_condition_tags: Vec::new(),
             restore_removed_conditions_on_expiry: false,
+            temporary_indifference_condition: None,
         });
         let mut antidote = catalog.items[0].clone();
         antidote.id = peace_item.clone();
@@ -24300,6 +24305,7 @@ mod tests {
             rounds: 600,
             removes_condition_tags: Vec::new(),
             restore_removed_conditions_on_expiry: false,
+            temporary_indifference_condition: None,
         });
         let mut character =
             crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
@@ -24394,6 +24400,7 @@ mod tests {
             rounds: 600,
             removes_condition_tags: Vec::new(),
             restore_removed_conditions_on_expiry: false,
+            temporary_indifference_condition: None,
         });
         let mut character =
             crate::CharacterAggregate::new(ContentId::new("test.rules")?, "test".into());
@@ -24435,6 +24442,7 @@ mod tests {
             rounds: 600,
             removes_condition_tags: Vec::new(),
             restore_removed_conditions_on_expiry: false,
+            temporary_indifference_condition: None,
         });
         catalog.conditions.push(
             ron::from_str(r#"(id: "test.condition.fire-protection", title: "Fire Protection", description: "Resists fire.")"#)
@@ -24526,6 +24534,7 @@ mod tests {
             rounds: 600,
             removes_condition_tags: Vec::new(),
             restore_removed_conditions_on_expiry: false,
+            temporary_indifference_condition: None,
         });
         catalog.conditions.push(ron::from_str(
             r#"(id: "test.condition.permanent-light", title: "Light", description: "Persistent light.", tags: [until_dispelled, emits_light(bright_cone_feet: 15, dim_extension_feet: 15)])"#,

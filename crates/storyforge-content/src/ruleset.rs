@@ -877,10 +877,13 @@ pub fn validate_ruleset(ruleset: &LoadedRuleset) -> Vec<Diagnostic> {
                 .removes_magical_condition
                 .as_ref()
                 .is_some_and(|condition| !condition_ids.contains(condition.as_str()))
-                || effect
-                    .timed_condition
-                    .as_ref()
-                    .is_some_and(|timed| !condition_ids.contains(timed.condition.as_str()))
+                || effect.timed_condition.as_ref().is_some_and(|timed| {
+                    !condition_ids.contains(timed.condition.as_str())
+                        || timed
+                            .temporary_indifference_condition
+                            .as_ref()
+                            .is_some_and(|condition| !condition_ids.contains(condition.as_str()))
+                })
         }) {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
@@ -4854,6 +4857,21 @@ mod tests {
             .as_mut()
             .unwrap()
             .condition = ContentId::new("test.condition.missing").unwrap();
+        assert!(
+            validate_ruleset(&ruleset)
+                .iter()
+                .any(|diagnostic| diagnostic.code == "ruleset.unknown-item-condition")
+        );
+        ruleset.catalog.items[index] = original.clone();
+        ruleset.catalog.items[index]
+            .use_effects
+            .get_mut(&storyforge_core::ItemQuality::Standard)
+            .unwrap()
+            .timed_condition
+            .as_mut()
+            .unwrap()
+            .temporary_indifference_condition =
+            Some(ContentId::new("test.condition.missing-overlay").unwrap());
         assert!(
             validate_ruleset(&ruleset)
                 .iter()

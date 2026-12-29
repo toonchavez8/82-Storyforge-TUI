@@ -3897,8 +3897,42 @@ terminal playthrough brewed and used the Draught, waited one hour, confirmed
 Frightened returned with 60 minutes remaining, quit, and confirmed the
 condition after resume. Formatting, locked workspace check, strict Clippy, and
 the complete all-features workspace suite pass. Strict Academy and W&W
-validation and Academy doctor report no diagnostics. Temporary indifference
-and its source-defined break triggers remain open under the [Phase 6 tasklist](tasklists/phase-06.md).
+validation and Academy doctor report no diagnostics. The follow-up entry below
+records the indifference overlay and its supported break triggers.
+
+## Phase 6 Draught of Peace indifference — 2026-12-29
+
+Reviewed the source-backed temporary indifference behavior and represented it
+as a second timed condition beside the existing one-hour saving ward. An
+incoming attack ends indifference even when it misses; positive spell damage
+to the drinker and positive damage to an authored encounter ally also end it.
+Tracked ally spell damage is covered. Replay validates the trigger and embeds
+the exact cause event. Ending indifference does not remove the ward or its
+pending restoration of suppressed charm/fear conditions. Save schema 11 stays
+unchanged because both timed conditions use existing serialized gameplay
+state.
+
+The known-content gate rejects an unknown indifference condition. Core tests
+cover attack, player spell damage, ally damage from attacks and spells, replay,
+and preservation of the one-hour condition. The TUI reports the trigger in
+the combat log. Exact Academy `.226` / embedded W&W `.242` fingerprints
+`ff4c411c86f1c130e73552341377c58b5fa72afb5b84c7fdb91b93ac5f68cc86` and
+`dd4637dab1547f24ef62b18da0f3da3ec79d8daf3836076e337c91ee3375732f` migrate
+to Academy `.227` / embedded W&W `.243`; standalone W&W `.227` advances to
+`.228`. Current doctor fingerprints are ruleset
+`9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba` and
+campaign `96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16`.
+
+The isolated transcript playthrough brewed and used the Draught, entered the
+Rain Wraith practice ring, and confirmed an opponent miss ended indifference
+while the ward remained at 599 rounds. Reopening the same fixture resumed at
+round 2 with the ward intact and the overlay absent. Formatting, locked
+workspace check, strict Clippy, and the all-features suite pass (1,924 passed,
+0 failed, 3 ignored). Strict Academy validation reports 20 scenes with zero
+diagnostics; W&W, D&D 2014, and D&D 2024 strict ruleset validation and Academy
+doctor also pass. Doctor fingerprints are ruleset
+`9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba` and
+campaign `96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16`.
 
 ## 2024 Fighter Tactical Mind — 2026-12-29
 

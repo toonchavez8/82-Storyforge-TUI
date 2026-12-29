@@ -4009,19 +4009,31 @@ has advantage while the potion lasts. Wait ten minutes to expire the effect.
   Save schema 11 uses a serde-default empty suppression list. Academy `.225` /
   embedded W&W `.241` saves migrate to `.226` / `.242`; standalone W&W `.226`
   advances to `.227`.
-- [ ] Model temporary indifference toward hostile targets. End it when the
-  drinker is attacked, harmed by a spell, or witnesses a friend harmed, as the
-  source specifies. Verify expiry, event replay, and save/resume.
+- [x] Model temporary indifference as a separate timed condition from the
+  Draught's one-hour ward. End it after an incoming attack, including a miss;
+  positive spell damage to the drinker; or positive damage to a modeled
+  encounter ally, including spell damage. Replay validates the recorded trigger
+  and cause. Ending indifference leaves the one-hour ward and its pending
+  condition restoration active. Condition expiry and the existing timed-state
+  serialization cover save/resume without adding a save field. Arbitrary
+  social attitudes, ally visibility, and harm effects that do not deal hit
+  point damage are outside the current actor/effect model.
+- [x] Exercise brewing, use, ending indifference on an opponent miss, retaining
+  the one-hour ward, and save/resume in the isolated transcript playthrough.
 
 Run `./scripts/prepare-draught-of-peace-playtest.ps1` with a fresh destination.
 The isolated save starts with a fear condition. Play the copy, brew with `b`,
 then open `I` and use the potion. Open `c` to confirm fear is suppressed and
-the one-hour ward remains. Use `m`, choose `W`, and confirm the one-hour wait;
+the one-hour ward remains. At the Rain Gate, choose “Take the service stair
+toward the practice ring,” then choose “Step into the practice ring” at the
+Narrow Route. End a combat action and let the Rain Wraith respond (a miss
+still ends indifference); inspect `c` to confirm only the indifference overlay
+ended. Use `m`, choose `W`, and confirm the one-hour wait;
 the original fear returns with its saved duration. Quit and reopen the same
 fixture to confirm the restored condition survives resume. The automated
 regressions also cover both charm and fear, exact condition provenance,
-round-duration restoration, event replay, old-save defaults, and exact content
-migrations.
+round-duration restoration, trigger replay for attacks and spell damage,
+old-save defaults, content validation, and exact `.242` / `.243` migrations.
 
 Run `./scripts/prepare-draught-antidote-playtest.ps1` with a fresh destination
 to exercise the antidote. Brew both potions with `b`, use the Draught from

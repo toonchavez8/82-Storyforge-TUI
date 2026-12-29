@@ -135,7 +135,7 @@ mod tests {
         ExhaustionPenaltyEffect, ExhaustionRules, GameEvent, GameState, HostileSpellCast,
         HostileSpellcastingSave, Inventory, InventoryItemRules, InventoryRules, ItemDefinition,
         ItemKind, ItemQuality, RollMode, RolledDie, RuleFormula, RulesetCatalog,
-        SpellEffectApplication,
+        SpellEffectApplication, TimedConditionEndTrigger,
     };
 
     use super::{
@@ -153,6 +153,25 @@ mod tests {
         assert_eq!(super::opponent_hp_bar(7, 12), "HP [########......]");
         let reading = GameEvent::CombatHitPointsSensed { hit_points: 7 };
         assert_eq!(game_event_line(&reading, &[]), "Hit point reading: 7 HP");
+    }
+
+    #[test]
+    fn draught_indifference_trigger_is_reported_in_the_combat_log() {
+        let event = GameEvent::TimedConditionEndedByTrigger {
+            condition: ContentId::new("ww.condition.draught-of-peace-indifference").unwrap(),
+            trigger: TimedConditionEndTrigger::Attacked,
+            cause: Box::new(GameEvent::CombatAttackResolved {
+                attacker: CombatActor::Enemy,
+                target: Some(CombatTarget::Player),
+                total: 8,
+                target_ac: 12,
+                hit: false,
+            }),
+        };
+        assert_eq!(
+            game_event_line(&event, &[]),
+            "Draught of Peace indifference ended: you were attacked."
+        );
     }
 
     #[test]

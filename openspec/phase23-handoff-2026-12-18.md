@@ -618,6 +618,28 @@ Temporary indifference and its attack, spell-harm, and witnessed friend-harm
 break triggers remain open; Phase 6 / Guide 13 and the broader continuation goal
 remain active.
 
+## Phase 6 Draught of Peace indifference — 2026-12-29
+
+The Draught now applies its temporary indifference as a secondary timed
+condition, separate from the one-hour saving ward and its pending restoration
+of suppressed charm/fear conditions. Indifference ends on an incoming attack
+(including a miss), positive spell damage to the drinker, or positive damage
+to a modeled encounter ally (including spell damage). The replay event records
+and validates its trigger and cause. Ending indifference leaves the base ward
+active. Save schema 11 is unchanged because both conditions use the existing
+serialized timed-condition state. Academy `.226` / embedded W&W `.242` migrate
+to `.227` / `.243`; standalone W&W `.227` advances to `.228`.
+
+Runtime limits: ally harm is tracked for authored encounter allies and
+currently modeled damaging spell effects. General social attitudes, ally
+visibility, and non-damaging harm are not represented. Focused tests cover the
+trigger events, replay, content validation, and exact Academy predecessor
+fingerprints. The isolated transcript playthrough entered the Rain Wraith
+practice ring, observed an attack miss end indifference, confirmed the one-hour
+ward remained, and resumed the same save with the ward intact. See the [Phase
+6 tasklist](tasklists/phase-06.md) for the repeatable terminal steps and
+workspace verification results.
+
 ## 2024 Fighter Tactical Mind — 2026-12-29
 
 The standalone 2024 SRD and isolated Fighter ruleset advance to `0.1.46` with

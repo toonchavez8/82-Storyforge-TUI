@@ -3,19 +3,20 @@
 use super::{
     ChaCha8Rng, CombatAction, CombatState, CombatTarget, CraftingInput, GameCommand, GameEvent,
     GameState, RuntimeRules, action_surge, advance_journey, append_character_grant_events,
-    append_harm_ended_condition_events, companion_combat, decline_combat_reaction,
-    deflect_pending_hostile_spell, dismiss_world_condition, effective_exhaustion_levels,
-    foresight_combat, foresight_pool_size, foresight_spell, handle_choice_navigation,
-    handle_command_with_rng, handle_exam_command, handle_flexible_casting,
-    handle_game_crafting_command, handle_game_item_command, handle_game_magic_command,
-    handle_game_quest_command, handle_game_ritual_spell_cast, handle_game_targeted_spell_command,
-    headmaster_alignment, heroic_inspiration, investigate_secret, long_rest_cantrip,
-    long_rest_mastery, magic_item_identification, plan_cipher_spell_cast, potion_deconstruction,
-    rejected_command, resist_pending_combat_condition, resolve_combat_action,
-    resolve_combat_action_at_target, resolve_metamorph_magic, resolve_prepared_counter,
-    resolve_scene_choice, rest, rest_with_preparation, roll_request, scene_effect_events,
-    short_rest, short_rest_hit_dice, short_rest_slot_recovery, short_rest_spell_exchange,
-    start_duel, start_travel, use_magical_adrenaline, use_protection_reaction, wait_at_location,
+    append_harm_ended_condition_events, append_timed_condition_end_events, companion_combat,
+    decline_combat_reaction, deflect_pending_hostile_spell, dismiss_world_condition,
+    effective_exhaustion_levels, foresight_combat, foresight_pool_size, foresight_spell,
+    handle_choice_navigation, handle_command_with_rng, handle_exam_command,
+    handle_flexible_casting, handle_game_crafting_command, handle_game_item_command,
+    handle_game_magic_command, handle_game_quest_command, handle_game_ritual_spell_cast,
+    handle_game_targeted_spell_command, headmaster_alignment, heroic_inspiration,
+    investigate_secret, long_rest_cantrip, long_rest_mastery, magic_item_identification,
+    plan_cipher_spell_cast, potion_deconstruction, rejected_command,
+    resist_pending_combat_condition, resolve_combat_action, resolve_combat_action_at_target,
+    resolve_metamorph_magic, resolve_prepared_counter, resolve_scene_choice, rest,
+    rest_with_preparation, roll_request, scene_effect_events, short_rest, short_rest_hit_dice,
+    short_rest_slot_recovery, short_rest_spell_exchange, start_duel, start_travel,
+    use_magical_adrenaline, use_protection_reaction, wait_at_location,
 };
 
 mod activities;
@@ -511,5 +512,6 @@ pub(super) fn handle_command_inner(
     };
     append_character_grant_events(state, runtime_rules.ruleset, &mut events);
     append_harm_ended_condition_events(state, runtime_rules.ruleset, &mut events);
+    append_timed_condition_end_events(state, runtime_rules.ruleset, &mut events);
     events
 }

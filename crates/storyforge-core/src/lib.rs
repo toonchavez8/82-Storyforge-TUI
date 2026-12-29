@@ -246,7 +246,7 @@ pub use rules::{
     SpellConditionDurationOverride, SpellDefinition, SpellDelayedDamage, SpellEffect, SpellGrant,
     SpellReactionTrigger, SpellSlotProgression, SpellTag, SpellTargets, SpellUpcastStep,
     StabilizationCheck, SustainedAction, TemporaryExhaustionUpcast, ThrownWeaponRange,
-    TimedItemCondition, WeaponMasteryProperty, WeaponProfile,
+    TimedConditionEndTrigger, TimedItemCondition, WeaponMasteryProperty, WeaponProfile,
 };
 pub use school::{
     ClassProgress, ClassSessionDefinition, ClassStatus, CohortDefinition, CohortPointAward,

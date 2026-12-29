@@ -40,7 +40,7 @@ fn exact_draught_predecessor_is_accepted_and_altered_fingerprints_are_rejected()
         &mut previous,
         compatibility
     ));
-    assert_eq!(previous.ruleset_version, "1.4-storyforge.242");
+    assert_eq!(previous.ruleset_version, "1.4-storyforge.243");
     assert_eq!(previous.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(previous.content_fingerprint, campaign.fingerprint);
     assert!(previous.payload.game.condition_suppressions.is_empty());

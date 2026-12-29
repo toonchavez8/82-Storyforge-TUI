@@ -75,6 +75,12 @@ pub struct ItemTimedConditionResolution {
     pub removed: Vec<CombatCondition>,
     /// The condition after application.
     pub applied: CombatCondition,
+    /// Additional timed conditions that represent secondary dose effects.
+    ///
+    /// Draught of Peace uses this to keep its breakable indifference separate
+    /// from the one-hour saving-throw ward and condition restoration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_applied: Vec<CombatCondition>,
 }
 
 fn item_use_effect<'a>(
@@ -300,7 +306,12 @@ fn apply_timed_item_condition(
     catalog: &RulesetCatalog,
     effect: &crate::TimedItemCondition,
     no_effect: bool,
-) -> (Option<u16>, Vec<CombatCondition>, CombatCondition) {
+) -> (
+    Option<u16>,
+    Vec<CombatCondition>,
+    CombatCondition,
+    Vec<CombatCondition>,
+) {
     let removed = if no_effect {
         Vec::new()
     } else {
@@ -341,7 +352,43 @@ fn apply_timed_item_condition(
         }
         (None, active)
     };
-    (previous_rounds, removed, applied)
+    let additional_applied = if no_effect {
+        Vec::new()
+    } else {
+        effect
+            .temporary_indifference_condition
+            .iter()
+            .map(|condition| {
+                let existing = conditions.iter_mut().find(|active| {
+                    active.target == CombatTarget::Player
+                        && active.condition == *condition
+                        && active.source_spell.is_none()
+                });
+                if let Some(active) = existing {
+                    active.rounds_remaining = active.rounds_remaining.max(effect.rounds);
+                    active.clone()
+                } else {
+                    let active = CombatCondition {
+                        appearance_description: None,
+                        target: CombatTarget::Player,
+                        condition: condition.clone(),
+                        source_spell: None,
+                        source_spell_level: None,
+                        concentration_slot_level: None,
+                        rounds_remaining: effect.rounds,
+                        ends_on_save: None,
+                        save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                        save_dc: None,
+                        pending_damage: None,
+                        sustained_cast: None,
+                    };
+                    conditions.push(active.clone());
+                    active
+                }
+            })
+            .collect()
+    };
+    (previous_rounds, removed, applied, additional_applied)
 }
 
 fn timed_condition_has_no_effect(
@@ -449,7 +496,7 @@ pub(crate) fn consume_timed_condition(
         .inventory
         .remove_unique_item(instance, inventory_rules)
         .map_err(|error| error.to_string())?;
-    let (previous_rounds, removed, applied) = {
+    let (previous_rounds, removed, applied, additional_applied) = {
         let conditions = if let Some(combat) = state.combat.as_mut() {
             &mut combat.conditions
         } else {
@@ -482,6 +529,7 @@ pub(crate) fn consume_timed_condition(
         no_effect,
         removed,
         applied,
+        additional_applied,
     })
 }
 

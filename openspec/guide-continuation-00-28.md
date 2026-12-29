@@ -34,7 +34,7 @@ ideas need player evidence and an explicit design decision before implementation
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
 | [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
-| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace now restores the exact suppressed charm/fear conditions after its hour expires, including save/resume. Temporary indifference and its source-defined break triggers remain open; broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, and Draught condition restoration are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
+| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, and Draught restoration/indifference are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
 | [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases with cumulative action changes, and companion snapshots and resources. Encounter allies now have stable IDs, saved hit points and positions, terminal snapshots, primary-opponent attack targeting, and a tested 2014 Protection reaction. | The tactical-demo Courtyard partner route was played and resumed manually; round 2 and the partner's 8 HP / 5-foot position returned. Continue the remaining multi-actor combat work. |
@@ -54,7 +54,7 @@ The living-world and tactics verification tasks are tracked in
 The [growth and review gates](growth-and-review-gates.md) record the Guide 22
 decisions and Guide 23 review procedure.
 
-## Phase 6 Draught of Peace restoration — 2026-12-29
+## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their
 original remaining durations and provenance. The suppression records survive
@@ -62,10 +62,22 @@ save/resume and event replay. Save schema 11 remains compatible through a
 serde-default empty list; exact Academy `.225` / embedded W&W `.241` saves
 migrate to `.226` / `.242`, and standalone W&W `.226` advances to `.227`.
 
-The isolated terminal route brews and uses the Draught, waits one hour, checks
-that fear returns on the character sheet, quits, and confirms it after resume.
-Temporary indifference and the source-defined attack, spell-harm, and witnessed
-friend-harm break triggers remain open in the [Phase 6 tasklist](tasklists/phase-06.md).
+The Draught applies a distinct temporary indifference condition alongside its
+one-hour saving ward. The overlay ends when the drinker is attacked (a miss
+counts), takes positive spell damage, or a modeled encounter ally takes
+positive damage, including from spell effects. Replay checks the trigger and
+the exact cause. Ending the overlay leaves the ward and pending condition
+restoration active. The runtime tracks authored encounter allies and damaging
+spell effects; it does not model general social attitudes, ally visibility, or
+non-damaging harm.
+
+Focused tests cover the three trigger classes, spell damage to a tracked ally,
+replay, condition separation, exact save migration, and content validation.
+An isolated transcript playthrough brewed and used the Draught, entered the
+Rain Wraith practice ring, and confirmed that the opponent's miss ended
+indifference while the ward remained at 599 rounds. Reopening the same fixture
+resumed round 2 with the ward intact and indifference absent. See the [Phase 6
+tasklist](tasklists/phase-06.md) for the repeatable terminal steps.
 
 ## Delivery checklist
 

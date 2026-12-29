@@ -1,6 +1,6 @@
 id = "academy-demo"
 name = "The Ashen Academy"
-version = "0.1.226"
+version = "0.1.227"
 schema-version = 1
 rules-profile = "storyforge.wands-wizards"
 ruleset-path = "ruleset"

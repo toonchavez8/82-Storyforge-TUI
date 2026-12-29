@@ -8,7 +8,7 @@ use super::super::super::{
     exhaustion_effects_for_target, grapple_action_available, grapple_condition_definition,
     grapple_pin_definition, grapple_pin_snapshot, grappled_condition_snapshot,
     martial_disarm_available, martial_pin_available, martial_takedown_available,
-    opponent_strength_or_dexterity_check, reconcile_temporary_exhaustion,
+    opponent_strength_or_dexterity_check, reconcile_temporary_exhaustion, trigger_was_observed,
 };
 use super::super::rng_from_state;
 use super::{ReplayContext, ReplayStep};
@@ -240,6 +240,38 @@ pub(super) fn apply(
                 && let Some(combat) = state.combat.as_mut()
             {
                 combat.conditions.clone_from(current_conditions);
+            }
+        }
+        GameEvent::TimedConditionEndedByTrigger {
+            condition,
+            trigger,
+            cause,
+        } => {
+            let configured = ruleset_catalog.items.iter().any(|item| {
+                item.use_effects.values().any(|effect| {
+                    effect
+                        .timed_condition
+                        .as_ref()
+                        .and_then(|timed| timed.temporary_indifference_condition.as_ref())
+                        == Some(condition)
+                })
+            });
+            if configured
+                && trigger_was_observed(
+                    std::slice::from_ref(cause.as_ref()),
+                    *trigger,
+                    cause.as_ref(),
+                )
+            {
+                if let Some(combat) = state.combat.as_mut() {
+                    combat.conditions.retain(|active| {
+                        active.target != CombatTarget::Player || active.condition != *condition
+                    });
+                } else if let Some(world) = state.world.as_mut() {
+                    world.timed_conditions.retain(|active| {
+                        active.target != CombatTarget::Player || active.condition != *condition
+                    });
+                }
             }
         }
         GameEvent::CombatDisarmResolved {

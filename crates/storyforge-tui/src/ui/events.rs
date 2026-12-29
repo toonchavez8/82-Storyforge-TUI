@@ -112,11 +112,9 @@ pub(super) fn game_event_line_inner(
         GameEvent::Companion(event) => companion_event_line(event),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::HuntedCreatureTrackingStarted { tracking } => hunted_tracking_text(tracking),
-        GameEvent::CreatureTracksStudied { tracks, mark_hunted, .. } => format!(
-            "Tracks identified: {} ({:?}, {:?}, {} ft). {}",
-            tracks.name, tracks.kind, tracks.size, tracks.speed_feet,
-            if *mark_hunted { "Marked Hunted." } else { "Hunted mark cleared." }
-        ),
+        GameEvent::CreatureTracksStudied { tracks, mark_hunted, .. } => {
+            creature_tracks_event_line(tracks, *mark_hunted)
+        }
         GameEvent::CipherDiscovered { .. }
         | GameEvent::CipherAccessGranted { .. }
         | GameEvent::CipherSpellCast { .. }
@@ -128,6 +126,9 @@ pub(super) fn game_event_line_inner(
             award.current
         ),
         GameEvent::FlagChanged { key, value } => format!("Flag {key} = {value}"),
+        GameEvent::TimedConditionEndedByTrigger { trigger, .. } => {
+            timed_condition_end_line(*trigger)
+        }
         GameEvent::PassiveAbilityCheckResolved(result) => format!(
             "Passive {} check: {} vs DC {} ({})",
             ability_title(result.ability),
@@ -199,4 +200,33 @@ pub(super) fn game_event_line_inner(
         GameEvent::Item(item) => item_event_line(item),
         _ => combat_event_line(event),
     }
+}
+
+fn timed_condition_end_line(trigger: storyforge_core::TimedConditionEndTrigger) -> String {
+    let cause = match trigger {
+        storyforge_core::TimedConditionEndTrigger::Attacked => "you were attacked",
+        storyforge_core::TimedConditionEndTrigger::SpellHarm => "you were harmed by a spell",
+        storyforge_core::TimedConditionEndTrigger::WitnessedAllyHarmed => {
+            "an encounter ally was harmed"
+        }
+    };
+    format!("Draught of Peace indifference ended: {cause}.")
+}
+
+fn creature_tracks_event_line(
+    tracks: &storyforge_core::CreatureTracks,
+    mark_hunted: bool,
+) -> String {
+    format!(
+        "Tracks identified: {} ({:?}, {:?}, {} ft). {}",
+        tracks.name,
+        tracks.kind,
+        tracks.size,
+        tracks.speed_feet,
+        if mark_hunted {
+            "Marked Hunted."
+        } else {
+            "Hunted mark cleared."
+        }
+    )
 }

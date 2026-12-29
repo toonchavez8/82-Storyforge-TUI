@@ -219,6 +219,23 @@ pub struct TimedItemCondition {
     /// Restore removed condition snapshots when this condition expires.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restore_removed_conditions_on_expiry: bool,
+    /// Optional secondary condition representing the dose's temporary
+    /// indifference effect. It ends early when the player is attacked, harmed
+    /// by a spell, or a tracked encounter ally takes damage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_indifference_condition: Option<ContentId>,
+}
+
+/// Combat occurrence that can end an item's temporary indifference overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimedConditionEndTrigger {
+    /// The player was the target of an attack roll, whether it hit or missed.
+    Attacked,
+    /// A spell dealt hit-point damage to the player.
+    SpellHarm,
+    /// A tracked encounter ally took hit-point damage.
+    WitnessedAllyHarmed,
 }
 
 impl ItemUseEffect {
@@ -233,6 +250,7 @@ impl ItemUseEffect {
                 effect.rounds == 0
                     || (effect.restore_removed_conditions_on_expiry
                         && effect.removes_condition_tags.is_empty())
+                    || effect.temporary_indifference_condition.as_ref() == Some(&effect.condition)
                     || effect
                         .removes_condition_tags
                         .iter()

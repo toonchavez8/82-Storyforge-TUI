@@ -1694,6 +1694,7 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod draught_indifference_migration;
     mod draught_of_peace_migration;
     mod encounter_allies;
     mod multi_opponent_direct_targets;

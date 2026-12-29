@@ -3,9 +3,9 @@
 ## Current checkpoint — 2026-12-29
 
 The guide-driven goal is active. The Rust workspace is on branch
-`dev-miguel-system`. Current content versions are Academy `0.1.226`, embedded
-W&W `1.4-storyforge.242`, standalone W&W `1.4-storyforge.227`, D&D 2014 SRD
-`0.1.40`, D&D 2024 SRD `0.1.45`, the 2014 Wizard campaign `0.1.1`, and the
+`dev-miguel-system`. Current content versions are Academy `0.1.227`, embedded
+W&W `1.4-storyforge.243`, standalone W&W `1.4-storyforge.228`, D&D 2014 SRD
+`0.1.40`, D&D 2024 SRD `0.1.47`, the 2014 Wizard campaign `0.1.1`, and the
 2024 Wizard campaign `0.1.13`. Save schema 11 remains current.
 
 Phase 5.2 now has a playable 2024 Fighter level-one route and runtime/replay
@@ -13,29 +13,33 @@ coverage for all eight weapon mastery properties; broader class coverage
 remains open. Phase 5.3 still has source-defined feat, school-progression, and
 spell-data work. Phase 6 / Guide 13 continues beyond the Beautification Potion
 milestone. Potioneer recipe choices, deferred choices, special stock, and
-Murtlap Essence already have completed slices. Draught of Peace now restores
-suppressed charm/fear conditions on expiry; temporary indifference and its
-break triggers remain open.
+Murtlap Essence already have completed slices. Draught of Peace restores
+suppressed charm/fear conditions on expiry and separately ends indifference
+after supported attack and damage triggers. Broader actor, visibility, and
+non-damaging harm rules remain open.
 
-The latest all-features workspace run passed 849 core, 347 content, 586 TUI
-(one ignored), and 107 transcript tests; the release audit passed. Formatting,
-locked check, and strict Clippy passed. Strict Academy validation reported 20
-scenes with no diagnostics; strict standalone W&W validation and Academy doctor
-also passed. The accessibility snapshot line-ending failure is fixed and
-pushed in `bccf72b`. Continue the dependency order in
+The latest all-features workspace run passed 1,924 tests, with 0 failures and
+3 ignored checks. Formatting, locked check, and strict Clippy passed. Strict
+Academy validation reported 20 scenes with no diagnostics; strict W&W and D&D
+2014/2024 ruleset validation and Academy doctor also passed. The accessibility
+snapshot line-ending failure is fixed and pushed in `bccf72b`. Continue the
+dependency order in
 [`guide-continuation-00-28.md`](guide-continuation-00-28.md); Guide 21
 packaging remains out of scope.
 
 The Draught records the exact conditions it suppresses and restores them when
 the one-hour effect expires. Saved duration and provenance are retained across
-event replay and save/resume. Old saves default the new field to empty, keeping
-schema 11. Exact Academy `.225` / embedded W&W `.241` saves migrate to `.226` /
-`.242`; standalone W&W `.226` advances to `.227`. Focused tests, strict pack
-validation, Academy doctor, and an isolated brew/use/wait/resume terminal
-playthrough passed. Formatting, locked workspace check, strict Clippy, the
-complete all-features workspace suite, strict Academy and W&W validation, and
-Academy doctor pass. Temporary indifference and its source-defined
-interruption triggers remain open.
+event replay and save/resume. Temporary indifference is a separate condition;
+attacks (including misses), positive spell damage to the drinker, and positive
+damage to modeled encounter allies end that overlay while the ward remains.
+Academy `.226` / embedded W&W `.242` migrate to `.227` / `.243`; standalone
+W&W `.227` advances to `.228`. Focused tests and exact fingerprint migration
+coverage are recorded in the [review ledger](review-ledger.md). Current doctor
+fingerprints are ruleset `9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba`
+and campaign `96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16`.
+The isolated transcript route confirmed a missed Rain Wraith attack ended only
+indifference and that the ward remained active through save/resume. Broader
+actor visibility and non-damaging harm remain outside the current model.
 
 ## Historical status snapshot — 2026-12-19
 
