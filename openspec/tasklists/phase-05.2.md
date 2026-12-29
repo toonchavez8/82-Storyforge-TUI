@@ -725,11 +725,13 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog currently contains 31 spells: four
-cantrips and 27 leveled spells. Its class progression requires 40 known
+The embedded 2024 Wizard catalog currently contains 32 spells: four
+cantrips and 28 leveled spells. Its class progression requires 40 known
 spells at level 18 and 44 at level 20. The current catalog therefore cannot
 support a normal Wizard spell-learning path to either capstone; it is short by
-13 leveled spells at level 18 and 17 at level 20.
+12 leveled spells at level 18 and 16 at level 20. The new sixth-level spell
+fills the level-eleven pool, but there are no seventh-level spells yet, so the
+level-twelve chooser still cannot offer 28 distinct eligible spells.
 
 - [ ] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level
@@ -768,6 +770,29 @@ area rounds remaining after the Echo's response. The new area resolver covers
 the initial save and terrain state. Formatting, locked workspace check, strict
 Clippy, the all-feature workspace suite, strict standalone/campaign validation,
 and Wizard doctor pass. The natural spellbook gate remains open.
+
+## 2024 Wizard Freezing Sphere — 2026-12-29
+
+- [x] Add Freezing Sphere to both 2024 SRD catalogs and the Wizard spell grant.
+- [x] Model its immediate point-centered 60-foot explosion, Constitution save,
+  cold damage, half damage on success, and one additional d6 per slot above 6.
+- [x] Cover source data, the level-eleven Wizard's slot-six terminal cast,
+  exact content migration, and save/resume. Keep the save schema unchanged.
+- [x] Play the isolated terminal route and verify the slot-six cast and saved
+  slot state after relaunch; the resolved save application also survives in the
+  serialized cast event.
+
+Source: [SRD 5.2.1, Freezing Sphere (page 134)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=134).
+The duel models the immediate explosion. It has no throwable globe or water
+state, so the optional held-globe and frozen-water effects remain open.
+Standalone ruleset `.1.54`, embedded Wizard ruleset `.1.50`, and campaign
+`.1.20` accept exact predecessors `.1.53`, `.1.49`, and `.1.19`. Focused
+content and TUI tests pass. Strict standalone/campaign validation reports zero
+diagnostics, and Wizard doctor reports `ok`. The isolated route centered the
+burst at 30 feet, spent its only sixth-level slot, and resumed on the saved
+Shield reaction with that slot still spent. Save schema 12 is unchanged. The
+all-feature workspace suite, formatting, locked check, strict Clippy, and
+strict content checks pass, including the Windows accessibility snapshot.
 
 ## 2024 Wizard Darkness - 2026-12-29
 

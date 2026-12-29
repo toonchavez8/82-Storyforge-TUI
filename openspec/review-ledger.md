@@ -4188,3 +4188,28 @@ Formatting, locked workspace check, strict Clippy, and all-feature workspace
 tests pass, including the accessibility snapshot and 107 terminal transcripts.
 Strict standalone SRD and Wizard campaign validation report zero diagnostics;
 Wizard doctor reports `ok`.
+
+## 2024 Wizard Freezing Sphere — 2026-12-29
+
+Added SRD 5.2.1 Freezing Sphere to both 2024 catalogs and the Wizard grant.
+The typed area effect places a 60-foot-radius burst within 300 feet. A
+Constitution save resolves 10d6 cold damage, halved on success, with 1d6 added
+for each slot level above 6. The duel models the immediate burst; the
+held-globe and frozen-water options remain out of scope.
+
+Standalone ruleset `.1.54` fingerprint:
+`7f23f47118730ef90a7d9b9af6201af50aeba66243ef07c12fe648759ed7046b`.
+Embedded ruleset `.1.50` fingerprint:
+`381eb1952179efe1346cdbc5a89e3ec956419e7b176cecc32704c7abac1eef75`.
+Campaign `.1.20` fingerprint:
+`2b12aa19d5c490e9a0917afa27af5b77be61082a689b37e8562285182de9521f`.
+Exact predecessor mapping tests cover standalone `.1.53`, embedded `.1.49`,
+and campaign `.1.19`; save schema 12 is unchanged. Focused content, cast,
+save/resume, and migration tests pass. The TUI route was played from the
+isolated level-eleven fixture and resumed at the saved reaction with its sixth-
+level slot spent. Strict validation and Wizard doctor pass. The natural
+spellbook gate remains short 12 leveled spells at level 18 and 16 at level 20;
+the missing seventh-level catalog also blocks level-twelve tier eligibility.
+Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite pass, including the Windows accessibility snapshot and all 107
+terminal transcripts.

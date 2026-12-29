@@ -148,6 +148,20 @@ shows Prone. Quit and reopen the same directory to check that the terrain
 persists. This duel models the initial save and area only. Re-entry and
 end-of-turn saves are not modeled.
 
+For a focused Freezing Sphere playtest, prepare an isolated level-eleven
+Wizard save with a sixth-level slot:
+
+```powershell
+./scripts/prepare-freezing-sphere-playtest.ps1 -Destination target/freezing-sphere-playtest
+cargo run -p storyforge-tui -- play --pack target/freezing-sphere-playtest
+```
+
+Enter the practice circle, press `p`, select **Freezing Sphere**, press `z`,
+and confirm the point centered on the Practice Echo. Check the Constitution
+save, cold damage, and spent sixth-level slot. Quit and reopen the same
+directory to confirm the cast remains in the combat log. The duel models the
+immediate explosion; it has no water state or throwable spell globe.
+
 To play Acid Arrow, prepare a fresh level-three Wizard save:
 
 ```powershell

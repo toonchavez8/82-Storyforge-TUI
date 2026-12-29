@@ -176,7 +176,7 @@ const SRD_2014: [(&str, &str); 43] = [
         "87cb8b95f031e4b4ca955e33046d03e3de16edae600b7d8720bd9dcf80a3574d",
     ),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 54] = [
+pub(crate) const SRD_2024: [(&str, &str); 55] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -393,10 +393,18 @@ pub(crate) const SRD_2024: [(&str, &str); 54] = [
         "0.1.52",
         "a60625e5f28018e0f728fcaf166cd12d8e15f71deb117f7a093fa647a99f659b",
     ),
+    (
+        "0.1.53",
+        "204a909d8c6fd5b4bc92a5488f208c9cc89ef17e8a751b4c6f647ff4281f9792",
+    ),
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
+    "2b12aa19d5c490e9a0917afa27af5b77be61082a689b37e8562285182de9521f";
+pub(crate) const SRD_2024_WIZARD_PREVIOUS_019_CAMPAIGN: &str =
     "298578567ed9b3f4bf109eb86bb516e2f2e40ad3da2114ba120a58ef81144a54";
+const SRD_2024_WIZARD_PREVIOUS_019_RULESET: &str =
+    "92b00127adc226fd891d8938d0bea6ddbf850ae6d0d92caf441cd0cedb6036fc";
 pub(crate) const SRD_2024_WIZARD_PREVIOUS_018_CAMPAIGN: &str =
     "6cee940b97965baaad9be0a8f6ea14662009d07d6ef7ba5d33189b89b29ecf87";
 const SRD_2024_WIZARD_PREVIOUS_018_RULESET: &str =
@@ -601,9 +609,9 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 45] = [
 ];
 
 // Preserve the shared SRD history through .43 and append exact embedded
-// releases .44 through .48. Later standalone-only versions were not embedded.
-const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 50] = {
-    let mut history = [("", ""); 50];
+// releases .44 through .49. Later standalone-only versions were not embedded.
+const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 51] = {
+    let mut history = [("", ""); 51];
     let mut index = 0;
     while index < 45 {
         history[index] = SRD_2024[index];
@@ -617,6 +625,7 @@ const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 50] = {
     history[47] = ("0.1.46", SRD_2024_WIZARD_PREVIOUS_016_RULESET);
     history[48] = ("0.1.47", SRD_2024_WIZARD_PREVIOUS_017_RULESET);
     history[49] = ("0.1.48", SRD_2024_WIZARD_PREVIOUS_018_RULESET);
+    history[50] = ("0.1.49", SRD_2024_WIZARD_PREVIOUS_019_RULESET);
     history
 };
 
@@ -650,6 +659,12 @@ pub(crate) fn previous_srd_campaign_fingerprint(
         {
             return (*fingerprint).to_owned();
         }
+    }
+    if campaign.manifest.id == "srd-2024-wizard"
+        && campaign.fingerprint == SRD_2024_WIZARD_CAMPAIGN
+        && ruleset == SRD_2024_WIZARD_PREVIOUS_019_RULESET
+    {
+        return SRD_2024_WIZARD_PREVIOUS_019_CAMPAIGN.to_owned();
     }
     if campaign.manifest.id == "srd-2024-wizard"
         && campaign.fingerprint == SRD_2024_WIZARD_CAMPAIGN
@@ -718,6 +733,12 @@ pub(crate) fn previous_srd_fingerprints(
     {
         return Some(&SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS);
     }
+    if id == "storyforge.dnd5e-2024-srd"
+        && ruleset.manifest.version == "0.1.50"
+        && ruleset.fingerprint == "381eb1952179efe1346cdbc5a89e3ec956419e7b176cecc32704c7abac1eef75"
+    {
+        return Some(&SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS);
+    }
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
@@ -726,8 +747,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.53",
-            "204a909d8c6fd5b4bc92a5488f208c9cc89ef17e8a751b4c6f647ff4281f9792",
+            "0.1.54",
+            "7f23f47118730ef90a7d9b9af6201af50aeba66243ef07c12fe648759ed7046b",
         ),
         _ => return None,
     };

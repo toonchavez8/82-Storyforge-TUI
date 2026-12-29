@@ -1710,6 +1710,7 @@ mod tests {
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
+    mod srd_2024_freezing_sphere;
     mod srd_2024_grease;
     mod srd_2024_longstrider_upcast;
     mod srd_2024_weapon_mastery;
@@ -5024,6 +5025,7 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.darkness"
                     && spell.id.as_str() != "srd2024.spell.longstrider"
                     && spell.id.as_str() != "srd2024.spell.grease"
+                    && spell.id.as_str() != "srd2024.spell.freezing-sphere"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25606,7 +25608,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                54
+                55
             } else {
                 43
             };

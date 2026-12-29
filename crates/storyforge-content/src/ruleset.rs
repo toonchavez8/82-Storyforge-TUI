@@ -21,6 +21,9 @@ mod conditions;
 mod effects;
 mod formulas;
 #[cfg(test)]
+#[path = "ruleset/freezing_sphere_tests.rs"]
+mod freezing_sphere_tests;
+#[cfg(test)]
 #[path = "ruleset/grease_tests.rs"]
 mod grease_tests;
 #[cfg(test)]

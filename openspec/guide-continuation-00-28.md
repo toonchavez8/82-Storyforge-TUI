@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow now has typed hit/miss outcomes, raw initial miss damage halved after rolling, delayed target-turn damage, upcasting, replay checks, exact save migration, and playable 2014/2024 Wizard terminal routes. Standalone 2014/2024 rulesets are `.42` / `.49`; Wizard campaigns are `.1.3` / `.1.15`, with schema 11 unchanged. Full baseline adapters, class and school progression, and remaining source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow now has typed hit/miss outcomes, raw initial miss damage halved after rolling, delayed target-turn damage, upcasting, replay checks, exact save migration, and playable 2014/2024 Wizard terminal routes. The 2024 Wizard catalog now includes source-backed Freezing Sphere with exact save migration and save/resume coverage. Standalone 2014/2024 rulesets are `.42` / `.54`; Wizard campaigns are `.1.3` / `.1.20`, with save schema 12 current. Full baseline adapters, class and school progression, and remaining source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield now reacts to a hit or a direct Magic Missile target in both SRD profiles. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, and Shield's typed reaction are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1520,3 +1520,21 @@ Clippy, and all-feature workspace tests pass, including the accessibility
 snapshot and 107 terminal transcripts. Strict campaign/ruleset validation
 reports no diagnostics, and Wizard doctor reports `ok`. The natural spellbook
 progression gate remains open.
+
+## 2024 Wizard Freezing Sphere — 2026-12-29
+
+Both 2024 catalogs now include source-backed Freezing Sphere as a level-six
+Wizard spell. The duel resolves a 60-foot-radius cold burst centered within
+300 feet, a Constitution save for 10d6 damage (half on success), and one extra
+d6 per slot level above 6. Optional held-globe and frozen-water effects are
+not modeled. Exact migration mappings preserve schema 12. Current standalone,
+embedded, and campaign fingerprints are listed in the Phase 23 handoff. The
+focused catalog and level-eleven cast/resume tests pass, as do strict pack
+validation and Wizard doctor. In the isolated terminal playtest the Practice
+Echo was targeted at 30 feet, the sixth-level slot was spent, and relaunch
+resumed at the saved Shield reaction with the slot still spent. The catalog
+now has 28 leveled spells; 12 are still needed for level 18 and 16 for level
+20, and the absent seventh-level spells block level-twelve eligibility. The
+all-feature workspace suite, formatting, locked check, strict Clippy, and
+strict content validation pass, including the Windows accessibility snapshot
+and 107 terminal transcripts.

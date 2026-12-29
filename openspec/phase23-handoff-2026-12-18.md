@@ -890,3 +890,32 @@ locked workspace check, strict Clippy, and all-feature workspace tests pass;
 the accessibility snapshot and 107 terminal transcripts pass. Strict standalone
 SRD and Wizard campaign validation report zero diagnostics, and Wizard doctor
 reports `ok`.
+
+## 2024 Wizard Freezing Sphere — 2026-12-29
+
+Freezing Sphere is now in the standalone and embedded 2024 SRD catalogs and in
+the Wizard spell grant. The typed effect resolves a point-centered 60-foot
+radius explosion within 300 feet. A Constitution save applies 10d6 cold damage
+with half damage on success; each slot above 6 adds 1d6. The model covers the
+immediate explosion. It does not represent the optional held globe or frozen
+water effects.
+
+Standalone SRD `.1.54` fingerprint is
+`7f23f47118730ef90a7d9b9af6201af50aeba66243ef07c12fe648759ed7046b`; embedded
+Wizard ruleset `.1.50` fingerprint is
+`381eb1952179efe1346cdbc5a89e3ec956419e7b176cecc32704c7abac1eef75`; campaign
+`.1.20` fingerprint is
+`2b12aa19d5c490e9a0917afa27af5b77be61082a689b37e8562285182de9521f`. Exact
+`.1.53`, `.1.49`, and `.1.19` predecessor mappings remain covered; save schema
+12 is unchanged.
+
+Focused tests validate both catalogs, slot-six casting, the resolved save
+application, resource spending, and save/resume. The isolated terminal route
+cast at the Practice Echo from 30 feet, spent the sixth-level slot, then
+resumed at the saved Shield reaction with the slot still spent. Strict content
+validation reports zero diagnostics and Wizard doctor reports `ok`. The
+natural progression gate now has 28 leveled Wizard spells: 12 more are needed
+for level 18 and 16 for level 20. No seventh-level spell is available yet, so
+level 12 still cannot offer 28 tier-eligible choices. Formatting, locked
+workspace check, strict Clippy, and the all-feature workspace suite pass,
+including the Windows accessibility snapshot and 107 terminal transcripts.
