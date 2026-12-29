@@ -465,6 +465,8 @@ use validation::{find_spell, recalculate_slot_resources, validate_spell_definiti
 
 #[cfg(test)]
 mod tests {
+    mod acid_arrow_tests;
+
     use std::collections::BTreeMap;
 
     use super::{
@@ -945,6 +947,10 @@ mod tests {
                 condition: condition_id.clone(),
                 rounds: 100,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: vec![
                 SpellUpcastStep {
@@ -2102,6 +2108,7 @@ mod tests {
             save_timing: crate::ConditionSaveTiming::EndOfTurn,
             damage_at_target_turn_end: Some(crate::SpellDelayedDamage {
                 dice: vec![DiceGroup { count: 5, sides: 6 }],
+                extra_die_per_slot: None,
                 damage_type: id("damage.slashing"),
             }),
             target_duration_overrides: Vec::new(),
@@ -2124,6 +2131,10 @@ mod tests {
                     })
                     .collect(),
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -2492,10 +2503,19 @@ mod tests {
         assert!(matches!(
             effect,
             SpellEffect::RangedSpellAttack {
+                on_miss,
+                half_damage_on_miss,
+                merge_upcast_damage_with_base,
+                on_miss_upcast,
                 on_hit_cantrip_scaling,
                 additional_attacks_upcast,
                 ..
-            } if on_hit_cantrip_scaling.is_empty() && additional_attacks_upcast.is_empty()
+            } if on_miss.is_empty()
+                && !half_damage_on_miss
+                && !merge_upcast_damage_with_base
+                && on_miss_upcast.is_empty()
+                && on_hit_cantrip_scaling.is_empty()
+                && additional_attacks_upcast.is_empty()
         ));
     }
 
@@ -2508,6 +2528,10 @@ mod tests {
                 damage_type: id("test.damage.piercing"),
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: (2..=9)
@@ -2837,6 +2861,10 @@ mod tests {
         };
         bombarda.effects = vec![SpellEffect::RangedSpellAttack {
             on_hit: vec![damage.clone()],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: vec![
                 CantripScale {
                     character_level: 5,

@@ -79,6 +79,9 @@ pub enum SpellEffectApplication {
         hit: bool,
         /// Applied effects from the spell's on-hit list.
         on_hit: Vec<SpellEffectApplication>,
+        /// Applied damage effects from the spell's on-miss list.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        on_miss: Vec<SpellEffectApplication>,
     },
     /// A tagged active ward stopped a hostile ranged spell attack before a roll.
     SpellAttackWardPrevented {

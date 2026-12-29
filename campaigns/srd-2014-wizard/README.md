@@ -55,6 +55,18 @@ For **Lightning Bolt**, use a fresh destination with `-Destination` and select
 it in the spellbook. Quit and relaunch to check the saved duel. The duel models
 one opponent and does not track corners or unattended object ignition.
 
+For Acid Arrow, prepare a fresh level-three Wizard save in either SRD edition.
+
+```powershell
+./scripts/prepare-acid-arrow-playtest.ps1 -Edition 2014 -Destination target/2014-acid-arrow-playtest
+cargo run -p storyforge-tui -- play --pack target/2014-acid-arrow-playtest
+```
+
+Press `p`, select **Acid Arrow**, press `z`, and confirm the cast. Inspect the
+combat log for immediate and end-of-turn acid damage. Quit and reopen the same
+directory to check the saved character and duel. Core tests cover the miss and
+half-damage branch deterministically.
+
 To playtest the 2014 level-two additions and Fog Cloud, prepare a fresh copy.
 
 ```powershell

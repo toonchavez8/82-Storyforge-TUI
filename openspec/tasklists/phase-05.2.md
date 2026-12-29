@@ -844,3 +844,31 @@ The workspace run passed formatting, locked check, strict Clippy, and all
 all-feature tests; the accessibility snapshot passed on Windows. Strict
 standalone 2014/2024 SRD and Wands & Wizards ruleset checks, strict Academy and
 Fighter campaign checks, and both campaign doctor checks pass.
+
+## SRD Acid Arrow attack outcomes — 2026-12-29
+
+- [x] Extend the typed ranged-spell attack effect with replay-checked effects
+  on a miss and optional half damage for those miss effects. Preserve old
+  effect and event deserialization with defaults; validate hit and miss
+  branches against authored effects and upcast additions.
+- [x] Add Acid Arrow to standalone and embedded D&D 2014/2024 Wizard catalogs.
+  A hit deals 4d4 acid damage immediately and 2d4 at the end of the target's
+  next turn; a miss deals half of the initial damage only. Each slot level
+  above 2nd adds 1d4 to the initial and delayed damage. Use only the spell
+  definitions in the [2014 SRD, page 114](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD-OGL_V5.1.pdf#page=114)
+  and [2024 SRD 5.2.1, page 107](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=107).
+- [x] Bump affected content versions and register exact predecessor fingerprints
+  for standalone and embedded rulesets and Wizard campaigns; preserve older
+  mappings and keep save schema 11 unchanged.
+- [x] Test hit/miss branches, half-damage rounding, upcasting, delayed damage
+  timing, replay tampering, legacy defaults, exact migrations, and strict
+  content validation.
+- [x] Play the isolated 2014 and 2024 terminal spellbook routes through the
+  delayed damage turn and resume in round two.
+- [x] Pass formatting, locked workspace check, strict Clippy, and all-feature
+  workspace tests after the final scaling adjustment.
+
+The affected versions are standalone SRD 2014 `.42` and 2024 `.49`, embedded
+Wizard rulesets `.42` and `.45`, and Wizard campaigns `.1.3` and `.1.15`. The
+terminal setup script is `scripts/prepare-acid-arrow-playtest.ps1`; the two
+Wizard campaign READMEs record edition-specific reproduction steps.

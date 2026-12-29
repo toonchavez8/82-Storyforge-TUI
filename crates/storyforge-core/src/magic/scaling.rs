@@ -181,15 +181,32 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         SpellEffect::RangedSpellAttack {
             on_hit,
             on_hit_upcast,
+            on_miss,
+            on_miss_upcast,
+            merge_upcast_damage_with_base,
             ..
         } => {
             for step in on_hit_upcast.iter() {
                 if step.slot_level <= effective_level {
-                    on_hit.extend(step.additional_effects.iter().cloned());
+                    if *merge_upcast_damage_with_base {
+                        append_upcast_effects(on_hit, &step.additional_effects);
+                    } else {
+                        on_hit.extend(step.additional_effects.iter().cloned());
+                    }
                 }
             }
             on_hit_upcast.clear();
-            for effect in on_hit {
+            for step in on_miss_upcast.iter() {
+                if step.slot_level <= effective_level {
+                    if *merge_upcast_damage_with_base {
+                        append_upcast_effects(on_miss, &step.additional_effects);
+                    } else {
+                        on_miss.extend(step.additional_effects.iter().cloned());
+                    }
+                }
+            }
+            on_miss_upcast.clear();
+            for effect in on_hit.iter_mut().chain(on_miss) {
                 apply_effect_slot_upcast(effect, effective_level, spell_level);
             }
         }
@@ -201,8 +218,8 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         } => {
             for step in upcast.iter() {
                 if step.slot_level <= effective_level {
-                    append_save_upcast_effects(on_success, &step.additional_effects);
-                    append_save_upcast_effects(on_failure, &step.additional_effects);
+                    append_upcast_effects(on_success, &step.additional_effects);
+                    append_upcast_effects(on_failure, &step.additional_effects);
                 }
             }
             upcast.clear();
@@ -255,11 +272,33 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
             apply_effect_slot_upcast(effect, effective_level, spell_level);
         }
+        SpellEffect::ApplyCondition {
+            damage_at_target_turn_end,
+            ..
+        } => {
+            if let Some(damage) = damage_at_target_turn_end {
+                let higher_levels = effective_level.saturating_sub(spell_level);
+                if let Some(sides) = damage.extra_die_per_slot.take()
+                    && higher_levels > 0
+                {
+                    if let Some(group) = damage.dice.last_mut()
+                        && group.sides == sides
+                        && let Some(count) = group.count.checked_add(higher_levels)
+                    {
+                        group.count = count;
+                    } else {
+                        damage.dice.push(crate::DiceGroup {
+                            count: higher_levels,
+                            sides,
+                        });
+                    }
+                }
+            }
+        }
         SpellEffect::Damage { .. }
         | SpellEffect::CastingAbilityDamage { .. }
         | SpellEffect::Healing { .. }
         | SpellEffect::CastingAbilityHealing { .. }
-        | SpellEffect::ApplyCondition { .. }
         | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
         | SpellEffect::RemoveCondition { .. }
         | SpellEffect::RemoveOneCondition { .. }
@@ -280,7 +319,7 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
     }
 }
 
-fn append_save_upcast_effects(branch: &mut Vec<SpellEffect>, additional: &[SpellEffect]) {
+fn append_upcast_effects(branch: &mut Vec<SpellEffect>, additional: &[SpellEffect]) {
     for effect in additional {
         if let SpellEffect::Damage {
             dice,
@@ -356,9 +395,9 @@ pub(super) fn apply_cantrip_scaling(
                 .iter()
                 .any(|effect| matches!(effect, SpellEffect::Damage { .. }))
             {
-                append_save_upcast_effects(on_success, &scale.additional_effects);
+                append_upcast_effects(on_success, &scale.additional_effects);
             }
-            append_save_upcast_effects(on_failure, &scale.additional_effects);
+            append_upcast_effects(on_failure, &scale.additional_effects);
         } else {
             effects.extend(scale.additional_effects.iter().cloned());
         }

@@ -1706,6 +1706,7 @@ mod tests {
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
     mod srd_2024_weapon_mastery;
+    mod srd_acid_arrow_migrations;
     mod thrown_weapon;
     mod two_weapon_fighting;
     mod weapon_mastery_cleave;
@@ -2523,8 +2524,12 @@ mod tests {
                 base_distance_feet: 10,
                 distance_feet_per_slot_above_base: 10,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
+            on_miss_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
         };
         let (mut app, spell_id, save_dir) =
@@ -5007,6 +5012,7 @@ mod tests {
             .filter(|spell| {
                 !spell.id.as_str().starts_with("test.")
                     && spell.id != blur
+                    && spell.id.as_str() != "srd2024.spell.acid-arrow"
                     && spell.id.as_str() != "srd2024.spell.dispel-magic"
             })
             .map(|spell| spell.id.clone())
@@ -6928,8 +6934,12 @@ mod tests {
                     target_duration_overrides: Vec::new(),
                 },
             ],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
+            on_miss_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
         };
 
@@ -7058,6 +7068,7 @@ mod tests {
             damage_at_target_turn_end: Some(storyforge_core::SpellDelayedDamage {
                 dice: vec![storyforge_core::DiceGroup { count: 5, sides: 6 }],
                 damage_type: ContentId::new("ww.damage.slashing").unwrap(),
+                extra_die_per_slot: None,
             }),
             target_duration_overrides: Vec::new(),
         };
@@ -25574,9 +25585,9 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                49
+                50
             } else {
-                42
+                43
             };
             assert_eq!(previous_fingerprints.len(), expected_predecessors);
             for (previous_version, previous_ruleset) in previous_fingerprints {

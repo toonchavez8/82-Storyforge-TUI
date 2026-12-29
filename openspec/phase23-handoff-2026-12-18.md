@@ -35,6 +35,43 @@ accounted for: the snapshot reader normalizes CRLF to LF, and the focused
 Windows snapshot regression passes. This does not complete the wider Phase 6
 or Guide 13 work; continue the dependency order in the active guide goal.
 
+### Phase 5.2 Acid Arrow update — 2026-12-29
+
+Acid Arrow is now available in the standalone and embedded SRD 2014/2024
+Wizard catalogs. A hit deals 4d4 acid damage immediately and 2d4 at the end
+of the target's next turn. A miss rolls the full initial 4d4 and halves the
+total, rounding down; it does not apply delayed damage. Every slot above 2nd
+adds 1d4 to each damage timing. Same-type upcast dice are grouped into one
+roll so resistance and miss halving apply once to the complete damage pool.
+
+Ranged attack effects now hold typed miss effects, half-damage behavior, and
+miss-branch upcast steps. The serialized miss snapshot is checked against the
+authored effect during replay; invalid non-damage miss effects are rejected.
+New fields default when old effects or event snapshots are loaded. Exact
+predecessor fingerprints are registered for standalone 2014 `.41` to `.42`,
+standalone 2024 `.48` to `.49`, embedded Wizard rulesets 2014 `.41` to `.42`
+and 2024 `.44` to `.45`, and Wizard campaigns `.1.2` to `.1.3` and `.1.14` to
+`.1.15`. Prior history remains available, and save schema 11 is unchanged.
+Current ruleset fingerprints are 2014 standalone/embedded
+`6471396b11427f9ace60aa7932d81dd71837f772303519d7228c3ab70bf5ef97` and
+2024 standalone `922b0bf89555ebe305359c71afa91b4c96e230a50b38504e21bd7c3eb3c812e3`
+/ embedded `92bf05826f8f898a7b0705b398068d7dd405fd47e4db778fe8d0981aaa793205`.
+Wizard campaign fingerprints are 2014
+`8d475e7f98f43f644128afe43bfdd83924c903638060b152859cf95d009491f6` and 2024
+`43b81d36e85d8fdd1db4126237fda2ac1629b4058d4727379ab160657a0d29f8`.
+
+Seven focused core tests cover hit, miss, odd-total rounding, upcasting, delayed
+damage, replay tampering, invalid definitions, and backward-compatible
+defaults. TUI migration tests cover both campaign editions. Both strict SRD
+ruleset checks, both strict Wizard campaign checks, and both Wizard doctor
+checks pass. The disposable playtest script and campaign README routes play
+the spell in each edition through delayed damage and save/resume in round two.
+Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite pass, including the Windows accessibility snapshot and all
+107 terminal transcript playthroughs. Strict validation of both standalone
+SRD rulesets and both Wizard campaigns reports zero diagnostics; both Wizard
+doctors report `ok`.
+
 Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.40` and its Wizard
 campaign is `0.1.9`. Graze, Sap, Slow, and Vex now resolve with replay checks.
 Vex grants Advantage on the player's next attack after a selected, equipped

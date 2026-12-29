@@ -181,18 +181,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
                     .and_then(|extra| (*rounds).checked_add(extra))
                     .is_some()
         }
-        SpellEffect::RangedSpellAttack {
-            on_hit,
-            on_hit_cantrip_scaling,
-            on_hit_upcast,
-            additional_attacks_upcast,
-        } => valid_ranged_spell_effect(
-            on_hit,
-            on_hit_cantrip_scaling,
-            on_hit_upcast,
-            additional_attacks_upcast,
-            spell_level,
-        ),
+        SpellEffect::RangedSpellAttack { .. } => valid_ranged_spell_effect(effect, spell_level),
         SpellEffect::SavingThrow {
             on_success,
             on_failure,
@@ -256,6 +245,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             *rounds,
             damage_at_target_turn_end.as_ref(),
             target_duration_overrides,
+            spell_level,
         ),
         SpellEffect::ApplyTemporaryExhaustionCondition {
             rounds,
@@ -263,7 +253,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             upcast,
             ..
         } => {
-            valid_condition_effect(*rounds, None, &[])
+            valid_condition_effect(*rounds, None, &[], spell_level)
                 && *levels > 0
                 && *levels <= 5
                 && valid_temporary_exhaustion_upcast(upcast, spell_level, *levels)
@@ -360,6 +350,7 @@ fn valid_condition_effect(
     rounds: u16,
     damage_at_target_turn_end: Option<&SpellDelayedDamage>,
     target_duration_overrides: &[SpellConditionDurationOverride],
+    spell_level: u8,
 ) -> bool {
     rounds > 0
         && target_duration_overrides
@@ -373,8 +364,21 @@ fn valid_condition_effect(
                     .iter()
                     .any(|previous| previous.target_kind == duration.target_kind)
             })
-        && damage_at_target_turn_end
-            .is_none_or(|damage| rounds == 1 && valid_spell_dice(&damage.dice))
+        && damage_at_target_turn_end.is_none_or(|damage| {
+            rounds == 1
+                && (valid_spell_dice(&damage.dice)
+                    || (damage.dice.is_empty() && damage.extra_die_per_slot.is_some()))
+                && damage.extra_die_per_slot.is_none_or(|sides| {
+                    spell_level > 0
+                        && sides > 0
+                        && damage.dice.iter().all(|group| {
+                            group
+                                .count
+                                .checked_add(9_u8.saturating_sub(spell_level))
+                                .is_some()
+                        })
+                })
+        })
 }
 
 fn valid_dispel_spell_effect(
@@ -388,13 +392,20 @@ fn valid_dispel_spell_effect(
             && required_school.is_some_and(|school| school.eq_ignore_ascii_case("transfiguration")))
 }
 
-fn valid_ranged_spell_effect(
-    on_hit: &[SpellEffect],
-    on_hit_cantrip_scaling: &[CantripScale],
-    on_hit_upcast: &[SpellUpcastStep],
-    additional_attacks_upcast: &[SpellAttackUpcastStep],
-    spell_level: u8,
-) -> bool {
+fn valid_ranged_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool {
+    let SpellEffect::RangedSpellAttack {
+        on_hit,
+        on_miss,
+        half_damage_on_miss,
+        merge_upcast_damage_with_base,
+        on_hit_cantrip_scaling,
+        on_hit_upcast,
+        on_miss_upcast,
+        additional_attacks_upcast,
+    } = effect
+    else {
+        return false;
+    };
     !on_hit.is_empty()
         && on_hit.iter().all(|effect| {
             !matches!(
@@ -404,9 +415,74 @@ fn valid_ranged_spell_effect(
                     | SpellEffect::CreateCombatArea { .. }
             ) && valid_spell_effect(effect, spell_level)
         })
+        && on_miss.iter().all(|effect| {
+            matches!(effect, SpellEffect::Damage { .. }) && valid_spell_effect(effect, spell_level)
+        })
+        && (!half_damage_on_miss
+            || on_miss
+                .iter()
+                .any(|effect| matches!(effect, SpellEffect::Damage { .. }))
+            || on_miss_upcast.iter().any(|step| {
+                step.additional_effects
+                    .iter()
+                    .any(|effect| matches!(effect, SpellEffect::Damage { .. }))
+            }))
         && valid_on_hit_cantrip_scaling(on_hit_cantrip_scaling, spell_level)
         && valid_upcast_steps(on_hit_upcast, spell_level, true)
+        && valid_miss_upcast_steps(on_miss_upcast, spell_level)
+        && (!merge_upcast_damage_with_base
+            || (on_hit_upcast
+                .iter()
+                .chain(on_miss_upcast)
+                .flat_map(|step| &step.additional_effects)
+                .any(|effect| matches!(effect, SpellEffect::Damage { .. }))
+                && valid_merged_damage_upcast(on_hit, on_hit_upcast)
+                && valid_merged_damage_upcast(on_miss, on_miss_upcast)))
         && valid_attack_upcast_steps(additional_attacks_upcast, spell_level)
+}
+
+fn valid_merged_damage_upcast(branch: &[SpellEffect], steps: &[SpellUpcastStep]) -> bool {
+    steps.iter().all(|step| {
+        step.additional_effects.iter().all(|additional| {
+            let SpellEffect::Damage {
+                damage_type,
+                double_damage_to_magic_resistance,
+                ..
+            } = additional
+            else {
+                return false;
+            };
+            branch.iter().any(|base| {
+                matches!(
+                    base,
+                    SpellEffect::Damage {
+                        damage_type: base_type,
+                        double_damage_to_magic_resistance: base_double,
+                        ..
+                    } if base_type == damage_type
+                        && base_double == double_damage_to_magic_resistance
+                )
+            })
+        })
+    })
+}
+
+fn valid_miss_upcast_steps(steps: &[SpellUpcastStep], spell_level: u8) -> bool {
+    let mut previous_slot_level = spell_level;
+    for step in steps {
+        if step.slot_level <= previous_slot_level
+            || step.slot_level > 9
+            || step.additional_effects.is_empty()
+            || !step.additional_effects.iter().all(|effect| {
+                matches!(effect, SpellEffect::Damage { .. })
+                    && valid_spell_effect(effect, spell_level)
+            })
+        {
+            return false;
+        }
+        previous_slot_level = step.slot_level;
+    }
+    true
 }
 
 fn valid_saving_throw_spell_effect(

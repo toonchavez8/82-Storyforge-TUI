@@ -38,6 +38,9 @@ pub struct SpellAttackUpcastStep {
 pub struct SpellDelayedDamage {
     /// Dice rolled when the damage trigger resolves.
     pub dice: Vec<DiceGroup>,
+    /// One die of this size added for each slot level above the spell's base.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_die_per_slot: Option<u8>,
     /// Damage type supplied by the active ruleset.
     pub damage_type: ContentId,
 }
@@ -90,16 +93,34 @@ pub enum SpellEffect {
         #[serde(default)]
         double_damage_to_magic_resistance: bool,
     },
-    /// Make a ranged spell attack and apply these effects only on a hit.
+    /// Make a ranged spell attack and apply separate effects for hits and misses.
     RangedSpellAttack {
         /// Effects applied to the selected target after a successful hit.
         on_hit: Vec<SpellEffect>,
+        /// Damage effects applied when the attack misses.
+        ///
+        /// Miss effects are intentionally limited to damage so their result
+        /// cannot introduce a condition or state change after a failed attack.
+        #[serde(default)]
+        on_miss: Vec<SpellEffect>,
+        /// Whether damage in `on_miss` is halved, rounded down.
+        #[serde(default)]
+        half_damage_on_miss: bool,
+        /// Whether matching upcast damage is folded into the branch's base roll.
+        ///
+        /// This keeps damage that is defined as one scaled pool in one roll,
+        /// which matters when resistance or half damage rounds the result.
+        #[serde(default)]
+        merge_upcast_damage_with_base: bool,
         /// Additional on-hit effects unlocked at character-level thresholds.
         #[serde(default)]
         on_hit_cantrip_scaling: Vec<CantripScale>,
         /// Effects added to `on_hit` when this attack's spell is upcast.
         #[serde(default)]
         on_hit_upcast: Vec<SpellUpcastStep>,
+        /// Effects added to `on_miss` when this attack's spell is upcast.
+        #[serde(default)]
+        on_miss_upcast: Vec<SpellUpcastStep>,
         /// Extra independent attacks granted by higher spell slots.
         #[serde(default)]
         additional_attacks_upcast: Vec<SpellAttackUpcastStep>,

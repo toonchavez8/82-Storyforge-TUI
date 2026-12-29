@@ -462,8 +462,13 @@ pub(super) fn resolve_hostile_spell_effect(
     rng: &mut ChaCha8Rng,
 ) -> Result<(SpellEffectApplication, Vec<DiceRoll>), String> {
     match effect {
-        SpellEffect::RangedSpellAttack { on_hit, .. } => {
-            resolve_ranged_spell_attack(state, context, on_hit, rng)
+        SpellEffect::RangedSpellAttack {
+            on_hit,
+            on_miss,
+            half_damage_on_miss,
+            ..
+        } => {
+            resolve_ranged_spell_attack(state, context, on_hit, on_miss, *half_damage_on_miss, rng)
         }
         SpellEffect::SavingThrow {
             ability,

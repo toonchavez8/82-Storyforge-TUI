@@ -141,6 +141,10 @@ mod tests {
         assert!(hostile_spell_effects_supported(std::slice::from_ref(&save)));
         let attack = crate::SpellEffect::RangedSpellAttack {
             on_hit: vec![damage],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -159,6 +163,10 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),

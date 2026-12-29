@@ -70,9 +70,19 @@ pub(super) fn apply_targeted_spell_effects(
             .foresight_roll
             .is_some_and(|cell| cell.get().is_some());
         let (application, mut rolls) = match effect {
-            SpellEffect::RangedSpellAttack { on_hit, .. } => {
-                resolve_ranged_spell_attack(&projected_state, &resolution_context, on_hit, rng)?
-            }
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_miss,
+                half_damage_on_miss,
+                ..
+            } => resolve_ranged_spell_attack(
+                &projected_state,
+                &resolution_context,
+                on_hit,
+                on_miss,
+                *half_damage_on_miss,
+                rng,
+            )?,
             SpellEffect::SavingThrow {
                 ability,
                 on_success,
@@ -173,6 +183,8 @@ pub(super) fn resolve_ranged_spell_attack(
     state: &GameState,
     context: &SpellEffectResolutionContext<'_>,
     on_hit: &[SpellEffect],
+    on_miss: &[SpellEffect],
+    half_damage_on_miss: bool,
     rng: &mut ChaCha8Rng,
 ) -> Result<(SpellEffectApplication, Vec<DiceRoll>), String> {
     if !context.use_player_casting_features
@@ -243,7 +255,8 @@ pub(super) fn resolve_ranged_spell_attack(
     )?;
     let hit = attack_hits(&roll, target_ac);
     let mut dice_rolls = vec![roll.clone()];
-    let mut applications = Vec::new();
+    let mut on_hit_applications = Vec::new();
+    let mut on_miss_applications = Vec::new();
     if hit {
         let mut projected_state = state.clone();
         spend_next_attack_conditions_at_target(
@@ -253,7 +266,7 @@ pub(super) fn resolve_ranged_spell_attack(
             context.target,
         );
         let on_hit_effects = spell_attack_on_hit_effects(on_hit, &roll);
-        applications.reserve(on_hit_effects.len());
+        on_hit_applications.reserve(on_hit_effects.len());
         for effect in &on_hit_effects {
             let (application, mut effect_rolls) = if let SpellEffect::SavingThrow {
                 ability,
@@ -309,7 +322,44 @@ pub(super) fn resolve_ranged_spell_attack(
                     foresight_roll_used: false,
                 },
             )?;
-            applications.push(application);
+            on_hit_applications.push(application);
+        }
+    } else {
+        on_miss_applications.reserve(on_miss.len());
+        let mut projected_state = state.clone();
+        for effect in on_miss {
+            let (application, roll) = resolve_spell_effect_application(
+                &projected_state,
+                context,
+                effect,
+                half_damage_on_miss,
+                rng,
+            )?;
+            if let Some(roll) = roll {
+                dice_rolls.push(roll);
+            }
+            dice_rolls.extend(auxiliary_spell_effect_rolls(&application));
+            apply_spell_effect_application(
+                &mut projected_state,
+                context.ruleset_catalog,
+                context.target,
+                effect,
+                &application,
+                half_damage_on_miss,
+                SpellCastSource {
+                    spell: &context.resolution.spell,
+                    level: context.resolution.effective_spell_level(),
+                    slot_level: context.resolution.slot_level,
+                    resistant_level: context.resolution.resistant_spell_level(),
+                    save_dc_override: context.save_dc_override,
+                    spell_attack_bonus_override: context.spell_attack_bonus_override,
+                    casting_ability_modifier_override: context.casting_ability_modifier_override,
+                    automatic_success_target: context.automatic_success_target,
+                    use_player_casting_features: context.use_player_casting_features,
+                    foresight_roll_used: false,
+                },
+            )?;
+            on_miss_applications.push(application);
         }
     }
     Ok((
@@ -317,7 +367,8 @@ pub(super) fn resolve_ranged_spell_attack(
             roll,
             target_ac,
             hit,
-            on_hit: applications,
+            on_hit: on_hit_applications,
+            on_miss: on_miss_applications,
         },
         dice_rolls,
     ))

@@ -45,12 +45,18 @@ pub(super) fn apply(
             }
         }
         (
-            SpellEffect::RangedSpellAttack { on_hit, .. },
+            SpellEffect::RangedSpellAttack {
+                on_hit,
+                on_miss,
+                half_damage_on_miss,
+                ..
+            },
             SpellEffectApplication::RangedSpellAttack {
                 roll,
                 target_ac,
                 hit,
                 on_hit: applications,
+                on_miss: miss_applications,
             },
         ) => {
             let attacker = if cast_source.spell_attack_bonus_override.is_some() {
@@ -91,6 +97,9 @@ pub(super) fn apply(
             }
             spend_next_attack_conditions_at_target(state, ruleset_catalog, attacker, target);
             if expected_hit {
+                if !miss_applications.is_empty() {
+                    return Err("a hit spell attack cannot apply on-miss effects".to_owned());
+                }
                 let on_hit_effects = spell_attack_on_hit_effects(on_hit, roll);
                 if on_hit_effects.len() != applications.len() {
                     return Err("spell attack is missing its on-hit effect snapshots".to_owned());
@@ -106,8 +115,24 @@ pub(super) fn apply(
                         cast_source,
                     )?;
                 }
-            } else if !applications.is_empty() {
-                return Err("a missed spell attack cannot apply on-hit effects".to_owned());
+            } else {
+                if !applications.is_empty() {
+                    return Err("a missed spell attack cannot apply on-hit effects".to_owned());
+                }
+                if on_miss.len() != miss_applications.len() {
+                    return Err("spell attack is missing its on-miss effect snapshots".to_owned());
+                }
+                for (effect, application) in on_miss.iter().zip(miss_applications) {
+                    apply_spell_effect_application(
+                        state,
+                        ruleset_catalog,
+                        target,
+                        effect,
+                        application,
+                        *half_damage_on_miss,
+                        cast_source,
+                    )?;
+                }
             }
         }
         (

@@ -14447,8 +14447,12 @@ mod tests {
                 damage_at_target_turn_end: None,
                 target_duration_overrides: Vec::new(),
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
+            on_miss_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
         }];
 

@@ -46,13 +46,27 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
     envelope.ruleset_version = "0.1.43".into();
     envelope.ruleset_fingerprint =
         "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4".into();
+    let previous = super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset)
+        .expect("the published 2024 ruleset has exact migration history")
+        .iter()
+        .map(
+            |(version, fingerprint)| super::super::PreviousSrdFingerprint {
+                ruleset_version: version,
+                ruleset_fingerprint: fingerprint,
+                campaign_fingerprint: super::super::previous_srd_campaign_fingerprint(
+                    &campaign,
+                    fingerprint,
+                ),
+            },
+        )
+        .collect::<Vec<_>>();
     let compatibility = SaveCompatibility {
         campaign_id: campaign.manifest.id.as_str(),
         content_fingerprint: &campaign.fingerprint,
         ruleset_id: ruleset.manifest.id.as_str(),
         ruleset_version: &ruleset.manifest.version,
         ruleset_fingerprint: &ruleset.fingerprint,
-        previous_srd_fingerprints: None,
+        previous_srd_fingerprints: Some(&previous),
         ruleset_catalog: Some(&ruleset.catalog),
     };
 
@@ -68,7 +82,7 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.14");
+    assert_eq!(envelope.campaign_version, "0.1.15");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }

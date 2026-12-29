@@ -965,6 +965,7 @@ pub use replay::{
 
 #[cfg(test)]
 mod tests {
+    mod acid_arrow_tests;
     mod action_surge_tests;
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
@@ -12513,6 +12514,7 @@ mod tests {
                         condition_rounds: 1,
                         damage_on_failure: crate::SpellDelayedDamage {
                             dice: vec![DiceGroup { count: 2, sides: 4 }],
+                            extra_die_per_slot: None,
                             damage_type: bludgeoning.clone(),
                         },
                     }),
@@ -12706,6 +12708,10 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -12754,6 +12760,7 @@ mod tests {
                 target_ac,
                 hit: true,
                 on_hit,
+                ..
             },
         ] = cast.applications.as_slice()
         else {
@@ -12846,6 +12853,10 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -15679,10 +15690,18 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the regression covers hostile spell routing and the authored attack bonus"
+    )]
     fn redirected_hostile_spell_attack_uses_the_authored_enemy_bonus() -> Result<(), crate::IdError>
     {
         let attack = SpellEffect::RangedSpellAttack {
             on_hit: vec![hostile_damage_effect()],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -16564,6 +16583,10 @@ mod tests {
                     target_duration_overrides: Vec::new(),
                 },
             ],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -16690,6 +16713,10 @@ mod tests {
                 levels: 1,
                 maximum: 5,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -16762,6 +16789,10 @@ mod tests {
                 base_distance_feet: 10,
                 distance_feet_per_slot_above_base: 10,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -16895,6 +16926,10 @@ mod tests {
                 damage_at_target_turn_end: None,
                 target_duration_overrides: Vec::new(),
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -17030,6 +17065,10 @@ mod tests {
                     target_duration_overrides: Vec::new(),
                 },
             ],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -24294,6 +24333,10 @@ mod tests {
         };
         let attack = SpellEffect::RangedSpellAttack {
             on_hit: vec![damage],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -27404,6 +27447,10 @@ mod tests {
                     target_duration_overrides: Vec::new(),
                 },
             ],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -27720,6 +27767,7 @@ mod tests {
                 save_timing: crate::ConditionSaveTiming::EndOfTurn,
                 damage_at_target_turn_end: Some(crate::SpellDelayedDamage {
                     dice: vec![DiceGroup { count: 5, sides: 6 }],
+                    extra_die_per_slot: None,
                     damage_type: ContentId::new("test.damage.slashing").unwrap(),
                 }),
                 target_duration_overrides: Vec::new(),
@@ -27745,6 +27793,10 @@ mod tests {
                         })
                         .collect(),
                 }],
+                on_miss: Vec::new(),
+                half_damage_on_miss: false,
+                merge_upcast_damage_with_base: false,
+                on_miss_upcast: Vec::new(),
                 on_hit_cantrip_scaling: Vec::new(),
                 on_hit_upcast: Vec::new(),
                 additional_attacks_upcast: Vec::new(),
@@ -28029,6 +28081,10 @@ mod tests {
                         target_duration_overrides: Vec::new(),
                     },
                 ],
+                on_miss: Vec::new(),
+                half_damage_on_miss: false,
+                merge_upcast_damage_with_base: false,
+                on_miss_upcast: Vec::new(),
                 on_hit_cantrip_scaling: Vec::new(),
                 on_hit_upcast: (4..=9)
                     .map(|slot_level| crate::SpellUpcastStep {
@@ -31936,6 +31992,10 @@ mod tests {
                 damage_at_target_turn_end: None,
                 target_duration_overrides: Vec::new(),
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -34104,6 +34164,10 @@ mod tests {
                 damage_type: ContentId::new("test.damage.force")?,
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: Vec::new(),
@@ -35996,6 +36060,10 @@ mod tests {
                 ability_modifier_multiplier: 1,
                 double_damage_to_magic_resistance: false,
             }],
+            on_miss: Vec::new(),
+            half_damage_on_miss: false,
+            merge_upcast_damage_with_base: false,
+            on_miss_upcast: Vec::new(),
             on_hit_cantrip_scaling: Vec::new(),
             on_hit_upcast: Vec::new(),
             additional_attacks_upcast: (2..=9)
@@ -37623,6 +37691,7 @@ mod tests {
                 save_timing: crate::ConditionSaveTiming::EndOfTurn,
                 damage_at_target_turn_end: Some(crate::SpellDelayedDamage {
                     dice: vec![DiceGroup { count: 1, sides: 6 }],
+                    extra_die_per_slot: None,
                     damage_type: ContentId::new("test.damage.fire").unwrap(),
                 }),
                 target_duration_overrides: Vec::new(),
@@ -38074,6 +38143,10 @@ mod tests {
             };
             spell.effects = vec![SpellEffect::RangedSpellAttack {
                 on_hit: vec![damage.clone()],
+                on_miss: Vec::new(),
+                half_damage_on_miss: false,
+                merge_upcast_damage_with_base: false,
+                on_miss_upcast: Vec::new(),
                 on_hit_cantrip_scaling: [5, 11, 17]
                     .into_iter()
                     .map(|character_level| crate::CantripScale {
@@ -40606,6 +40679,10 @@ mod tests {
                     condition: condition_id,
                     rounds: 100,
                 }],
+                on_miss: Vec::new(),
+                half_damage_on_miss: false,
+                merge_upcast_damage_with_base: false,
+                on_miss_upcast: Vec::new(),
                 on_hit_cantrip_scaling: Vec::new(),
                 on_hit_upcast: vec![
                     crate::SpellUpcastStep {
@@ -41164,6 +41241,10 @@ mod tests {
                             rounds: 100,
                         },
                     ],
+                    on_miss: Vec::new(),
+                    half_damage_on_miss: false,
+                    merge_upcast_damage_with_base: false,
+                    on_miss_upcast: Vec::new(),
                     on_hit_cantrip_scaling: Vec::new(),
                     on_hit_upcast: Vec::new(),
                     additional_attacks_upcast: Vec::new(),

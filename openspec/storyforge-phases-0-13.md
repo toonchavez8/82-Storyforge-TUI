@@ -5,8 +5,10 @@
 The guide-driven goal is active. The Rust workspace is on branch
 `dev-miguel-system`. Current content versions are Academy `0.1.227`, embedded
 W&W `1.4-storyforge.243`, standalone W&W `1.4-storyforge.228`, D&D 2014 SRD
-`0.1.41`, D&D 2024 SRD `0.1.48`, the 2014 Wizard campaign `0.1.2`, and the
-2024 Wizard campaign `0.1.14`. Save schema 11 remains current.
+`0.1.42`, D&D 2024 SRD `0.1.49`, the 2014 Wizard campaign `0.1.3`, and the
+2024 Wizard campaign `0.1.15`. Save schema 11 remains current. Acid Arrow now
+has typed hit/miss handling, half damage on a miss, next-turn damage, upcasting,
+exact migration coverage, and isolated terminal routes in both editions.
 
 Phase 5.2 now has a playable 2024 Fighter level-one route and runtime/replay
 coverage for all eight weapon mastery properties; broader class coverage

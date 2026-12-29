@@ -99,6 +99,19 @@ save rolls with Disadvantage. Quit and relaunch to check the saved preparation.
 The duel represents the player and one opponent. Scorching Ray directs its
 rays at that opponent, and Shatter excludes unattended objects.
 
+To play Acid Arrow, prepare a fresh level-three Wizard save:
+
+```powershell
+./scripts/prepare-acid-arrow-playtest.ps1 -Edition 2024 -Destination target/2024-acid-arrow-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-acid-arrow-playtest
+```
+
+Press `p`, select **Acid Arrow**, press `z`, and confirm the cast. Inspect the
+combat log for immediate and end-of-turn acid damage. Quit and reopen the same
+directory to check the saved character and duel. Core tests cover the miss and
+half-damage branch deterministically. If the Practice Echo offers Shield after
+its response, press `Esc` to decline and let the delayed damage resolve.
+
 For a focused Blur playtest, prepare an isolated copy.
 
 ```powershell

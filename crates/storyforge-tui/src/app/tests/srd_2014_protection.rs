@@ -16,7 +16,7 @@ fn previous_2014_protection_release_migrates_exact_saves() {
     let (version, fingerprint) = predecessors
         .last()
         .expect("the .39 release should be listed");
-    assert_eq!(*version, "0.1.40");
+    assert_eq!(*version, "0.1.41");
 
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
@@ -57,7 +57,7 @@ fn previous_2014_protection_release_migrates_exact_saves() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.ruleset_version, "0.1.41");
+    assert_eq!(envelope.ruleset_version, "0.1.42");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);
@@ -112,7 +112,7 @@ fn historical_2014_playtest_save_migrates_from_its_exact_fixture_fingerprint() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.2");
-    assert_eq!(envelope.ruleset_version, "0.1.41");
+    assert_eq!(envelope.campaign_version, "0.1.3");
+    assert_eq!(envelope.ruleset_version, "0.1.42");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
 }

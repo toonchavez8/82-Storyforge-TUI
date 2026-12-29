@@ -4067,3 +4067,29 @@ resumes in round two. Its preparation script and steps are listed in the
 Phase 6 tasklist. The accessibility failure in the pasted GitHub log is
 covered by the existing CRLF-normalizing snapshot implementation and its
 passing regression test.
+
+## SRD Acid Arrow attack outcomes — 2026-12-29
+
+Implemented typed ranged-spell miss effects with optional half damage,
+miss-branch upcasting, replay checks, legacy defaults, and authored opt-in
+grouping for damage dice that must be rolled as one pool. Acid Arrow uses the
+grouping in all standalone and embedded SRD Wizard catalogs, preserving one
+roll for resistance and half-damage rounding while existing spells retain
+their previous upcast ordering. The level-18 Wizard fixture excludes the new
+spell from its intentionally synthetic known-spell total.
+
+Content versions are standalone SRD `.42` / `.49`, embedded Wizard rulesets
+`.42` / `.45`, and Wizard campaigns `.1.3` / `.1.15`; exact predecessor
+fingerprints are retained and save schema 11 is unchanged. Seven focused core
+tests cover hit/miss, odd-total half rounding, upcast scaling, delayed damage,
+replay, invalid effect definitions, and compatibility defaults. Three TUI
+migration tests cover exact standalone and embedded predecessors. Isolated
+2014 and 2024 terminal routes both cast from the spellbook, resolve delayed
+damage at the target's next turn end, and resume in round two.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass. The run
+includes the Windows accessibility snapshot and all 107 terminal transcripts.
+Strict 2014/2024 standalone and Wizard campaign validation reports zero
+diagnostics; both Wizard doctor checks report `ok`. Current ruleset and
+campaign fingerprints are recorded in the Phase 23 handoff.
