@@ -8,7 +8,7 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
     let predecessors =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset).unwrap();
     let (version, fingerprint) = predecessors.last().unwrap();
-    assert_eq!(*version, "0.1.42");
+    assert_eq!(*version, "0.1.43");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
         ruleset_fingerprint: fingerprint,
@@ -19,7 +19,7 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
     }];
     assert_eq!(
         previous[0].campaign_fingerprint,
-        "b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd"
+        "27d5fafb8bcddb974bc69cd4a2a79f0e804d012c7f006fdc55628d5263112770"
     );
     let mut game = GameState::new(ContentId::new("glass.scene.arrival").unwrap());
     game.character = Some(storyforge_core::CharacterAggregate::new(
@@ -51,7 +51,7 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.13");
+    assert_eq!(envelope.campaign_version, "0.1.14");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);

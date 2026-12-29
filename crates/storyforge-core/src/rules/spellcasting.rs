@@ -50,6 +50,10 @@ pub struct SpellCasting {
     /// Combat trigger that permits this spell to be cast as a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reaction_trigger: Option<SpellReactionTrigger>,
+    /// Incoming spell that also permits this spell as a reaction when it
+    /// directly targets the caster. This supplements `reaction_trigger`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targeted_spell_reaction: Option<crate::ContentId>,
     /// Whether the spell uses a verbal component.
     #[serde(default = "default_spell_component")]
     pub verbal_component: bool,
@@ -71,6 +75,7 @@ impl Default for SpellCasting {
             concentration_required_through_slot_level: None,
             dedication: false,
             reaction_trigger: None,
+            targeted_spell_reaction: None,
             verbal_component: true,
             somatic_component: true,
         }

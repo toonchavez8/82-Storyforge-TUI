@@ -113,6 +113,17 @@ impl SpellDefinition {
         {
             return false;
         }
+        if self.casting.targeted_spell_reaction.is_some()
+            && (self.level == 0
+                || self.casting.reaction_trigger != Some(SpellReactionTrigger::WhenHitByAttack)
+                || self.casting.targets != SpellTargets::SelfOnly
+                || !self
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, SpellEffect::ApplyCondition { .. })))
+        {
+            return false;
+        }
         self.effects
             .iter()
             .chain(

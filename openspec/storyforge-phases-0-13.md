@@ -5,8 +5,8 @@
 The guide-driven goal is active. The Rust workspace is on branch
 `dev-miguel-system`. Current content versions are Academy `0.1.227`, embedded
 W&W `1.4-storyforge.243`, standalone W&W `1.4-storyforge.228`, D&D 2014 SRD
-`0.1.40`, D&D 2024 SRD `0.1.47`, the 2014 Wizard campaign `0.1.1`, and the
-2024 Wizard campaign `0.1.13`. Save schema 11 remains current.
+`0.1.41`, D&D 2024 SRD `0.1.48`, the 2014 Wizard campaign `0.1.2`, and the
+2024 Wizard campaign `0.1.14`. Save schema 11 remains current.
 
 Phase 5.2 now has a playable 2024 Fighter level-one route and runtime/replay
 coverage for all eight weapon mastery properties; broader class coverage
@@ -18,12 +18,13 @@ suppressed charm/fear conditions on expiry and separately ends indifference
 after supported attack and damage triggers. Broader actor, visibility, and
 non-damaging harm rules remain open.
 
-The latest all-features workspace run passed 1,924 tests, with 0 failures and
-3 ignored checks. Formatting, locked check, and strict Clippy passed. Strict
+The latest all-features workspace run passed with zero failures and 3 existing
+ignored checks. Formatting, locked check, and strict Clippy passed. Strict
 Academy validation reported 20 scenes with no diagnostics; strict W&W and D&D
 2014/2024 ruleset validation and Academy doctor also passed. The accessibility
-snapshot line-ending failure is fixed and pushed in `bccf72b`. Continue the
-dependency order in
+snapshot line-ending failure is fixed and pushed in `bccf72b`. The
+Shield/Magic Missile terminal regression and current strict 2014/2024 Wizard
+campaign and SRD ruleset checks pass. Continue the dependency order in
 [`guide-continuation-00-28.md`](guide-continuation-00-28.md); Guide 21
 packaging remains out of scope.
 

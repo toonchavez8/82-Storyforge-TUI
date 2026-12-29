@@ -276,6 +276,19 @@ pub(super) fn targeted_spell_casting_time(
     {
         return Ok(time);
     }
+    if target == CombatTarget::Player
+        && let Some(pending) = combat.and_then(|combat| combat.pending_enemy_spell.as_deref())
+    {
+        if spell.casting.targeted_spell_reaction.as_ref() == Some(&pending.action.spell)
+            && pending
+                .action
+                .directly_targeted
+                .contains(&CombatTarget::Player)
+        {
+            return Ok(time);
+        }
+        return Err("the selected spell is not a reaction to this incoming spell".to_owned());
+    }
     if target != CombatTarget::Player
         && combat.is_some_and(|combat| combat.pending_enemy_spell.is_some())
     {

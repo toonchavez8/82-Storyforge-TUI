@@ -9,10 +9,10 @@ use super::{
     dispel_check_roll, duel_cover, effect_contains_held_object_drop,
     effect_contains_held_object_target, magic_rejection, magic_rules_for_state, rejected_command,
     resolve_hostile_spell_cast, resolve_prior_incantato_history, roll_attack_with_mode,
-    targeted_magic_command, targeted_spell_casting_time, validate_casting_components,
-    validate_condition_cure_selection, validate_magic_command_free_cast,
-    validate_metamagic_resources, validate_ritual_spell_cast, validate_targeted_spell_cast,
-    validate_targeted_spell_effects,
+    targeted_magic_command, targeted_spell_casting_time, targeted_spell_reaction_options,
+    validate_casting_components, validate_condition_cure_selection,
+    validate_magic_command_free_cast, validate_metamagic_resources, validate_ritual_spell_cast,
+    validate_targeted_spell_cast, validate_targeted_spell_effects,
 };
 
 #[expect(
@@ -363,9 +363,12 @@ pub(super) fn handle_game_targeted_spell_cast(
         .as_ref()
         .and_then(|combat| combat.pending_enemy_spell.as_deref().cloned())
     {
-        if request.target != CombatTarget::Enemy
+        let targeted_reaction = request.target == CombatTarget::Player
+            && targeted_spell_reaction_options(state, ruleset_catalog)
+                .is_some_and(|options| options.spell == request.spell);
+        if (request.target != CombatTarget::Enemy && !targeted_reaction)
             || request.free_cast_resource.is_some()
-            || !has_hostile_interruption
+            || (!has_hostile_interruption && !targeted_reaction)
         {
             return rejected_command(
                 "the selected spell is not available for this hostile spell reaction".to_owned(),
@@ -383,7 +386,7 @@ pub(super) fn handle_game_targeted_spell_cast(
             };
         } else {
             let (cast, rolls) = match resolve_hostile_spell_cast(
-                state,
+                &projected_state,
                 &pending.action,
                 pending.casting_save.as_ref(),
                 ruleset_catalog,

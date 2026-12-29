@@ -12,7 +12,7 @@ use super::{
     has_living_additional_opponents, hostile_spell_interruption_options, player_can_react,
     protection_reaction_available, protection_roll_mode, rejected_command,
     resolve_hostile_spell_cast, resolve_hostile_spell_deflection, roll_attack_with_mode, roll_dice,
-    spell_deflection_options, spell_target_armor_class,
+    spell_deflection_options, spell_target_armor_class, targeted_spell_reaction_options,
 };
 
 pub(super) fn counter_ability_modifier(
@@ -498,6 +498,7 @@ pub(super) fn append_enemy_spell_reaction_offer(
         })
         && spell_deflection_options(&pending_state, ruleset_catalog).is_none()
         && hostile_spell_interruption_options(&pending_state, ruleset_catalog).is_none()
+        && targeted_spell_reaction_options(&pending_state, ruleset_catalog).is_none()
     {
         return false;
     }

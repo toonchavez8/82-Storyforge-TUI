@@ -6393,6 +6393,7 @@ mod tests {
         let immunity = storyforge_core::ConditionDamageImmunity {
             condition: ruleset.catalog.conditions[0].id.clone(),
             damage_type: ContentId::new("ww.damage.fire").expect("damage type ID is valid"),
+            spell: Some(ruleset.catalog.spells[0].id.clone()),
         };
         ruleset
             .catalog
@@ -6415,6 +6416,32 @@ mod tests {
             ContentId::new("test.condition.missing").expect("condition ID is valid");
         assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
             diagnostic.code == "ruleset.missing-condition-damage-immunity-condition"
+        }));
+
+        ruleset.catalog.condition_damage_immunities[1].condition =
+            ruleset.catalog.conditions[0].id.clone();
+        ruleset.catalog.condition_damage_immunities[1].spell =
+            Some(ContentId::new("test.spell.missing").expect("spell ID is valid"));
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-condition-damage-immunity-spell"
+        }));
+    }
+
+    #[test]
+    fn targeted_spell_reaction_requires_a_defined_incoming_spell() {
+        let mut ruleset =
+            load_ruleset(&ruleset_path("wands-wizards")).expect("W&W ruleset should load");
+        let shield = ruleset
+            .catalog
+            .spells
+            .iter_mut()
+            .find(|spell| spell.title == "Protego")
+            .expect("W&W ruleset should define Protego");
+        shield.casting.targeted_spell_reaction =
+            Some(ContentId::new("test.spell.missing").expect("spell ID is valid"));
+
+        assert!(validate_ruleset(&ruleset).iter().any(|diagnostic| {
+            diagnostic.code == "ruleset.missing-targeted-spell-reaction-spell"
         }));
     }
 
@@ -6490,12 +6517,14 @@ mod tests {
                 &storyforge_core::ConditionDamageImmunity {
                     condition: fire_condition.clone(),
                     damage_type: ContentId::new("ww.damage.fire").unwrap(),
+                    spell: None,
                 }
             ));
             assert!(ruleset.catalog.condition_damage_immunities.contains(
                 &storyforge_core::ConditionDamageImmunity {
                     condition: dragon_condition.clone(),
                     damage_type: ContentId::new("ww.damage.dragon-fire").unwrap(),
+                    spell: None,
                 }
             ));
             assert!(ruleset.catalog.bonus_spell_grants.iter().any(|grant| {
@@ -6566,6 +6595,7 @@ mod tests {
                 &storyforge_core::ConditionDamageImmunity {
                     condition: condition_id.clone(),
                     damage_type: inhaled_poison.clone(),
+                    spell: None,
                 }
             ));
         }

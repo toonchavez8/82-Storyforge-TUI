@@ -356,24 +356,48 @@ pub(super) fn handle_command_inner(
                     target: CombatTarget::Enemy,
                     ..
                 }
+                | GameCommand::CastSpellAtTarget {
+                    target: CombatTarget::Player,
+                    ..
+                }
                 | GameCommand::CastSpellAtTargetWithForesight {
                     target: CombatTarget::Enemy,
+                    ..
+                }
+                | GameCommand::CastSpellAtTargetWithForesight {
+                    target: CombatTarget::Player,
                     ..
                 }
                 | GameCommand::CastFreeSpellAtTarget {
                     target: CombatTarget::Enemy,
                     ..
                 }
+                | GameCommand::CastFreeSpellAtTarget {
+                    target: CombatTarget::Player,
+                    ..
+                }
                 | GameCommand::CastSpellAtTargetWithMetamagic {
                     target: CombatTarget::Enemy,
+                    ..
+                }
+                | GameCommand::CastSpellAtTargetWithMetamagic {
+                    target: CombatTarget::Player,
                     ..
                 }
                 | GameCommand::CastFreeSpellAtTargetWithMetamagic {
                     target: CombatTarget::Enemy,
                     ..
                 }
+                | GameCommand::CastFreeSpellAtTargetWithMetamagic {
+                    target: CombatTarget::Player,
+                    ..
+                }
                 | GameCommand::CastSpellAtTargetWithAdjustments {
                     target: CombatTarget::Enemy,
+                    ..
+                }
+                | GameCommand::CastSpellAtTargetWithAdjustments {
+                    target: CombatTarget::Player,
                     ..
                 }
                 | GameCommand::CastSpellAtAreaPoint {

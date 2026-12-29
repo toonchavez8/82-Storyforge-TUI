@@ -2,7 +2,7 @@
 
 use storyforge_content::LoadedCampaign;
 
-const SRD_2014: [(&str, &str); 40] = [
+const SRD_2014: [(&str, &str); 42] = [
     (
         "0.1.0",
         "ad5cbaaeebe600ca7e697a74dd3dd420a8d46e3bfd1dd239c438731e9aecae6d",
@@ -159,9 +159,20 @@ const SRD_2014: [(&str, &str); 40] = [
         "0.1.38",
         "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
     ),
-    ("0.1.39", SRD_2014_WIZARD_PREVIOUS_RULESET),
+    (
+        "0.1.39",
+        "b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd",
+    ),
+    (
+        "0.1.40",
+        "71308918044198961ae21eaf5f7078270fa7fc6c67c55423a780b120b23472d5",
+    ),
+    (
+        "0.1.40",
+        "40b3f7accf81bba3a392161b5304cca113659cfeab05bd69bfe9eaf235142526",
+    ),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 47] = [
+pub(crate) const SRD_2024: [(&str, &str); 49] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -339,6 +350,10 @@ pub(crate) const SRD_2024: [(&str, &str); 47] = [
         "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4",
     ),
     (
+        "0.1.43",
+        "432fff17fa472994e6d5c6e39a364b99a6de686339ec751f57628b749d4d32ab",
+    ),
+    (
         "0.1.44",
         "ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c",
     ),
@@ -350,17 +365,29 @@ pub(crate) const SRD_2024: [(&str, &str); 47] = [
         "0.1.46",
         "77834d51c4584668c139b6a8de3d5223c9f56bf84b56dcad12006f548c91621f",
     ),
+    (
+        "0.1.47",
+        "2a46f4088eb4c33f4e20c33c790300fed558f0696e6e0558f1666d095d260278",
+    ),
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
-    "df6c22cd4618d5f120bf643d839bf891cc5ac99ccf536285c0d7da1c1c19def9";
+    "cb73a30ad58a65250d3a784c923f2525e5b8f0bdea1e533a1b74fd64f04e4d0d";
 pub(crate) const SRD_2024_WIZARD_PREVIOUS_CAMPAIGN: &str =
     "56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55";
+const SRD_2024_WIZARD_PREVIOUS_013_CAMPAIGN: &str =
+    "27d5fafb8bcddb974bc69cd4a2a79f0e804d012c7f006fdc55628d5263112770";
 pub(crate) const SRD_2014_WIZARD_PREVIOUS_RULESET: &str =
+    "40b3f7accf81bba3a392161b5304cca113659cfeab05bd69bfe9eaf235142526";
+const SRD_2014_WIZARD_PREVIOUS_STANDALONE_RULESET: &str =
+    "71308918044198961ae21eaf5f7078270fa7fc6c67c55423a780b120b23472d5";
+const SRD_2014_WIZARD_OLDER_RULESET: &str =
     "b75edce7012467cf01d331025cde60609fa349f426acaa02a1e5f6fb2b3e51fd";
 pub(crate) const SRD_2014_WIZARD_CAMPAIGN: &str =
-    "e448302521c6e43daba2f184046526c86c26851afb8e4b4b2e8603dc50f5e535";
+    "48959e6be8899a99bc90a7859a0da715b9d5cbb6adfe5f17684c42dcda2af71e";
 pub(crate) const SRD_2014_WIZARD_PREVIOUS_CAMPAIGN: &str =
+    "dbea6a74ecc776797fd056f77ca356dff3d27cc993c0bb82312cc0a1d1168e61";
+const SRD_2014_WIZARD_OLDER_CAMPAIGN: &str =
     "ef3cb8c1704f77662662494dc0348fa400e4d0dca560d69ff91509032e9ccc3f";
 // Published campaign pairs stay fixed as the embedded content advances. A
 // fingerprint derived from today's campaign would invent a historical save.
@@ -481,7 +508,7 @@ const SRD_2014_WIZARD_PREVIOUS_CAMPAIGNS: [(&str, &str); 28] = [
 
 // Each entry aligns with the same-index ruleset in `SRD_2024` and records the
 // exact Wizard campaign fingerprint published with that ruleset release.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 44] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 45] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -526,6 +553,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 44] = [
     "c4d68cf68e27a65b97be281dfb1098390187166f662148240121c1563e1007f1",
     "b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd",
     SRD_2024_WIZARD_PREVIOUS_CAMPAIGN,
+    SRD_2024_WIZARD_PREVIOUS_013_CAMPAIGN,
 ];
 
 pub(crate) fn previous_srd_campaign_fingerprint(
@@ -536,6 +564,12 @@ pub(crate) fn previous_srd_campaign_fingerprint(
     {
         if ruleset == SRD_2014_WIZARD_PREVIOUS_RULESET {
             return SRD_2014_WIZARD_PREVIOUS_CAMPAIGN.to_owned();
+        }
+        if ruleset == SRD_2014_WIZARD_PREVIOUS_STANDALONE_RULESET {
+            return SRD_2014_WIZARD_PREVIOUS_CAMPAIGN.to_owned();
+        }
+        if ruleset == SRD_2014_WIZARD_OLDER_RULESET {
+            return SRD_2014_WIZARD_OLDER_CAMPAIGN.to_owned();
         }
         if let Some((version, _)) = SRD_2014
             .iter()
@@ -566,16 +600,22 @@ pub(crate) fn previous_srd_fingerprints(
     id: &str,
     ruleset: &storyforge_content::LoadedRuleset,
 ) -> Option<SrdFingerprints> {
+    if id == "storyforge.dnd5e-2024-srd"
+        && ruleset.manifest.version == "0.1.44"
+        && ruleset.fingerprint == "f6299f91878ec8950f756cb1475bd43efe8f3a95db112eaeeddd159297d353bb"
+    {
+        return Some(&SRD_2024[..45]);
+    }
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
         "storyforge.dnd5e-2014-srd" => (
             &SRD_2014,
-            "0.1.40",
-            "71308918044198961ae21eaf5f7078270fa7fc6c67c55423a780b120b23472d5",
+            "0.1.41",
+            "87cb8b95f031e4b4ca955e33046d03e3de16edae600b7d8720bd9dcf80a3574d",
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.47",
-            "2a46f4088eb4c33f4e20c33c790300fed558f0696e6e0558f1666d095d260278",
+            "0.1.48",
+            "f8715c05eb38105b8fc9b92e295ee2e8639f23024480238199715ea564fba7f3",
         ),
         _ => return None,
     };

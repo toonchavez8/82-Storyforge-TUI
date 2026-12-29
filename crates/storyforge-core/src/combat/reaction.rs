@@ -81,10 +81,12 @@ pub(crate) fn reaction_accepts(trigger: CombatReactionTrigger, command: &GameCom
     };
     matches!(
         (trigger, target),
-        (CombatReactionTrigger::HitByAttack, CombatTarget::Player)
-            | (
-                CombatReactionTrigger::OpponentCastSpell,
-                CombatTarget::Enemy
-            )
+        (
+            CombatReactionTrigger::HitByAttack | CombatReactionTrigger::OpponentCastSpell,
+            CombatTarget::Player
+        ) | (
+            CombatReactionTrigger::OpponentCastSpell,
+            CombatTarget::Enemy
+        )
     )
 }

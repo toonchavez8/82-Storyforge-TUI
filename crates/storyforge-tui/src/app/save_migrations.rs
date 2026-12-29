@@ -257,9 +257,9 @@ fn update_srd_campaign_version(
     if exact_migration_accepted
         && campaign_id == "srd-2014-wizard"
         && content_fingerprint == SRD_2014_WIZARD_CAMPAIGN
-        && envelope.campaign_version == "0.1.0"
+        && matches!(envelope.campaign_version.as_str(), "0.1.0" | "0.1.1")
     {
-        "0.1.1".clone_into(&mut envelope.campaign_version);
+        "0.1.2".clone_into(&mut envelope.campaign_version);
         return;
     }
     if exact_migration_accepted
@@ -281,9 +281,10 @@ fn update_srd_campaign_version(
                     | "0.1.10"
                     | "0.1.11"
                     | "0.1.12"
+                    | "0.1.13"
             ))
     {
-        "0.1.13".clone_into(&mut envelope.campaign_version);
+        "0.1.14".clone_into(&mut envelope.campaign_version);
     }
 }
 

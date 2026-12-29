@@ -152,6 +152,23 @@ pub(in crate::ui) fn hostile_spell_reaction_choices(
             choices.push(format!("Cast {title} at level {slot_level}"));
         }
     }
+    if let Some(options) = app.pending_targeted_spell_reaction_options() {
+        let title = app
+            .campaign
+            .as_ref()
+            .and_then(|campaign| {
+                campaign
+                    .ruleset
+                    .catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id == options.spell)
+            })
+            .map_or_else(|| options.spell.to_string(), |spell| spell.title.clone());
+        for slot_level in &options.slot_levels {
+            choices.push(format!("Cast {title} at level {slot_level}"));
+        }
+    }
     if let Some(counter) = app.pending_prepared_counter() {
         choices.push(format!("Use {} (DC {})", counter.title, counter.difficulty));
     }

@@ -160,10 +160,10 @@ use combat_save_penalties::{
 mod spell_damage_rules;
 use spell_damage_rules::{
     TypedDamageAdjustment, active_timeline_conditions, auxiliary_spell_effect_rolls,
-    dispel_check_roll, resolve_casting_ability_healing, resolve_spell_damage,
-    resolve_spell_damage_from_roll, resolve_spell_healing, spell_damage_adjustments,
-    spell_damage_feature_dice, spell_healing_feature_bonus, take_spell_damage_bonus_dice,
-    typed_damage_adjustments,
+    condition_grants_spell_damage_immunity, dispel_check_roll, resolve_casting_ability_healing,
+    resolve_spell_damage, resolve_spell_damage_from_roll, resolve_spell_healing,
+    spell_damage_adjustments, spell_damage_feature_dice, spell_healing_feature_bonus,
+    take_spell_damage_bonus_dice, typed_damage_adjustments,
 };
 #[cfg(test)]
 use spell_damage_rules::{
@@ -224,6 +224,8 @@ mod targeted_magic_commands;
 use targeted_magic_commands::{targeted_magic_command, validate_condition_cure_selection};
 mod targeted_spell_casts;
 use targeted_spell_casts::handle_game_targeted_spell_cast;
+mod targeted_spell_reactions;
+pub use targeted_spell_reactions::{TargetedSpellReactionOptions, targeted_spell_reaction_options};
 mod condition_rules;
 use condition_rules::{
     apply_save_disadvantage, armor_class_with_conditions, clear_harm_bound_conditions,
@@ -7271,6 +7273,7 @@ mod tests {
             condition_damage_immunities: vec![crate::ConditionDamageImmunity {
                 condition: condition_id.clone(),
                 damage_type: inhaled_poison.clone(),
+                spell: None,
             }],
             ..RulesetCatalog::default()
         };
@@ -7836,6 +7839,7 @@ mod tests {
             .push(crate::ConditionDamageImmunity {
                 condition: condition_id,
                 damage_type,
+                spell: None,
             });
         let condition_immunity_before = before;
         let mut condition_immunity_engine = GameEngine::new_with_loot_rules(
@@ -14518,6 +14522,217 @@ mod tests {
             player.abilities.set(Ability::Intelligence, 16);
         }
         Ok(engine)
+    }
+
+    fn shield_magic_missile_reaction_engine(seed: u64) -> GameEngine {
+        let incoming_spell = ContentId::new("test.spell.protego").unwrap();
+        let shield_spell = ContentId::new("test.spell.shield").unwrap();
+        let shield_condition = ContentId::new("test.condition.shield").unwrap();
+        let mut engine = spell_deflection_engine(
+            seed,
+            vec![hostile_damage_effect()],
+            vec![CombatTarget::Player],
+            Vec::new(),
+            10,
+        )
+        .unwrap();
+        engine
+            .ruleset_catalog
+            .conditions
+            .push(crate::ConditionDefinition {
+                id: shield_condition.clone(),
+                title: "Shield".to_owned(),
+                description: "Gain five AC and ignore Magic Missile damage.".to_owned(),
+                prevents_actions: false,
+                prevents_hostile_actions: false,
+                ends_when_harmed_by_player: false,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: Vec::new(),
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                action_escape_ability: None,
+                movement_restriction: None,
+                armor_class_modifier: Some(5),
+                saving_throw_modifiers: std::collections::BTreeMap::new(),
+                movement_trigger: None,
+                stabilization_check: None,
+            });
+        engine
+            .ruleset_catalog
+            .condition_damage_immunities
+            .push(crate::ConditionDamageImmunity {
+                condition: shield_condition.clone(),
+                damage_type: ContentId::new("core.damage.force").unwrap(),
+                spell: Some(incoming_spell.clone()),
+            });
+        engine.ruleset_catalog.spells.push(SpellDefinition {
+            id: shield_spell.clone(),
+            title: "Shield".to_owned(),
+            level: 1,
+            school: "Abjuration".to_owned(),
+            tags: Vec::new(),
+            description: "React to an attack or a targeted Magic Missile.".to_owned(),
+            ritual: false,
+            casting: crate::SpellCasting {
+                targets: crate::SpellTargets::SelfOnly,
+                reaction_trigger: Some(crate::SpellReactionTrigger::WhenHitByAttack),
+                targeted_spell_reaction: Some(incoming_spell),
+                ..crate::SpellCasting::default()
+            },
+            effects: vec![SpellEffect::ApplyCondition {
+                condition: shield_condition,
+                rounds: 1,
+                ends_on_save: None,
+                save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            }],
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        });
+        let character = engine
+            .state
+            .character
+            .as_mut()
+            .expect("the fixture installs a character");
+        character
+            .spellcasting
+            .known_spells
+            .push(shield_spell.clone());
+        character.spellcasting.prepared_spells.push(shield_spell);
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
+        engine
+    }
+
+    #[test]
+    fn shield_reacts_to_magic_missile_and_blocks_only_that_spell() {
+        let mut engine = shield_magic_missile_reaction_engine(821);
+        let offered = offer_hostile_spell_reaction(&mut engine);
+        assert!(
+            offered
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatHostileSpellReactionOffered { .. }))
+        );
+        let options =
+            super::targeted_spell_reaction_options(engine.state(), &engine.ruleset_catalog)
+                .expect("known Shield and an available slot should be offered");
+        assert_eq!(options.spell.as_str(), "test.spell.shield");
+        assert_eq!(options.slot_levels, [1]);
+
+        let pending_save = ron::ser::to_string(engine.state()).expect("reaction save serializes");
+        let restored: GameState = ron::from_str(&pending_save).expect("reaction save resumes");
+        assert_eq!(restored.combat, engine.state().combat);
+        assert!(
+            super::targeted_spell_reaction_options(&restored, &engine.ruleset_catalog).is_some()
+        );
+
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: options.spell,
+            slot_level: Some(1),
+            character_level: 1,
+            target: CombatTarget::Player,
+        });
+        assert!(
+            !matches!(events.first(), Some(GameEvent::CommandRejected { .. })),
+            "Shield should resolve as the selected reaction: {events:?}"
+        );
+        let hostile_cast = events
+            .iter()
+            .find_map(|event| match event {
+                GameEvent::CombatHostileSpellCast(cast) => Some(cast),
+                _ => None,
+            })
+            .expect("Magic Missile resolves after Shield");
+        assert!(
+            matches!(
+                hostile_cast.applications.as_slice(),
+                [SpellEffectApplication::Damage {
+                    damage_multiplier: 0,
+                    damage_immune: true,
+                    previous_hit_points: 30,
+                    current_hit_points: 30,
+                    ..
+                }]
+            ),
+            "Shield damage result should be recorded: {:?}",
+            hostile_cast.applications
+        );
+        assert_eq!(engine.state().player_character.as_ref().unwrap().hp, 30);
+        assert_eq!(
+            engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
+                .current,
+            0
+        );
+        assert!(
+            !super::target_is_immune_to_damage_type(
+                engine.state(),
+                &engine.ruleset_catalog,
+                CombatTarget::Player,
+                &ContentId::new("core.damage.force").unwrap(),
+            ),
+            "Shield's spell-scoped immunity does not block other force damage"
+        );
+
+        let mut replayed = before;
+        super::apply_events_with_magic_rules(
+            &mut replayed,
+            &events,
+            &InventoryRules::default(),
+            &LootRules::default(),
+            &engine.ruleset_catalog,
+            &engine.magic_rules,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.player_character, engine.state().player_character);
+        assert_eq!(replayed.character, engine.state().character);
+    }
+
+    #[test]
+    fn shield_rejects_a_nonmatching_incoming_spell_without_mutation() {
+        let mut engine = shield_magic_missile_reaction_engine(822);
+        offer_hostile_spell_reaction(&mut engine);
+        let other_spell = ContentId::new("test.spell.other-force").unwrap();
+        let combat = engine.state.combat.as_mut().unwrap();
+        let pending = combat.pending_enemy_spell.as_mut().unwrap();
+        pending.action.spell = other_spell.clone();
+        combat.setup.enemy_spell_action.as_mut().unwrap().spell = other_spell;
+        assert!(
+            super::targeted_spell_reaction_options(engine.state(), &engine.ruleset_catalog)
+                .is_none()
+        );
+
+        let before = engine.state().clone();
+        let events = engine.dispatch(GameCommand::CastSpellAtTarget {
+            spell: ContentId::new("test.spell.shield").unwrap(),
+            slot_level: Some(1),
+            character_level: 1,
+            target: CombatTarget::Player,
+        });
+        assert!(matches!(
+            events.first(),
+            Some(GameEvent::CommandRejected { .. })
+        ));
+        assert_eq!(engine.state().combat, before.combat);
+        assert_eq!(engine.state().character, before.character);
+        assert_eq!(engine.state().player_character, before.player_character);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
     }
 
     fn offer_hostile_spell_reaction(engine: &mut GameEngine) -> Vec<GameEvent> {

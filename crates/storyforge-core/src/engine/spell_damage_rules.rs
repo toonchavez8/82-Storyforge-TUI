@@ -88,7 +88,15 @@ pub(super) fn resolve_spell_damage_from_roll(
         parameters.damage_type,
         parameters.double_damage_to_magic_resistance,
     );
-    let damage_multiplier = if defenses.immune {
+    let spell_immune = condition_grants_spell_damage_immunity(
+        state,
+        context.ruleset_catalog,
+        context.target,
+        &context.resolution.spell,
+        parameters.damage_type,
+    );
+    let damage_immune = defenses.immune || spell_immune;
+    let damage_multiplier = if damage_immune {
         0
     } else {
         parameters
@@ -100,7 +108,7 @@ pub(super) fn resolve_spell_damage_from_roll(
         damage_multiplier,
         parameters.half_damage,
         defenses.resisted,
-        defenses.immune,
+        damage_immune,
     );
     let current_hit_points = previous_hit_points.saturating_sub(damage).max(0);
     let concentration_save = roll_concentration_save(
@@ -120,7 +128,7 @@ pub(super) fn resolve_spell_damage_from_roll(
         half_damage: parameters.half_damage,
         damage_resisted: defenses.resisted,
         damage_vulnerable: defenses.vulnerable,
-        damage_immune: defenses.immune,
+        damage_immune,
         previous_hit_points,
         current_hit_points,
         concentration_save,
@@ -353,7 +361,29 @@ pub(super) fn condition_grants_damage_immunity(
                 .condition_damage_immunities
                 .iter()
                 .any(|immunity| {
+                    immunity.spell.is_none()
+                        && immunity.condition == active.condition
+                        && damage_types_match(&immunity.damage_type, damage_type)
+                })
+    })
+}
+
+pub(super) fn condition_grants_spell_damage_immunity(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    target: CombatTarget,
+    spell: &crate::ContentId,
+    damage_type: &crate::ContentId,
+) -> bool {
+    active_timeline_conditions(state).iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && ruleset_catalog
+                .condition_damage_immunities
+                .iter()
+                .any(|immunity| {
                     immunity.condition == active.condition
+                        && immunity.spell.as_ref() == Some(spell)
                         && damage_types_match(&immunity.damage_type, damage_type)
                 })
     })

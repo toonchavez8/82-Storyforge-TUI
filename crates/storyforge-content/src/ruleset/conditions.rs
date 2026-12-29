@@ -361,15 +361,37 @@ pub(super) fn validate(
                 path: None,
             });
         }
-        if !condition_damage_immunities
-            .insert((immunity.condition.as_str(), immunity.damage_type.as_str()))
+        if let Some(spell) = &immunity.spell
+            && !ruleset
+                .catalog
+                .spells
+                .iter()
+                .any(|candidate| candidate.id == *spell)
         {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-condition-damage-immunity-spell",
+                message: format!(
+                    "damage immunity for condition `{}` references undefined spell `{spell}`",
+                    immunity.condition
+                ),
+                path: None,
+            });
+        }
+        if !condition_damage_immunities.insert((
+            immunity.condition.as_str(),
+            immunity.damage_type.as_str(),
+            immunity
+                .spell
+                .as_ref()
+                .map(storyforge_core::ContentId::as_str),
+        )) {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: "ruleset.duplicate-condition-damage-immunity",
                 message: format!(
-                    "condition `{}` repeats immunity to damage type `{}`",
-                    immunity.condition, immunity.damage_type
+                    "condition `{}` repeats immunity to damage type `{}` and spell {:?}",
+                    immunity.condition, immunity.damage_type, immunity.spell
                 ),
                 path: None,
             });

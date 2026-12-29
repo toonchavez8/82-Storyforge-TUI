@@ -4038,3 +4038,32 @@ strict Clippy, and the all-feature suite passed (1,924 passed, 3 existing
 ignored; 107 terminal transcripts). Strict Academy, Wands & Wizards, D&D 2014,
 and D&D 2024 validation reported zero diagnostics, Academy doctor reported
 `ok`, and core rustdoc generated without warnings.
+
+## Shield versus Magic Missile — 2026-12-29
+
+Shield now supports its Magic Missile reaction in both SRD profiles. A typed
+incoming-spell ID constrains the trigger, while the applied condition blocks
+force damage from that spell only and preserves the separate +5 AC effect.
+Core eligibility and replay require a validated pending hostile spell, direct
+player targeting, a ready reaction, known and prepared Shield, and a usable
+slot. A mismatched spell reaction is rejected without gameplay mutation. Both
+interactive and transcript reaction menus expose the choice.
+
+Standalone/embedded 2014 rulesets are `.41`, 2024 rulesets are `.48` / `.44`,
+and the Wizard campaigns are `.1.2` / `.1.14`. Exact predecessor migrations
+accept the `.40` and `.43` releases while older published fingerprints remain
+registered. Save schema 11 is unchanged. Focused tests cover eligibility,
+spell-specific immunity, replay, rejection, content references, reaction
+selection, and exact migrations.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass. The suite
+includes the Windows accessibility snapshot and all 107 transcript
+playthroughs. Both Wizard campaigns and both standalone SRD rulesets pass
+strict validation with zero diagnostics; both campaign doctors report `ok`.
+The reproducible 2014 terminal route selects Shield against Magic Missile,
+records eight damage as immune with HP unchanged, spends a level-one slot, and
+resumes in round two. Its preparation script and steps are listed in the
+Phase 6 tasklist. The accessibility failure in the pasted GitHub log is
+covered by the existing CRLF-normalizing snapshot implementation and its
+passing regression test.

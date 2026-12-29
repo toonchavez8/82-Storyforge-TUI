@@ -2,7 +2,8 @@
 
 use super::{
     App, CombatAction, CombatTarget, GameCommand, GameEvent, HostileSpellInterruptionOptions,
-    SpellDeflectionOptions, hostile_spell_interruption_options, spell_deflection_options,
+    SpellDeflectionOptions, TargetedSpellReactionOptions, hostile_spell_interruption_options,
+    spell_deflection_options, targeted_spell_reaction_options,
 };
 
 impl App {
@@ -77,6 +78,7 @@ impl App {
     pub(in crate::app) fn confirm_hostile_spell_reaction(&mut self) {
         let options = self.pending_hostile_spell_options();
         let interruption = self.pending_hostile_spell_interruption_options();
+        let targeted_reaction = self.pending_targeted_spell_reaction_options();
         let selected = self.engine.state().selected_choice;
         let deflection_choices = options.as_ref().map_or(0, |options| {
             options.redirect_targets.len().saturating_add(1)
@@ -86,8 +88,13 @@ impl App {
             + interruption
                 .as_ref()
                 .map_or(0, |options| options.slot_levels.len());
+        let targeted_reaction_start = interruption_end;
+        let targeted_reaction_end = targeted_reaction_start
+            + targeted_reaction
+                .as_ref()
+                .map_or(0, |options| options.slot_levels.len());
         let has_counter = self.pending_prepared_counter().is_some();
-        let choice_count = interruption_end + usize::from(has_counter) + 1;
+        let choice_count = targeted_reaction_end + usize::from(has_counter) + 1;
         let choice = selected % choice_count;
         let command = if choice < deflection_choices {
             let redirect_target = choice
@@ -104,13 +111,36 @@ impl App {
                 character_level: self.spellbook_character_level(),
                 target: CombatTarget::Enemy,
             }
-        } else if has_counter && choice == interruption_end {
+        } else if choice < targeted_reaction_end {
+            let options = targeted_reaction
+                .as_ref()
+                .expect("the choice index is within targeted spell reaction options");
+            GameCommand::CastSpellAtTarget {
+                spell: options.spell.clone(),
+                slot_level: Some(options.slot_levels[choice - targeted_reaction_start]),
+                character_level: self.spellbook_character_level(),
+                target: CombatTarget::Player,
+            }
+        } else if has_counter && choice == targeted_reaction_end {
             GameCommand::UsePreparedCounter
         } else {
             GameCommand::DeclineCombatReaction
         };
         let was_deflection = matches!(&command, GameCommand::DeflectHostileSpell { .. });
-        let was_interruption = matches!(&command, GameCommand::CastSpellAtTarget { .. });
+        let was_targeted_reaction = matches!(
+            &command,
+            GameCommand::CastSpellAtTarget {
+                target: CombatTarget::Player,
+                ..
+            }
+        );
+        let was_interruption = matches!(
+            &command,
+            GameCommand::CastSpellAtTarget {
+                target: CombatTarget::Enemy,
+                ..
+            }
+        );
         let was_counter = matches!(&command, GameCommand::UsePreparedCounter);
         let events = self.dispatch_combat_reaction(command);
         if let Some(GameEvent::CommandRejected { reason }) = events.first() {
@@ -121,6 +151,8 @@ impl App {
         self.sync_character_from_engine();
         self.creation_message = Some(if was_deflection {
             "Spell Deflection resolved.".to_owned()
+        } else if was_targeted_reaction {
+            "Shield reaction resolved.".to_owned()
         } else if was_interruption {
             "Langlock reaction resolved.".to_owned()
         } else if was_counter {
@@ -540,6 +572,13 @@ impl App {
         hostile_spell_interruption_options(self.engine.state(), &campaign.ruleset.catalog)
     }
 
+    pub(crate) fn pending_targeted_spell_reaction_options(
+        &self,
+    ) -> Option<TargetedSpellReactionOptions> {
+        let campaign = self.campaign.as_ref()?;
+        targeted_spell_reaction_options(self.engine.state(), &campaign.ruleset.catalog)
+    }
+
     pub(crate) fn combat_action_choice_count(&self) -> usize {
         if self
             .engine
@@ -583,6 +622,10 @@ impl App {
                 })
                 + self
                     .pending_hostile_spell_interruption_options()
+                    .as_ref()
+                    .map_or(0, |options| options.slot_levels.len())
+                + self
+                    .pending_targeted_spell_reaction_options()
                     .as_ref()
                     .map_or(0, |options| options.slot_levels.len())
                 + usize::from(self.pending_prepared_counter().is_some())

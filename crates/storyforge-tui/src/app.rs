@@ -102,11 +102,11 @@ use storyforge_core::{
     PlayerCharacter, PriceModifiers, ProficiencyDomain, PuzzleCommand, QuestSchoolCommand,
     RulesetCatalog, SceneChoiceSelection, SpellCastResolution, SpellDefinition,
     SpellDeflectionOptions, SpellEffect, SpellEffectApplication, SpellPreparation,
-    ability_adjustment_grants, apply_creation_events, apply_option, complete_character,
-    complete_configured_character, creation_option_prerequisites_match, creation_step_is_available,
-    eligible_bonus_spells, handle_creation_command_with_catalog,
+    TargetedSpellReactionOptions, ability_adjustment_grants, apply_creation_events, apply_option,
+    complete_character, complete_configured_character, creation_option_prerequisites_match,
+    creation_step_is_available, eligible_bonus_spells, handle_creation_command_with_catalog,
     hostile_spell_interruption_options, scene_condition_matches_with_relationships,
-    spell_deflection_options,
+    spell_deflection_options, targeted_spell_reaction_options,
 };
 
 /// Current on-disk save schema.
@@ -1734,7 +1734,8 @@ mod tests {
         Equipment, EquipmentSlot, GameCommand, GameEngine, GameEvent, GameState, Inventory,
         InventoryItemRules, InventoryRules, ItemDefinition, ItemKind, ItemQuality,
         LevelUpChoiceGrant, LevelUpSelection, MagicEvent, Money, PriceModifiers, RollMode, Shop,
-        SpellEffect, SpellPreparation, SpellUpcastStep, WorldState, apply_option, derive_character,
+        SpellDefinition, SpellEffect, SpellPreparation, SpellUpcastStep, WorldState, apply_option,
+        derive_character,
     };
 
     use super::{
@@ -2785,7 +2786,21 @@ mod tests {
         app.engine
             .dispatch(GameCommand::SelectNextChoice { choice_count });
         assert_eq!(app.engine.state().selected_choice, 3);
+        assert_hostile_spell_prompt_at_80x24(app, &["Cast Shield at level 1"]);
+        app.engine
+            .dispatch(GameCommand::SelectNextChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 4);
+        assert_hostile_spell_prompt_at_80x24(app, &["Cast Shield at level 3"]);
+        app.engine
+            .dispatch(GameCommand::SelectNextChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 5);
         assert_hostile_spell_prompt_at_80x24(app, &["Allow the spell to resolve"]);
+        app.engine
+            .dispatch(GameCommand::SelectPreviousChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 4);
+        app.engine
+            .dispatch(GameCommand::SelectPreviousChoice { choice_count });
+        assert_eq!(app.engine.state().selected_choice, 3);
         app.engine
             .dispatch(GameCommand::SelectPreviousChoice { choice_count });
         assert_eq!(app.engine.state().selected_choice, 2);
@@ -2989,6 +3004,7 @@ mod tests {
         let (mut app, save_dir) = level_up_fixture(3);
         let mut campaign = app.campaign.take().expect("campaign should be loaded");
         let mut state = app.engine.state().clone();
+        state.player_character = Some(crate::headless_character(22));
         let spell_id = campaign
             .ruleset
             .catalog
@@ -3005,11 +3021,72 @@ mod tests {
             .iter_mut()
             .find(|spell| spell.id == spell_id)
             .expect("the selected spell should exist");
+        spell.title = "Magic Missile".to_owned();
         spell.effects = vec![SpellEffect::Damage {
             dice: vec![DiceGroup { count: 1, sides: 4 }],
             damage_type: ContentId::new("core.damage.force").unwrap(),
             double_damage_to_magic_resistance: false,
         }];
+        let shield_id = ContentId::new("test.spell.shield").unwrap();
+        let shield_condition = ContentId::new("test.condition.shield").unwrap();
+        campaign
+            .ruleset
+            .catalog
+            .conditions
+            .push(storyforge_core::ConditionDefinition {
+                id: shield_condition.clone(),
+                title: "Shield".to_owned(),
+                description: "Gain five AC and take no Magic Missile damage.".to_owned(),
+                prevents_actions: false,
+                prevents_hostile_actions: false,
+                ends_when_harmed_by_player: false,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: Vec::new(),
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                action_escape_ability: None,
+                movement_restriction: None,
+                armor_class_modifier: Some(5),
+                saving_throw_modifiers: std::collections::BTreeMap::new(),
+                movement_trigger: None,
+                stabilization_check: None,
+            });
+        campaign.ruleset.catalog.condition_damage_immunities.push(
+            storyforge_core::ConditionDamageImmunity {
+                condition: shield_condition.clone(),
+                damage_type: ContentId::new("core.damage.force").unwrap(),
+                spell: Some(spell_id.clone()),
+            },
+        );
+        campaign.ruleset.catalog.spells.push(SpellDefinition {
+            id: shield_id.clone(),
+            title: "Shield".to_owned(),
+            level: 1,
+            school: "Abjuration".to_owned(),
+            tags: Vec::new(),
+            description: "React to a hit or a targeted Magic Missile.".to_owned(),
+            ritual: false,
+            casting: storyforge_core::SpellCasting {
+                targets: storyforge_core::SpellTargets::SelfOnly,
+                reaction_trigger: Some(storyforge_core::SpellReactionTrigger::WhenHitByAttack),
+                targeted_spell_reaction: Some(spell_id.clone()),
+                ..storyforge_core::SpellCasting::default()
+            },
+            effects: vec![SpellEffect::ApplyCondition {
+                condition: shield_condition,
+                rounds: 1,
+                ends_on_save: None,
+                save_timing: storyforge_core::ConditionSaveTiming::EndOfTurn,
+                damage_at_target_turn_end: None,
+                target_duration_overrides: Vec::new(),
+            }],
+            cantrip_scaling: Vec::new(),
+            upcast: Vec::new(),
+        });
         let character = state.character.as_mut().unwrap();
         character.spellcasting.casting_ability =
             Some(ContentId::new("core.ability.intelligence").unwrap());
@@ -3023,6 +3100,15 @@ mod tests {
             .spellcasting
             .prepared_spells
             .push(langlock.clone());
+        character.spellcasting.known_spells.push(shield_id.clone());
+        character.spellcasting.prepared_spells.push(shield_id);
+        character.spellcasting.slots.insert(
+            1,
+            CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
         character.spellcasting.slots.insert(
             3,
             CharacterResource {
@@ -3134,6 +3220,11 @@ mod tests {
                 .find(|spell| spell.id.as_str() == "ww.spell.langlock"),
             app.engine.state().character.as_ref().unwrap().classes
         );
+        assert!(
+            app.pending_targeted_spell_reaction_options().is_some(),
+            "Shield eligibility failed: {:?}",
+            app.engine.state().combat
+        );
         assert_hostile_spell_reaction_choices_at_80x24(&app);
         assert_hostile_spell_decline_scrolls_into_view(&mut app);
 
@@ -3142,7 +3233,7 @@ mod tests {
         assert_spell_deflection_redirected_and_spent(&app);
 
         app.engine = campaign_engine(
-            langlock_reaction_state,
+            langlock_reaction_state.clone(),
             app.campaign
                 .as_ref()
                 .expect("campaign should remain loaded"),
@@ -3188,6 +3279,73 @@ mod tests {
                 .unwrap()
                 .spellcasting
                 .slots[&3]
+                .current,
+            0
+        );
+
+        app.engine = campaign_engine(
+            langlock_reaction_state,
+            app.campaign
+                .as_ref()
+                .expect("campaign should remain loaded"),
+        )
+        .expect("Shield reaction engine should build");
+        assert!(app.engine.state().player_character.is_some());
+        assert!(
+            app.pending_targeted_spell_reaction_options().is_some(),
+            "Shield eligibility failed: {:?}",
+            app.engine.state().combat
+        );
+        let transcript = crate::ui::transcript_view(&app);
+        let shield_choice = transcript
+            .actions
+            .iter()
+            .position(|choice| choice == "Cast Shield at level 1")
+            .expect("the terminal should list Shield for Magic Missile");
+        assert!(app.transcript_select(shield_choice));
+        assert_eq!(
+            app.creation_message.as_deref(),
+            Some("Shield reaction resolved."),
+            "player={:?}, combat={:?}",
+            app.engine.state().player_character,
+            app.engine.state().combat
+        );
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::TargetedSpellCast(cast)
+                if cast.magic_events.iter().any(|event| matches!(
+                    event,
+                    MagicEvent::SpellCastResolved { resolution }
+                        if resolution.spell == ContentId::new("test.spell.shield").unwrap()
+                ))
+        )));
+        assert!(app.engine.state().event_log.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatHostileSpellCast(cast)
+                if matches!(cast.applications.as_slice(), [storyforge_core::SpellEffectApplication::Damage {
+                    damage_immune: true,
+                    previous_hit_points,
+                    current_hit_points,
+                    ..
+                }] if previous_hit_points == current_hit_points)
+        )));
+        assert!(
+            app.engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .pending_enemy_spell
+                .is_none()
+        );
+        assert_eq!(
+            app.engine
+                .state()
+                .character
+                .as_ref()
+                .unwrap()
+                .spellcasting
+                .slots[&1]
                 .current,
             0
         );
@@ -25416,9 +25574,9 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                47
+                49
             } else {
-                40
+                42
             };
             assert_eq!(previous_fingerprints.len(), expected_predecessors);
             for (previous_version, previous_ruleset) in previous_fingerprints {

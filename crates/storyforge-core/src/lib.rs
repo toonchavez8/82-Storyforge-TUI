@@ -154,14 +154,16 @@ pub use ending::{
     FactionEpilogueVariant, ResolvedEnding,
 };
 pub use engine::{
-    GameEngine, HostileSpellInterruptionOptions, SpellDeflectionOptions, apply_events,
-    apply_events_with_campaign_rules, apply_events_with_crafting_and_quest_rules,
+    GameEngine, HostileSpellInterruptionOptions, SpellDeflectionOptions,
+    TargetedSpellReactionOptions, apply_events, apply_events_with_campaign_rules,
+    apply_events_with_crafting_and_quest_rules,
     apply_events_with_crafting_quest_rules_and_shop_locations, apply_events_with_crafting_rules,
     apply_events_with_crafting_rules_and_shop_locations, apply_events_with_game_rules,
     apply_events_with_inventory_rules, apply_events_with_magic_rules,
     apply_events_with_social_rules, handle_command, handle_command_with_inventory_rules,
     hostile_spell_interruption_options, scene_condition_matches,
     scene_condition_matches_with_relationships, spell_deflection_options,
+    targeted_spell_reaction_options,
 };
 pub use exam::{
     ExamAttendance, ExamCommand, ExamDefinition, ExamNotes, ExamOption, ExamProgress, ExamResult,

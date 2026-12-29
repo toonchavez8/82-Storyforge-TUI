@@ -19,6 +19,23 @@ pub(super) fn validate(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for spell in &ruleset.catalog.spells {
+        if let Some(incoming_spell) = &spell.casting.targeted_spell_reaction
+            && !ruleset
+                .catalog
+                .spells
+                .iter()
+                .any(|candidate| candidate.id == *incoming_spell && candidate.id != spell.id)
+        {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.missing-targeted-spell-reaction-spell",
+                message: format!(
+                    "reaction spell `{}` references undefined or identical incoming spell `{incoming_spell}`",
+                    spell.id
+                ),
+                path: None,
+            });
+        }
         if spell_effects_use_strength_contest(&spell.effects)
             && !ruleset.catalog.skills.iter().any(|skill| {
                 skill.title.eq_ignore_ascii_case("Athletics")

@@ -9,6 +9,32 @@ workspace is `C:\Users\toonc\Dev\82-Storyforge-TUI`, branch
 `dev-miguel-system`; repository locations and versions below describe the
 earlier handoff state.
 
+## Continuation update — 2026-12-29
+
+Phase 6 / Guide 13 remains active. Shield now reacts to an attack hit or to a
+Magic Missile directly targeting the player in the D&D 2014 and 2024 SRD
+profiles. The typed trigger names the incoming spell, and Shield's condition
+blocks damage from that spell only. Core resolves the defensive cast before
+the incoming spell and validates the same damage immunity during replay.
+
+Standalone and embedded SRD rulesets are 2014 `.41` and 2024 `.48`; the Wizard
+campaigns are `.1.2` and `.1.14`. Exact `.40` / `.43` predecessor saves are
+covered, schema 11 remains current, and older fingerprint mappings are
+retained. A disposable terminal fixture is prepared by
+`scripts/prepare-2014-shield-magic-missile-playtest.ps1`. Its transcript
+playthrough selected Shield, recorded 8 Magic Missile damage as immune, kept
+HP at 6, spent a level-one slot, and resumed in round two. Formatting, the
+locked workspace check, strict Clippy, and the full all-features workspace
+suite pass; the Windows accessibility snapshot also passes. Strict validation
+of both Wizard campaigns and both SRD rulesets reports zero diagnostics, and
+both current Wizard doctors report `ok`. Detailed results are in the
+continuation guide and review ledger.
+
+The December 23 GitHub Actions accessibility snapshot failure is also
+accounted for: the snapshot reader normalizes CRLF to LF, and the focused
+Windows snapshot regression passes. This does not complete the wider Phase 6
+or Guide 13 work; continue the dependency order in the active guide goal.
+
 Phase 5.2 remains active. The 2024 SRD ruleset is `0.1.40` and its Wizard
 campaign is `0.1.9`. Graze, Sap, Slow, and Vex now resolve with replay checks.
 Vex grants Advantage on the player's next attack after a selected, equipped

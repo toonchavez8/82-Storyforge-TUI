@@ -112,6 +112,10 @@ pub struct ConditionDamageImmunity {
     pub condition: ContentId,
     /// Damage type prevented by this condition.
     pub damage_type: ContentId,
+    /// Restrict this immunity to damage from one spell. `None` applies it to
+    /// every source of the configured damage type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spell: Option<ContentId>,
 }
 
 /// An item condition removes a matching condition from the drinker.

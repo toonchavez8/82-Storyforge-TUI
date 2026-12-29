@@ -4183,3 +4183,28 @@ Run `./scripts/prepare-beautification-potion-playtest.ps1` with a fresh
 `-Destination`. Play the copy, open `I`, select the potion, and confirm.
 Return to the scene and choose the impersonation. The check includes a d4.
 Quit and resume, then open `c` to see the remaining duration.
+
+## Shield versus Magic Missile — 2026-12-29
+
+- [x] Model Shield's reaction to a hit or to Magic Missile targeting the
+  player in the D&D 2014 and 2024 SRD rulesets. A typed incoming-spell ID
+  keeps the trigger specific to Magic Missile; the Shield condition grants
+  +5 AC and force immunity only to that spell.
+- [x] Require an active validated hostile spell, direct player targeting, an
+  available reaction, a known and prepared Shield, and an available slot.
+  Resolve the incoming spell after Shield applies; replay verifies the same
+  spell-scoped immunity. Reject mismatched incoming spells without gameplay
+  mutation.
+- [x] Add the reaction choice to the interactive and transcript menus. Save
+  migration keeps schema 11 and accepts the exact 2014 `.40` and 2024 `.43`
+  Wizard predecessors while preserving older published fingerprint mappings.
+  Current content is standalone/embedded 2014 `.41`, standalone 2024 `.48`,
+  2014 Wizard `.1.2`, and 2024 Wizard `.1.14`.
+- [x] Verify core eligibility, damage immunity, replay, pending save/resume,
+  rejection, content references, and the 80x24 terminal selection path.
+- [x] Play the isolated terminal route with
+  `./scripts/prepare-2014-shield-magic-missile-playtest.ps1`, then run
+  `storyforge-tui play --pack target/2014-shield-magic-missile-playtest`.
+  Enter the practice circle, take a turn, then choose Shield when the Practice
+  Echo casts Magic Missile. Confirm no HP loss, one slot spent, and the saved
+  encounter resumes in round two.

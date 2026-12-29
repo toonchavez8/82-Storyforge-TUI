@@ -124,7 +124,7 @@ pub(super) fn apply(
                 effect,
                 application,
                 damage_application,
-                cast_source.casting_ability_modifier_override,
+                cast_source,
             )?;
         }
         _ => return Err("spell effect application does not match its typed effect".to_owned()),

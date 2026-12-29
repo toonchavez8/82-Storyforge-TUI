@@ -1,11 +1,12 @@
 //! Validate dice, damage, and healing snapshots.
 
 use super::super::{
-    CombatTarget, DiceRoll, GameState, RulesetCatalog, SpellDamageApplication, SpellEffect,
-    SpellEffectApplication, apply_combat_damage, clear_player_harmed_conditions,
-    healing_ability_modifier, set_target_hit_points, spell_damage_adjustments,
-    spell_damage_feature_dice, spell_healing_feature_bonus, spellcasting_ability_modifier,
-    target_hit_points, validate_effect_roll, validate_target_hp_threshold,
+    CombatTarget, DiceRoll, GameState, RulesetCatalog, SpellCastSource, SpellDamageApplication,
+    SpellEffect, SpellEffectApplication, apply_combat_damage, clear_player_harmed_conditions,
+    condition_grants_spell_damage_immunity, healing_ability_modifier, set_target_hit_points,
+    spell_damage_adjustments, spell_damage_feature_dice, spell_healing_feature_bonus,
+    spellcasting_ability_modifier, target_hit_points, validate_effect_roll,
+    validate_target_hp_threshold,
 };
 
 pub(in crate::engine) fn validate_attack_roll(
@@ -130,7 +131,7 @@ pub(in crate::engine) fn apply_damage_spell_effect(
     effect: &SpellEffect,
     application: &SpellEffectApplication,
     damage_application: SpellDamageApplication,
-    casting_ability_modifier_override: Option<i16>,
+    cast_source: SpellCastSource<'_>,
 ) -> Result<(), String> {
     let (dice, damage_type, double_damage_to_magic_resistance, modifier) = match effect {
         SpellEffect::Damage {
@@ -149,7 +150,8 @@ pub(in crate::engine) fn apply_damage_spell_effect(
             ability_modifier_multiplier,
             double_damage_to_magic_resistance,
         } => {
-            let modifier = casting_ability_modifier_override
+            let modifier = cast_source
+                .casting_ability_modifier_override
                 .map_or_else(|| spellcasting_ability_modifier(state, ruleset_catalog), Ok)?
                 .checked_mul(i16::from(*ability_modifier_multiplier))
                 .ok_or_else(|| "spell damage modifier exceeds the supported range".to_owned())?;
@@ -194,7 +196,15 @@ pub(in crate::engine) fn apply_damage_spell_effect(
         damage_type,
         double_damage_to_magic_resistance,
     );
-    let expected_multiplier = if defenses.immune {
+    let spell_immune = condition_grants_spell_damage_immunity(
+        state,
+        ruleset_catalog,
+        target,
+        cast_source.spell,
+        damage_type,
+    );
+    let damage_immune = defenses.immune || spell_immune;
+    let expected_multiplier = if damage_immune {
         0
     } else {
         damage_application
@@ -210,7 +220,7 @@ pub(in crate::engine) fn apply_damage_spell_effect(
     if *actual_damage_vulnerable != defenses.vulnerable {
         return Err("spell damage vulnerability does not match the target's defenses".to_owned());
     }
-    if *actual_damage_immune != defenses.immune {
+    if *actual_damage_immune != damage_immune {
         return Err("spell damage immunity does not match the target's defenses".to_owned());
     }
     let (current, _) = target_hit_points(state, ruleset_catalog, target)?;
@@ -219,7 +229,7 @@ pub(in crate::engine) fn apply_damage_spell_effect(
         expected_multiplier,
         damage_application.half_damage,
         defenses.resisted,
-        defenses.immune,
+        damage_immune,
     );
     let expected = current.saturating_sub(damage).max(0);
     if current != *previous_hit_points || expected != *current_hit_points {

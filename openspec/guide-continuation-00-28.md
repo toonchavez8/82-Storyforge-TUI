@@ -34,7 +34,7 @@ ideas need player evidence and an explicit design decision before implementation
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
 | [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
-| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, and Draught restoration/indifference are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
+| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield now reacts to a hit or a direct Magic Missile target in both SRD profiles. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, and Shield's typed reaction are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
 | [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases with cumulative action changes, and companion snapshots and resources. Encounter allies now have stable IDs, saved hit points and positions, terminal snapshots, primary-opponent attack targeting, and a tested 2014 Protection reaction. | The tactical-demo Courtyard partner route was played and resumed manually; round 2 and the partner's 8 HP / 5-foot position returned. Continue the remaining multi-actor combat work. |
@@ -78,6 +78,26 @@ Rain Wraith practice ring, and confirmed that the opponent's miss ended
 indifference while the ward remained at 599 rounds. Reopening the same fixture
 resumed round 2 with the ward intact and indifference absent. See the [Phase 6
 tasklist](tasklists/phase-06.md) for the repeatable terminal steps.
+
+## Phase 6 Shield reaction — 2026-12-29
+
+Both bundled D&D SRD profiles now let Shield react when an attack hits or a
+Magic Missile directly targets the player. The incoming spell ID is explicit,
+and the Shield condition grants +5 AC while blocking force damage only from
+that Magic Missile. Core validates the pending cast, reaction, preparation,
+and slot, applies Shield before resolving the incoming damage, and checks the
+same immunity during replay. Mismatched spell reactions reject without changing
+gameplay state.
+
+Standalone and embedded D&D 2014 rulesets advanced to `.41`; D&D 2024 advanced
+to `.48`. Wizard campaigns advanced to `.1.2` and `.1.14`. Exact predecessor
+fingerprints migrate without changing save schema 11. A repeatable isolated
+playtest is available through
+[`prepare-2014-shield-magic-missile-playtest.ps1`](../scripts/prepare-2014-shield-magic-missile-playtest.ps1).
+Its transcript run entered the practice ring, selected Shield when the Practice
+Echo cast Magic Missile, recorded spell-specific immunity at 8 damage, kept HP
+at 6, spent one level-one slot, and resumed in round two. The detailed route
+and focused coverage are in the [Phase 6 tasklist](tasklists/phase-06.md).
 
 ## Delivery checklist
 

@@ -43,8 +43,9 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
     envelope.campaign_id.clone_from(&campaign.manifest.id);
     envelope.campaign_version = "0.1.12".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
-    envelope.ruleset_version = ruleset.manifest.version.clone();
-    envelope.ruleset_fingerprint = ruleset.fingerprint.clone();
+    envelope.ruleset_version = "0.1.43".into();
+    envelope.ruleset_fingerprint =
+        "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4".into();
     let compatibility = SaveCompatibility {
         campaign_id: campaign.manifest.id.as_str(),
         content_fingerprint: &campaign.fingerprint,
@@ -67,7 +68,7 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.13");
+    assert_eq!(envelope.campaign_version, "0.1.14");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }

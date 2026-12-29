@@ -23,11 +23,12 @@ pub(super) fn is_compatible_srd_2024_wizard_campaign_release(
         && envelope.campaign_version == "0.1.12"
         && envelope.content_fingerprint == SRD_2024_WIZARD_PREVIOUS_CAMPAIGN
         && ruleset_id == "storyforge.dnd5e-2024-srd"
-        && ruleset_version == "0.1.43"
-        && ruleset_fingerprint == "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4"
+        && envelope.ruleset_version == "0.1.43"
+        && envelope.ruleset_fingerprint
+            == "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4"
         && envelope.ruleset_id == ruleset_id
-        && envelope.ruleset_version == ruleset_version
-        && envelope.ruleset_fingerprint == ruleset_fingerprint
+        && ruleset_version == "0.1.44"
+        && ruleset_fingerprint == "f6299f91878ec8950f756cb1475bd43efe8f3a95db112eaeeddd159297d353bb"
         && content_fingerprint == SRD_2024_WIZARD_CAMPAIGN
 }
 
