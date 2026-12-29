@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, and the level-two Tactical Mind check feature with terminal save/resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace now restores the exact suppressed charm/fear conditions after its hour expires, including save/resume. Temporary indifference and its source-defined break triggers remain open; broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, and Draught condition restoration are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1415,3 +1415,21 @@ the partner. The prompt offered use or decline; using it recorded
 Exact `.1.39` and `.1.23` save fingerprints migrate to ruleset `.1.40` and
 campaign `.1.1`; altered fingerprints are rejected. The distinct tactical-demo
 Courtyard partner route remains an open manual check.
+
+## 2024 Fighter Action Surge — 2026-12-29
+
+The standalone SRD and isolated Fighter ruleset advance from `.1.46` to `.1.47`.
+Fighter levels 2–16 receive one Action Surge use, and level 17 receives two;
+uses recover on a Short or Long Rest, with at most one use per turn. The
+evented combat phase defers the opponent response after the first action,
+rejects Magic actions in the additional phase, and closes when the extra action
+resolves or the player ends the turn. Saved phase fields default for older
+schema-11 saves, and the exact `.1.46` fingerprint migrates.
+
+Focused core tests cover use limits, rest recovery, serialization, replay, and
+rejection without RNG/resource mutation. The isolated terminal run activates
+Action Surge, resolves a first action, saves and resumes the extra-action
+window, then ends the turn and observes one opponent response. The all-features
+workspace suite, locked check, strict Clippy, strict campaign/ruleset
+validation, and Academy/Fighter doctor checks pass. Phase 5.2/5.3, Phase 6, and
+the Guide 00–28 continuation remain active.

@@ -2,7 +2,7 @@
 
 use super::{
     Ability, ChaCha8Rng, CharacterResource, CombatActor, CombatOutcome, CombatState, CombatTarget,
-    ContentId, GameEvent, GameState, RulesetCatalog, ability_modifier,
+    ContentId, GameEvent, GameState, RulesetCatalog, ability_modifier, action_surge,
     append_additional_opponent_responses, append_combat_end, append_condition_turn_end,
     append_downed_enemy_turn, append_enemy_basic_attack_damage_event, append_enemy_turn,
     append_pending_additional_opponent_attack_resolution, append_round_advance,
@@ -599,6 +599,20 @@ pub(super) fn append_combat_response(
     let Some(combat) = state.combat.as_ref() else {
         return Ok(events);
     };
+    if end_player_turn && let Some(response) = action_surge::finish_turn_action(&events, combat) {
+        if response.defer_enemy_turn {
+            return Ok(response.events);
+        }
+        let mut projected_state = state.clone();
+        projected_state.combat = Some(response.combat);
+        return append_combat_response(
+            response.events,
+            &projected_state,
+            ruleset_catalog,
+            rng,
+            true,
+        );
+    }
     if combat.enemy_hp <= 0 {
         if has_living_additional_opponents(&events, combat) {
             return append_downed_enemy_turn(events, state, combat, ruleset_catalog, rng);

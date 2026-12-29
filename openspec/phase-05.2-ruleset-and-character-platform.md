@@ -964,3 +964,23 @@ are both weapons in equipment package A. Content tests tie each option to the
 weapon's typed mastery property, and the terminal creation regression selects
 both before package A. The weapon properties are listed in the
 [SRD 5.2.1 weapons table, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+## 2024 Fighter Action Surge — 2026-12-29
+
+Action Surge is now a typed level-two Fighter feature in the standalone and
+isolated Fighter ruleset catalogs. The class resource provides one use through
+level 16 and two uses at level 17, with short- or long-rest recovery and a
+once-per-turn limit. The saved combat phase records whether the main action is
+still required or the additional action is ready. Resolving the main action
+defers the opponent response; resolving a second non-Magic action or choosing
+End Turn closes the phase and resumes that response. Magic actions are rejected
+without spending another resource or advancing the random stream.
+
+New phase fields default for older schema-11 saves. Ruleset `.1.47` registers
+the exact `.1.46` predecessor fingerprint, and the migration regression passes.
+Core tests cover activation, Fighter 17 uses, per-turn limits, rest recovery,
+Magic-action rejection, serialization, and replay. The isolated Fighter
+terminal route saves between actions, resumes the additional-action window,
+and resolves one opponent response after End Turn. Workspace checks and tests,
+strict validation of both SRD editions, Wands & Wizards, Academy, and Fighter,
+and Academy/Fighter doctor checks pass.

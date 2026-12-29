@@ -3927,3 +3927,20 @@ reported `ok` with save schema 11. The repeatable steps are in the
 
 The old accessibility snapshot failure is already fixed by `bccf72b`; its
 focused test passes on this Windows checkout.
+
+## 2024 Fighter Action Surge — 2026-12-29
+
+Reviewed the typed feature, class resource progression, event replay, command
+gating, save defaults, TUI shortcut, and both 2024 catalog copies. Level 17
+correctly adds the second resource use while command validation permits only
+one use per turn. The additional-action gate rejects Magic actions before any
+resource or RNG mutation. Main-action resolution defers the opponent turn;
+resolving the extra action or End Turn clears the phase before continuing the
+response. Exact `.1.46` ruleset migration passes and save schema 11 is unchanged.
+
+Formatting, locked workspace check, strict Clippy, and all-features workspace
+tests pass. Strict Academy/Fighter campaign checks, strict 2014/2024 SRD and
+Wands & Wizards ruleset checks, and Academy/Fighter doctor checks pass. A
+disposable terminal save was resumed between the main and extra action and
+advanced to round 2 after one opponent response. Remaining source-defined
+Fighter features and broader guide work stay open.

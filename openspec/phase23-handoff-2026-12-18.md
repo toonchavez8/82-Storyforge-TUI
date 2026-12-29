@@ -636,3 +636,25 @@ and reopening the same pack, the failed check and resource count resumed;
 doctor reported `ok` with save schema 11. The repeatable route is in the
 [Fighter campaign README](../campaigns/srd-2024-fighter/README.md). Phase
 5.2/5.3 and Phase 6 remain active.
+
+## 2024 Fighter Action Surge — 2026-12-29
+
+Action Surge is implemented as a typed Fighter feature in standalone SRD and
+isolated Fighter ruleset `.1.47`. It grants one use at levels 2–16, two at 17,
+recovers on a Short or Long Rest, and can be used once per turn. The replayable
+combat phase lets the first normal action resolve without an opponent response,
+then allows one additional non-Magic action. End Turn can close either active
+phase; the response proceeds once afterward. Older schema-11 saves default the
+new fields, and exact `.1.46` saves migrate using their registered fingerprint.
+
+Verification passed: formatting, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked`. The run includes the Windows accessibility snapshot, 589 TUI unit
+tests, and 107 transcript playthroughs. Strict 2014/2024 SRD and Wands & Wizards
+ruleset validation, strict Academy/Fighter campaign validation, and Academy and
+Fighter doctor checks pass. The isolated Fighter route saved after its first
+action, resumed the additional-action window, and ended the turn; the opponent
+responded once and the encounter advanced to round 2. Reproduction steps and
+focused test commands are in Guide 05f and the Fighter campaign README.
+
+The broad Phase 5.2/5.3, Phase 6, and Guides 14–28 continuation remains active.

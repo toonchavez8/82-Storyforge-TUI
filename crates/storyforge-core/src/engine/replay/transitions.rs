@@ -7,6 +7,7 @@ use super::super::{
     RulesetCatalog, can_observe_duel_opponent, clear_orphaned_grapple_pins,
 };
 
+mod action_surge;
 mod boss_objectives;
 mod cleave;
 mod combat_movement;
@@ -118,6 +119,12 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::DiceRolled { .. }
             | GameEvent::DisguiseInspected { .. }
             | GameEvent::SceneEntered { .. } => world::apply(&mut context, index, event),
+            GameEvent::ActionSurgeUsed { .. }
+            | GameEvent::ActionSurgeAdditionalActionReady { .. }
+            | GameEvent::ActionSurgeMainActionDeclined { .. }
+            | GameEvent::ActionSurgeAdditionalActionResolved { .. } => {
+                action_surge::apply(&mut context, event)
+            }
             GameEvent::CombatStarted { .. }
             | GameEvent::CombatOffhandAttackStarted
             | GameEvent::CombatWeaponThrown { .. }

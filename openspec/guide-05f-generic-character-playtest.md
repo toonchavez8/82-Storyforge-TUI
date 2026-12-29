@@ -467,3 +467,36 @@ cargo test -p storyforge-core --lib starting_money --locked
 cargo test -p storyforge-content --lib starting_equipment --locked
 cargo test -p storyforge-tui --bin storyforge-tui terminal_creation_advances_after_three_fighter_masteries --locked
 ```
+
+## 2024 Fighter Action Surge terminal run (2026-12-29)
+
+Prepare a fresh isolated Fighter save with Action Surge available:
+
+```powershell
+./scripts/prepare-2024-action-surge-playtest.ps1
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-action-surge-playtest --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-action-surge-playtest
+cargo run --locked -p storyforge-tui -- play --pack target/2024-action-surge-playtest --transcript
+```
+
+At the Observatory, choose `Enter the practice circle.` (choice 1). Press
+`:keys Q` to activate Action Surge. In the seeded duel, use `Use Practice
+restorative` (choice 3) as the first action. The terminal should remain in
+round 1 and offer the additional action. Enter `:quit`, reopen the same pack,
+and choose `End turn` (choice 8). Confirm that the Practice Echo responds once
+and the duel advances to round 2. The disposable save begins with Action Surge
+available and does not alter the bundled campaign.
+
+Core regression coverage verifies that a Magic action cannot be used as the
+additional action and does not change resources or RNG. It also covers level
+17's second use, once-per-turn use, declining the window, rest recovery,
+serialization, and event replay. The TUI shortcut and exact `.1.46` to `.1.47`
+save migration are covered by:
+
+```powershell
+cargo test --locked -p storyforge-core action_surge_tests
+cargo test --locked -p storyforge-tui --bin storyforge-tui srd_2024_fighter_action_surge
+cargo test --locked -p storyforge-tui --bin storyforge-tui exact_srd_2024_predecessor_saves_migrate_to_action_surge_ruleset
+```
+
+The source rule is in the [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48).

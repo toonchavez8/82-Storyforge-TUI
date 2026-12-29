@@ -36,6 +36,8 @@ mod long_rest_mastery;
 #[path = "short_rest_slot_recovery.rs"]
 mod short_rest_slot_recovery;
 
+#[path = "action_surge.rs"]
+mod action_surge;
 #[path = "class_healing.rs"]
 mod class_healing;
 #[path = "short_rest_hit_dice.rs"]
@@ -730,6 +732,11 @@ impl GameEngine {
     #[must_use]
     pub fn tactical_mind_options(&self) -> Vec<(u16, &str)> {
         tactical_mind::options(&self.state, &self.ruleset_catalog)
+    }
+    /// Available Action Surge features for the current duel turn.
+    #[must_use]
+    pub fn action_surge_options(&self) -> Vec<(u16, &str)> {
+        action_surge::options(&self.state, &self.ruleset_catalog)
     }
     /// Returns whether a visible duel opponent can be targeted with Foresight.
     #[must_use]
@@ -1849,6 +1856,7 @@ pub use replay::{
 
 #[cfg(test)]
 mod tests {
+    mod action_surge_tests;
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
     mod draught_of_peace_tests;

@@ -45,6 +45,7 @@ mod save_decode;
 #[cfg(test)]
 use save_decode::decode_save;
 use save_decode::{decode_compatible_save, update_save_ruleset_origin};
+mod action_surge;
 mod combat_ui;
 mod creation_ui;
 mod dispatch;
@@ -1699,6 +1700,7 @@ mod tests {
     mod multi_opponent_spell_targets;
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
+    mod srd_2024_fighter_action_surge;
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
@@ -25413,7 +25415,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                46
+                47
             } else {
                 40
             };

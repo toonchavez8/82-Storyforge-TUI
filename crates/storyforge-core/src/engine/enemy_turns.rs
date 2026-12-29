@@ -2,12 +2,12 @@
 
 use super::{
     ChaCha8Rng, CombatActor, CombatOutcome, CombatState, CombatTarget, EnemyAttackRoll, GameEvent,
-    GameState, RulesetCatalog, append_additional_opponent_responses, append_combat_end,
-    append_condition_action_save, append_condition_turn_end, append_condition_turn_start,
-    append_enemy_attack_roll, append_enemy_basic_attack_damage_event, append_enemy_escape,
-    append_enemy_movement, append_enemy_spell_reaction_offer, append_movement_condition_saves,
-    append_round_advance, append_tactical_objectives, apply_enemy_movement,
-    available_reaction_spells, clear_harm_bound_conditions, combat_ai,
+    GameState, RulesetCatalog, action_surge, append_additional_opponent_responses,
+    append_combat_end, append_condition_action_save, append_condition_turn_end,
+    append_condition_turn_start, append_enemy_attack_roll, append_enemy_basic_attack_damage_event,
+    append_enemy_escape, append_enemy_movement, append_enemy_spell_reaction_offer,
+    append_movement_condition_saves, append_round_advance, append_tactical_objectives,
+    apply_enemy_movement, available_reaction_spells, clear_harm_bound_conditions, combat_ai,
     condition_action_removal_event, condition_has_tag, condition_prevents_actions, cover_bonus,
     delayed_action_spell_minimum, duel_cover, enemy_zone_move, event_batch_downed_target,
     has_living_additional_opponents, hostile_spell_cast_resolution,
@@ -26,6 +26,26 @@ pub(super) fn append_enemy_turn(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    if let Some(response) = action_surge::finish_turn_action(&events, combat) {
+        if response.defer_enemy_turn {
+            return response.events;
+        }
+        let mut projected_state = state.clone();
+        projected_state.combat = Some(response.combat);
+        let projected_combat = projected_state
+            .combat
+            .as_ref()
+            .expect("Action Surge preserves the active combat projection");
+        return append_enemy_turn(
+            response.events,
+            &projected_state,
+            projected_combat,
+            player_hp,
+            player_ac,
+            ruleset_catalog,
+            rng,
+        );
+    }
     let harmed = events.iter().any(|event| matches!(event,
         GameEvent::CombatDamageApplied { target: CombatTarget::Enemy, amount, .. } if *amount > 0
     ));

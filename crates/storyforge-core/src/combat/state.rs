@@ -9,6 +9,19 @@ use super::{
 };
 use crate::{ContentId, SpellDelayedDamage};
 
+/// The point reached in a Fighter's Action Surge turn.
+///
+/// Action Surge uses the existing duel turn boundary: the normal action runs
+/// first, then the extra-action window remains open until a non-Magic action
+/// resolves or the player ends the turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActionSurgePhase {
+    /// The action that normally ends the player's turn is still available.
+    MainActionRequired,
+    /// The normal action resolved and the Action Surge action is available.
+    AdditionalActionReady,
+}
+
 /// Runtime state for an active or just-completed duel.
 #[expect(
     clippy::struct_excessive_bools,
@@ -51,6 +64,14 @@ pub struct CombatState {
     pub enemy_life_state: Option<CombatLifeState>,
     /// Current round number, beginning at one.
     pub round: u32,
+    /// Active Action Surge step, when the Fighter has opened an extra-action turn.
+    ///
+    /// Missing values in earlier combat saves mean no Action Surge is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_surge_phase: Option<ActionSurgePhase>,
+    /// Round in which Action Surge was used, enforcing one use per turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_surge_used_round: Option<u32>,
     /// Last round in which direct sunlight damaged the player.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sunlight_damage_round: Option<u32>,
@@ -437,6 +458,8 @@ impl CombatState {
             enemy_life_state: Some(CombatLifeState::Conscious),
             setup,
             round: 1,
+            action_surge_phase: None,
+            action_surge_used_round: None,
             last_sunlight_damage_round: None,
             foresight_used_round: None,
             observed_rounds: 0,

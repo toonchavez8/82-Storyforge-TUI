@@ -819,3 +819,28 @@ resume. The core tests cover a successful adjustment and the corresponding
 Second Wind spend.
 
 Source: [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48).
+
+## 2024 Fighter Action Surge - 2026-12-29
+
+- [x] Add Action Surge as a typed atomic feature and evented command in the
+  standalone SRD and isolated Fighter ruleset catalogs.
+- [x] Grant one use from Fighter level 2 through 16 and two uses from level 17;
+  enforce once per turn and restore uses on a Short or Long Rest.
+- [x] Save and replay the main-action/additional-action phase. Defer the
+  opponent response after the main action, reject a Magic action in the extra
+  phase without mutating state or RNG, and let End Turn close the phase.
+- [x] Default the new combat fields for older saves and register the exact
+  `.1.46` SRD predecessor fingerprint for `.1.47`; keep save schema 11.
+- [x] Expose Action Surge with the terminal `Q` shortcut and contextual combat
+  hint; cover unavailable feedback, replay, legacy defaults, and migration.
+- [x] Play the isolated Fighter route, save after the first action, resume the
+  additional-action phase, and end the turn to resolve one opponent response.
+- [x] Pass the full workspace suite and strict campaign/ruleset validation.
+
+The isolated, repeatable terminal route is documented in the
+[Fighter campaign README](../../campaigns/srd-2024-fighter/README.md) and the
+[generic character playtest guide](../guide-05f-generic-character-playtest.md).
+The workspace run passed formatting, locked check, strict Clippy, and all
+all-feature tests; the accessibility snapshot passed on Windows. Strict
+standalone 2014/2024 SRD and Wands & Wizards ruleset checks, strict Academy and
+Fighter campaign checks, and both campaign doctor checks pass.

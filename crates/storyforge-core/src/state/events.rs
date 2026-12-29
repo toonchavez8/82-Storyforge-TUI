@@ -424,6 +424,37 @@ pub enum GameEvent {
         roll: Box<DiceRoll>,
     },
 
+    /// Action Surge spent one rest-recovered use and opened the player's turn.
+    ActionSurgeUsed {
+        /// Feature that grants Action Surge.
+        feature: ContentId,
+        /// Resource spent to activate the feature.
+        resource: ContentId,
+        /// Resource value before activation.
+        previous_resource: crate::CharacterResource,
+        /// Resource value after activation.
+        current_resource: crate::CharacterResource,
+        /// Player turn in which the feature was activated.
+        round: u32,
+    },
+    /// The normal action resolved and Action Surge's additional action is ready.
+    ActionSurgeAdditionalActionReady {
+        /// Player turn retained by Action Surge.
+        round: u32,
+    },
+    /// Action Surge was activated, then the player ended the turn before acting.
+    ActionSurgeMainActionDeclined {
+        /// Player turn in which the unused action window closed.
+        round: u32,
+    },
+    /// The additional action was used or declined, closing the Action Surge turn.
+    ActionSurgeAdditionalActionResolved {
+        /// Player turn retained by Action Surge.
+        round: u32,
+        /// Whether the additional action resolved instead of being declined.
+        used: bool,
+    },
+
     /// A passive scene check used a fixed base of ten.
     PassiveAbilityCheckResolved(CheckResult),
 

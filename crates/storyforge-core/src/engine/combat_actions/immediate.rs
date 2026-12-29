@@ -47,6 +47,7 @@ pub(super) fn resolve(
             && !combat.pending_martial_grapple
             && !combat.pending_offhand_attack
             && combat.pending_cleave_attack.is_none()
+            && combat.action_surge_phase.is_none()
         {
             return Some(rejected_command(
                 "a bonus action must be used before ending this way".to_owned(),

@@ -390,6 +390,16 @@ impl App {
             });
             actions.insert(0, CombatAction::EndTurn);
         }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.action_surge_phase.is_some())
+            && !actions.contains(&CombatAction::EndTurn)
+        {
+            actions.push(CombatAction::EndTurn);
+        }
         actions
     }
 

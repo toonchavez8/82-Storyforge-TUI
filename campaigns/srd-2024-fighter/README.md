@@ -45,3 +45,23 @@ Tactical Mind. The helper raises the chart DC to 100 only in the disposable
 copy, so the adjusted check stays failed and Second Wind remains available.
 Enter `:quit`, launch the same pack again, and confirm the chart result and
 resource count resume. The bundled campaign keeps its authored DC of 12.
+
+## Action Surge terminal check
+
+Prepare an isolated level-two Fighter save with Action Surge available:
+
+```powershell
+./scripts/prepare-2024-action-surge-playtest.ps1
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-action-surge-playtest --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-action-surge-playtest
+cargo run --locked -p storyforge-tui -- play --pack target/2024-action-surge-playtest --transcript
+```
+
+Select `Enter the practice circle` (option 1), then use `:keys Q` to activate
+Action Surge. Resolve a normal action from the combat list. The duel should
+remain in the same round and offer one additional non-Magic action. Use
+`:quit`, reopen the same pack, and confirm that the extra-action window resumes;
+resolve an action or choose `End turn` to let the Practice Echo respond once.
+The shortcut and phase hint are also available in the interactive terminal.
+
+Action Surge follows the [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48): one use before a Short or Long Rest through Fighter level 16, two uses from level 17, and no Magic action as the extra action.

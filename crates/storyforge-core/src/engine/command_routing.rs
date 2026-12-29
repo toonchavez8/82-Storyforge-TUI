@@ -2,7 +2,7 @@
 
 use super::{
     ChaCha8Rng, CombatAction, CombatState, CombatTarget, CraftingInput, GameCommand, GameEvent,
-    GameState, RuntimeRules, advance_journey, append_character_grant_events,
+    GameState, RuntimeRules, action_surge, advance_journey, append_character_grant_events,
     append_harm_ended_condition_events, companion_combat, decline_combat_reaction,
     deflect_pending_hostile_spell, dismiss_world_condition, effective_exhaustion_levels,
     foresight_combat, foresight_pool_size, foresight_spell, handle_choice_navigation,
@@ -48,6 +48,18 @@ pub(super) fn handle_command_inner(
     runtime_rules: &RuntimeRules<'_>,
     rng: &mut ChaCha8Rng,
 ) -> Vec<GameEvent> {
+    let routed_command = match command {
+        GameCommand::HeadmasterAction(action) => action.as_ref(),
+        other => other,
+    };
+    if state.combat.as_ref().is_some_and(|combat| {
+        combat.action_surge_phase == Some(crate::ActionSurgePhase::AdditionalActionReady)
+    }) && action_surge::is_magic_action_command(routed_command, runtime_rules.ruleset)
+    {
+        return rejected_command(
+            "Action Surge's additional action cannot be the Magic action".to_owned(),
+        );
+    }
     if let GameCommand::HeadmasterAction(action) = command {
         if headmaster_alignment(state, runtime_rules.ruleset).is_none()
             || matches!(
@@ -424,6 +436,7 @@ pub(super) fn handle_command_inner(
         | GameCommand::CombatActionAtTargetWithForesight { .. }
         | GameCommand::CombatActionWithForesight { .. }
         | GameCommand::CombatActionWithOpponentForesight { .. }
+        | GameCommand::UseActionSurge { .. }
         | GameCommand::CastSpellAtTargetWithForesight { .. }
         | GameCommand::CastAdjustedSpellWithForesight { .. }
         | GameCommand::DeclineCombatReaction

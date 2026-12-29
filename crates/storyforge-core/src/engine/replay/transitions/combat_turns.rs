@@ -314,6 +314,7 @@ pub(super) fn apply(
         GameEvent::CombatEnded { outcome, .. } => {
             let timed_conditions = if let Some(combat) = state.combat.as_mut() {
                 combat.outcome = Some(*outcome);
+                combat.action_surge_phase = None;
                 combat.pending_hazard_resistances.clear();
                 clear_sustaining_effects(combat, ruleset_catalog);
                 combat

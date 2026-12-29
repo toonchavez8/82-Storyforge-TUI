@@ -60,10 +60,11 @@ pub use setup::{
     DuelObjectDirection, DuelOpponent, DuelSetup, HeldDuelObject, RestInterruption,
 };
 pub use state::{
-    CombatCondition, CombatState, ConcentrationSave, HostileSpellCast, HostileSpellDeflection,
-    HostileSpellcastingSave, PendingCleaveAttack, PendingCombatDamage, PendingConditionResistance,
-    PendingDelayedSpell, PendingEnemyAttack, PendingEnemySpell, PendingHazardResistance,
-    PendingHostileDelayedSpell, PendingProtectionAttack, SustainedCast, TemporaryExhaustionState,
+    ActionSurgePhase, CombatCondition, CombatState, ConcentrationSave, HostileSpellCast,
+    HostileSpellDeflection, HostileSpellcastingSave, PendingCleaveAttack, PendingCombatDamage,
+    PendingConditionResistance, PendingDelayedSpell, PendingEnemyAttack, PendingEnemySpell,
+    PendingHazardResistance, PendingHostileDelayedSpell, PendingProtectionAttack, SustainedCast,
+    TemporaryExhaustionState,
 };
 
 #[cfg(test)]

@@ -160,6 +160,8 @@ impl App {
 
             UiAction::UseTacticalMind => self.dispatch_tactical_mind(),
 
+            UiAction::UseActionSurge => self.dispatch_action_surge(),
+
             UiAction::OpenHelp => self.screen = Screen::Help,
 
             UiAction::NextTheme => {

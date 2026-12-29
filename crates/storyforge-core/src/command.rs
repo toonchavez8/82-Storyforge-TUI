@@ -279,6 +279,11 @@ pub enum GameCommand {
         /// Granted class feature to use.
         feature_index: u16,
     },
+    /// Activate Action Surge for the selected granted class feature.
+    UseActionSurge {
+        /// Granted Action Surge feature.
+        feature_index: u16,
+    },
 
     /// Starts a content-authored one-versus-one duel.
     StartDuel {
@@ -745,6 +750,7 @@ impl GameCommand {
             Self::ChooseSceneChoiceWithHeroicInspiration { .. } => "scene-choice-inspiration",
             Self::RollDice { .. } => "roll-dice",
             Self::UseTacticalMind { .. } => "tactical-mind",
+            Self::UseActionSurge { .. } => "action-surge",
             Self::StartDuel { .. } => "start-duel",
             Self::CombatAction { .. } => "combat-action",
             Self::CombatActionAtTarget { .. } => "combat-action-targeted",

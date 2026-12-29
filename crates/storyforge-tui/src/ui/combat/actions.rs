@@ -107,6 +107,18 @@ pub(in crate::ui) fn render_combat_actions(
     if !app.engine.tactical_mind_options().is_empty() {
         lines.push("[T] Tactical Mind: add 1d10 to the failed check".to_owned());
     }
+    match combat.action_surge_phase {
+        Some(storyforge_core::ActionSurgePhase::MainActionRequired) => {
+            lines.push("Action Surge: take a normal action to ready the extra action".to_owned());
+        }
+        Some(storyforge_core::ActionSurgePhase::AdditionalActionReady) => {
+            lines.push("Action Surge: one extra non-Magic action is ready".to_owned());
+        }
+        None if !app.engine.action_surge_options().is_empty() => {
+            lines.push("[Q] Action Surge: gain one extra non-Magic action".to_owned());
+        }
+        None => {}
+    }
     if app.engine.metamorph_magic_available() {
         lines.push("[A] Metamorph Magic".to_owned());
     }

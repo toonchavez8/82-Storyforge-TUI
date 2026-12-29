@@ -150,6 +150,8 @@ pub enum UiAction {
     UseMagicalAdrenaline,
     /// Use Tactical Mind on the latest failed ability check.
     UseTacticalMind,
+    /// Activate Action Surge in the current duel.
+    UseActionSurge,
     OpenHelp,
     Quit,
     None,
@@ -247,6 +249,7 @@ impl From<KeyEvent> for UiAction {
             KeyCode::Char('R') => Self::ShortRest,
             KeyCode::Char('M') => Self::UseMagicalAdrenaline,
             KeyCode::Char('T') => Self::UseTacticalMind,
+            KeyCode::Char('Q') => Self::UseActionSurge,
             KeyCode::Char('?') => Self::OpenHelp,
             KeyCode::Char('q') => Self::Quit,
             _ => Self::None,

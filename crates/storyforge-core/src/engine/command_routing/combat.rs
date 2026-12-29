@@ -1,7 +1,7 @@
 //! Route combat commands.
 
 use super::{
-    ChaCha8Rng, CommandRoute, GameCommand, GameEvent, GameState, RuntimeRules,
+    ChaCha8Rng, CommandRoute, GameCommand, GameEvent, GameState, RuntimeRules, action_surge,
     decline_combat_reaction, deflect_pending_hostile_spell, foresight_combat, foresight_spell,
     resist_pending_combat_condition, resolve_combat_action, resolve_combat_action_at_target,
     resolve_prepared_counter, roll_request, start_duel, use_protection_reaction,
@@ -19,6 +19,9 @@ pub(super) fn route(
     rng: &mut ChaCha8Rng,
 ) -> CommandRoute {
     CommandRoute::Continue(match command {
+        GameCommand::UseActionSurge { feature_index } => {
+            action_surge::resolve(state, runtime_rules.ruleset, *feature_index)
+        }
         GameCommand::RollDice { request } => roll_request(request, rng),
         GameCommand::StartDuel { setup } => start_duel(state, setup, runtime_rules.ruleset, rng),
         GameCommand::CombatAction { action } => {

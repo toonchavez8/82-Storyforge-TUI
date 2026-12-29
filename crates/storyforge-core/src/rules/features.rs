@@ -363,6 +363,13 @@ pub enum AtomicEffect {
         /// Resource spent only when the check succeeds after the added die.
         resource: ContentId,
     },
+    /// Grant the Fighter's once-per-turn extra action, excluding the Magic action.
+    ActionSurge {
+        /// Class that grants this feature.
+        class: ContentId,
+        /// Rest-recovered resource spent on activation.
+        resource: ContentId,
+    },
     /// Allow Healing spells with being-only targets to target beasts.
     ///
     /// This passive is resolved when a known Healing spell targets a visible
