@@ -5014,6 +5014,7 @@ mod tests {
                     && spell.id != blur
                     && spell.id.as_str() != "srd2024.spell.acid-arrow"
                     && spell.id.as_str() != "srd2024.spell.dispel-magic"
+                    && spell.id.as_str() != "srd2024.spell.darkness"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25585,7 +25586,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                50
+                51
             } else {
                 43
             };

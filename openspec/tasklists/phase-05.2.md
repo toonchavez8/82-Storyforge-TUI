@@ -725,8 +725,8 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog currently contains 28 spells: four
-cantrips and 24 leveled spells. Its class progression requires 40 known
+The embedded 2024 Wizard catalog currently contains 29 spells: four
+cantrips and 25 leveled spells. Its class progression requires 40 known
 spells at level 18 and 44 at level 20. The current catalog therefore cannot
 support a normal Wizard spell-learning path to either capstone.
 
@@ -742,6 +742,24 @@ support a normal Wizard spell-learning path to either capstone.
 
 The count is a necessary gate, not a substitute for tier-by-tier eligibility:
 the progression test must prove each spell can be learned when selected.
+
+## 2024 Wizard Darkness - 2026-12-29
+
+- [x] Add level-two Darkness to the standalone and embedded 2024 SRD catalogs
+  and the Wizard spell grants.
+- [x] Model the point-centered 60-foot range, 15-foot heavy-obscurement area,
+  concentration, and 100-round maximum; make it eligible for level-two Spell
+  Mastery.
+- [x] Validate the authored data in both packs and preserve exact standalone
+  and embedded predecessor fingerprints without changing save schema 11.
+- [x] Prepare and play the Darkness fixture, then resume with the area and
+  spent slot preserved.
+- [ ] Model Darkness cast on an object, opaque covering, and the source-defined
+  dispelling of overlapping magical light.
+
+Standalone SRD is 0.1.50; the embedded Wizard ruleset and campaign are 0.1.46
+and 0.1.16. The remaining Darkness interactions and the full natural-level-20
+spell catalog are still open.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

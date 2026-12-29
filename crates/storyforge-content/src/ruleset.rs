@@ -10886,6 +10886,56 @@ mod tests {
     }
 
     #[test]
+    fn srd2024_darkness_is_granted_and_models_a_point_centered_area() {
+        for root in [
+            "../../rulesets/dnd-5e-2024-srd",
+            "../../campaigns/srd-2024-wizard/ruleset",
+        ] {
+            let ruleset = load_ruleset(&Path::new(env!("CARGO_MANIFEST_DIR")).join(root))
+                .expect("the 2024 SRD ruleset loads");
+            let spell = ruleset
+                .catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id.as_str() == "srd2024.spell.darkness")
+                .expect("Darkness is in both 2024 SRD spell catalogs");
+
+            assert_eq!(spell.level, 2);
+            assert_eq!(spell.school, "Evocation");
+            assert_eq!(
+                spell.casting.targets,
+                SpellTargets::PointWithin { feet: 60 }
+            );
+            assert!(spell.casting.concentration);
+            assert!(ruleset.catalog.magic_profiles.iter().any(|profile| {
+                profile.class_id.as_str() == "srd2024.class.wizard"
+                    && profile
+                        .spell_grants
+                        .iter()
+                        .any(|grant| grant.spells.contains(&spell.id))
+            }));
+            let mastery_category = ruleset
+                .catalog
+                .creation_categories
+                .iter()
+                .find(|category| category.id.as_str() == "srd2024.category.mastery-2")
+                .expect("the level-two Spell Mastery category exists");
+            assert!(mastery_category.options.contains(&spell.id));
+            assert!(matches!(
+                spell.effects.as_slice(),
+                [SpellEffect::CreateCombatArea {
+                    kind: storyforge_core::CombatAreaKind::HeavyObscurement,
+                    radius_feet: 15,
+                    radius_feet_per_slot_above: 0,
+                    duration_rounds: 100,
+                    disperses_at_wind_speed_mph: None,
+                    range_feet: 60,
+                }]
+            ));
+        }
+    }
+
+    #[test]
     fn point_targeting_requires_an_area_and_positive_range() {
         let mut ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
         let spell = ruleset

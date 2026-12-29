@@ -99,6 +99,20 @@ save rolls with Disadvantage. Quit and relaunch to check the saved preparation.
 The duel represents the player and one opponent. Scorching Ray directs its
 rays at that opponent, and Shatter excludes unattended objects.
 
+For a focused Darkness playtest, prepare an isolated level-three Wizard save.
+
+```powershell
+./scripts/prepare-darkness-playtest.ps1 -Destination target/darkness-playtest
+cargo run -p storyforge-tui -- play --pack target/darkness-playtest
+```
+
+Enter the practice circle, press `p`, select **Darkness**, press `z`, then
+press `o` to choose a point within 60 feet and confirm. The 15-foot area blocks
+sight while concentration lasts. Quit and relaunch the same copy to verify the
+saved area. The duel currently models the point-centered casting option;
+darkness attached to an object, opaque covering, and overlapping-light
+dispelling remain open.
+
 To play Acid Arrow, prepare a fresh level-three Wizard save:
 
 ```powershell

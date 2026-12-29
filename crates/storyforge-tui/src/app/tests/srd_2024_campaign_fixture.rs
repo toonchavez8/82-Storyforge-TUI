@@ -82,7 +82,7 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.15");
+    assert_eq!(envelope.campaign_version, "0.1.16");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }

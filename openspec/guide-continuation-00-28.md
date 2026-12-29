@@ -1082,15 +1082,24 @@ level-20 progression remains open.
 
 ## 2024 Wizard natural spellbook progression audit - 2026-12-29
 
-The embedded 2024 Wizard catalog contains 24 leveled spells and four
-cantrips. The class progression requires 40 known leveled spells at level 18
-and 44 at level 20, so the reduced Spell Mastery and Signature Spells fixtures
-do not prove natural progression. The OpenSpec now requires a source-backed,
-tier-eligible playthrough that learns six spells at level 1 and two at each
-later level, reaches both totals, and saves and resumes with the capstone
-choices intact. This capacity audit does not close the catalog expansion.
-The source spell list and details are in the
-[SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+The audit measured 24 leveled spells and four cantrips against the 40 and 44
+known-spell targets at Wizard levels 18 and 20. A subsequent Darkness slice
+raised the embedded catalog to 25 leveled spells. The reduced capstone fixtures
+still do not prove natural progression. The OpenSpec requires a source-backed,
+tier-eligible path with six spells at level 1 and two at each later level,
+ending with both capstone choices and save/resume checks. Source spell data is
+grounded in the [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+
+## 2024 Wizard Darkness - 2026-12-29
+
+Darkness is available in the standalone and embedded Wizard catalogs as a
+level-two point-targeted spell. In the duel it creates a 15-foot
+heavy-obscurement area within 60 feet for up to 100 rounds while concentration
+lasts. It is selectable for level-two Spell Mastery. Rulesets are 0.1.50 and
+0.1.46; the Wizard campaign is 0.1.16, with exact predecessor migrations and
+save schema 11 unchanged. The isolated terminal route cast Darkness at the
+Practice Echo and resumed with the area and spent slot saved. Object-mounted
+darkness, opaque covering, and overlapping-light dispelling remain open.
 
 ## 2024 Wizard Dispel Magic - 2026-12-22
 

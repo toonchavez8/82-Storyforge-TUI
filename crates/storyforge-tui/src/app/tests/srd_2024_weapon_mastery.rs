@@ -7,7 +7,10 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
     let ruleset = &campaign.ruleset;
     let predecessors =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset).unwrap();
-    let (version, fingerprint) = predecessors.last().unwrap();
+    let (version, fingerprint) = predecessors
+        .iter()
+        .find(|(version, _)| *version == "0.1.44")
+        .unwrap();
     assert_eq!(*version, "0.1.44");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
@@ -51,7 +54,7 @@ fn previous_2024_nick_release_preserves_saves_and_rejects_unknown_packs() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.15");
+    assert_eq!(envelope.campaign_version, "0.1.16");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.payload.game.active_scene, game.active_scene);

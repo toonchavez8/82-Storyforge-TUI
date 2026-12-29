@@ -75,7 +75,7 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
         .expect("the published 2024 Wizard ruleset has migration history");
     let (version, fingerprint) = history
         .iter()
-        .find(|(version, _)| *version == "0.1.44")
+        .find(|(version, _)| *version == "0.1.45")
         .expect("the exact preceding embedded Wizard ruleset release is registered");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
@@ -91,7 +91,7 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
         &previous[0].campaign_fingerprint,
     );
     envelope.campaign_id.clone_from(&campaign.manifest.id);
-    envelope.campaign_version = "0.1.14".to_owned();
+    envelope.campaign_version = "0.1.15".to_owned();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).to_owned();
     envelope.ruleset_fingerprint = (*fingerprint).to_owned();
@@ -115,8 +115,8 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.15");
-    assert_eq!(envelope.ruleset_version, "0.1.45");
+    assert_eq!(envelope.campaign_version, "0.1.16");
+    assert_eq!(envelope.ruleset_version, "0.1.46");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
 }
@@ -133,10 +133,10 @@ fn standalone_srd_rulesets_register_the_exact_acid_arrow_predecessors() {
         ),
         (
             "dnd-5e-2024-srd",
+            "0.1.50",
+            "1c763acba356b1dee9efd8d3cabd32f8aab500da52c001dfe754d2c69db69ea6",
             "0.1.49",
             "922b0bf89555ebe305359c71afa91b4c96e230a50b38504e21bd7c3eb3c812e3",
-            "0.1.48",
-            "f8715c05eb38105b8fc9b92e295ee2e8639f23024480238199715ea564fba7f3",
         ),
     ] {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../rulesets/{pack}"));

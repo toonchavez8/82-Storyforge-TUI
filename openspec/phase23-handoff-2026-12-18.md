@@ -812,3 +812,21 @@ not demonstrate natural progression. Phase 5.2 now has explicit acceptance
 criteria for learning six spells at level 1 and two per level through 20 from
 source-backed, tier-eligible spell entries, followed by Spell Mastery and
 Signature Spells, save, and resume checks. The catalog work remains open.
+
+## 2024 Wizard Darkness — 2026-12-29
+
+Darkness is now authored in the standalone 2024 SRD ruleset `0.1.50` and the
+embedded Wizard ruleset `0.1.46`; the campaign is `0.1.16`. Catalog and content
+fingerprints are standalone ruleset
+`1c763acba356b1dee9efd8d3cabd32f8aab500da52c001dfe754d2c69db69ea6`, embedded
+ruleset `23f4f6305d81974415f2ef34524dc9f2512113aec7da74df5aeb4d0e00fc2ced`,
+and campaign `a3110eae5306088c5e50ec5105c34278271ac0582a44b8d65b3d84692dfb24c6`.
+Exact previous fingerprints remain registered and save schema 11 is unchanged.
+
+The spell creates a 15-foot heavy-obscurement area at a point within 60 feet
+for up to 100 rounds under concentration. It is a Wizard grant and a level-two
+Spell Mastery option. The isolated practice-duel playtest cast it, saved the
+area and spent slot, then resumed the save. Object-mounted darkness, opaque
+covering, and dispelling overlapping magical light remain open. The natural
+level-20 spellbook-capacity gate also remains open; the updated Phase 5.2
+tasklist and continuation guide record both boundaries.

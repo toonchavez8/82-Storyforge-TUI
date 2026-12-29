@@ -4104,3 +4104,21 @@ normal progression. Phase 5.2 now requires a deterministic tier-eligible path
 through both levels, capstone choices, and save/resume. No new spell content or
 code changed in this audit; the guide and OpenSpec acceptance criteria were
 updated from the current catalog and progression data.
+
+## 2024 Wizard Darkness — 2026-12-29
+
+Added SRD 5.2.1 Darkness to both 2024 catalogs and Wizard grants, with a
+point-centered 15-foot heavy-obscurement area, 60-foot range, concentration,
+and a 100-round maximum. The rulesets advanced to `.50` and `.46`; the Wizard
+campaign advanced to `.16`. Exact predecessor fingerprints and campaign
+version migration remain covered, with save schema 11 unchanged.
+
+The focused catalog and migration tests passed. Formatting, locked workspace
+check, strict all-target Clippy, and the full all-feature workspace suite
+passed, including the accessibility layout snapshot and all 107 terminal
+transcripts. Strict Wizard campaign and standalone ruleset validation reported
+zero diagnostics; the Wizard campaign doctor reported `ok`. A prepared terminal
+fixture cast Darkness in the practice duel and confirmed the area and spent
+slot after resume. The playtest script and campaign README record the route.
+Object targeting, opaque covering, overlapping magical-light dispelling, and
+natural level-20 spellbook progression remain open in Phase 5.2.
