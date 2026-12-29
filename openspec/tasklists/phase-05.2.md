@@ -808,7 +808,14 @@ bundled SRD content keeps Greatclub's source-backed Push property.
   campaign save migrates to `0.1.46` without changing save schema 11.
 - [x] Cover success/failure resource behavior, event replay, terminal shortcut
   feedback, exact migration, and strict ruleset validation.
-- [ ] Play the isolated level-two Fighter route in a terminal and resume after
+- [x] Play the isolated level-two Fighter route in a terminal and resume after
   using Tactical Mind; verify the new check total and remaining Second Wind.
+
+The reproducible terminal route is documented in the
+[Fighter campaign README](../../campaigns/srd-2024-fighter/README.md). Its
+disposable chart DC of 100 guarantees that Tactical Mind's added die leaves
+the check failed, so the playthrough verifies the no-spend branch and save
+resume. The core tests cover a successful adjustment and the corresponding
+Second Wind spend.
 
 Source: [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48).

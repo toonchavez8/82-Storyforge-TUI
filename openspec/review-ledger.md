@@ -3917,6 +3917,13 @@ diagnostics. Fighter doctor reports `ok`. Strict Academy validation reports 20
 scenes with zero diagnostics, Wands & Wizards ruleset validation reports zero
 diagnostics, and Academy doctor reports `ok`.
 
-The manual level-two terminal use and resume check remains open in the Phase
-5.2 tasklist. The old accessibility snapshot failure is already fixed by
-`bccf72b`; its focused test passes on this Windows checkout.
+The manual level-two route used a disposable Fighter pack with a chart DC of
+100. The failed active check totaled 18; Tactical Mind rolled 5 and raised it
+to 23, still below the DC. Both Second Wind uses remained. After `:quit`, the
+same pack resumed at the failed chart scene with the updated check and resource
+count. Strict campaign validation reported zero diagnostics and Fighter doctor
+reported `ok` with save schema 11. The repeatable steps are in the
+[Fighter campaign README](../campaigns/srd-2024-fighter/README.md).
+
+The old accessibility snapshot failure is already fixed by `bccf72b`; its
+focused test passes on this Windows checkout.

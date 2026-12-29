@@ -28,3 +28,20 @@ The packages follow the Fighter starting equipment list in SRD 5.2.1, page 47.
 The route includes the Fighter styles and masteries currently modeled by the
 ruleset. Remaining class features, weapon masteries, and broader 2024 catalog
 work remain open in OpenSpec.
+
+## Tactical Mind terminal check
+
+Prepare a disposable level-two Fighter save and run the isolated check:
+
+```powershell
+./scripts/prepare-2024-tactical-mind-playtest.ps1
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-tactical-mind-playtest --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-tactical-mind-playtest
+cargo run --locked -p storyforge-tui -- play --pack target/2024-tactical-mind-playtest --transcript
+```
+
+Choose `Examine the star chart` (option 2), then enter `:keys T` to use
+Tactical Mind. The helper raises the chart DC to 100 only in the disposable
+copy, so the adjusted check stays failed and Second Wind remains available.
+Enter `:quit`, launch the same pack again, and confirm the chart result and
+resource count resume. The bundled campaign keeps its authored DC of 12.

@@ -629,6 +629,10 @@ fingerprint is registered and covered by a Fighter campaign migration test.
 
 Core tests cover success and failure, replay, forged resource spending, and
 rejection without RNG or resource mutation. Strict standalone/Fighter
-validation and Fighter doctor report no errors. A manual level-two terminal
-playthrough with save/resume is still pending; continue that check before
-closing this slice. Phase 5.2/5.3 and Phase 6 remain active.
+validation and Fighter doctor report no errors. The isolated level-two
+terminal route failed its DC 100 chart check at 18, added a Tactical Mind roll
+of 5 for a new total of 23, and retained both Second Wind uses. After quitting
+and reopening the same pack, the failed check and resource count resumed;
+doctor reported `ok` with save schema 11. The repeatable route is in the
+[Fighter campaign README](../campaigns/srd-2024-fighter/README.md). Phase
+5.2/5.3 and Phase 6 remain active.

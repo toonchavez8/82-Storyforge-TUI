@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, and the level-two Tactical Mind check feature. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, and the level-two Tactical Mind check feature with terminal save/resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Spellbook, direct weapon, unarmed, and weapon-mastery targeting select added opponents by stable ID and resume their effects. The paired-echo Wizard fixture, exact `.1.12` to `.1.13` campaign migration, and terminal response run are complete. Full baseline adapters, class and school progression, and the complete source-defined spell data remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace now restores the exact suppressed charm/fear conditions after its hour expires, including save/resume. Temporary indifference and its source-defined break triggers remain open; broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, and Draught condition restoration are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1393,9 +1393,11 @@ predecessor fingerprint migrates with save schema 11 unchanged.
 
 Focused core tests cover both outcomes, replay, forged spending, and rejection
 without RNG or resource changes. The terminal action and exact save migration
-have focused tests, and strict Fighter ruleset validation and doctor pass. A
-manual level-two terminal playthrough and resume check remain open. Phase 5.2
-and the broader guide continuation remain active.
+have focused tests, and strict Fighter ruleset validation and doctor pass. The
+isolated level-two terminal route failed its DC 100 chart check with 18, then
+used Tactical Mind for a 5-point increase to 23. The check stayed failed, both
+Second Wind uses remained, and the same scene and check resumed after relaunch.
+Phase 5.2 and the broader guide continuation remain active.
 
 ## 2014 Protection reaction — 2026-12-28
 
