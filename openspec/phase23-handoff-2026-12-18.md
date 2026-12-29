@@ -957,3 +957,17 @@ test suite. Strict Academy, Wands & Wizards, D&D 2014, D&D 2024, and Wizard
 campaign validation report zero diagnostics; Academy and Wizard doctor report
 `ok`. The Windows accessibility snapshot and all 107 transcript playthroughs
 pass.
+
+## Phase 5.2 Wizard spellbook terminal playthroughs — 2026-12-29
+
+The four remaining manual routes from the level-13 spellbook slice now pass.
+Circle of Death resolved against the player and Practice Echo, halved the
+player's successful-save damage, and spent a sixth-level slot. Disintegrate
+failed the Echo's Dexterity save and dealt force damage. Sunbeam failed the
+Echo's Constitution save, dealt radiant damage, applied Blinded for one round,
+and spent a sixth-level slot. Chill Touch hit the Echo from 5 feet and rolled
+three d10 damage dice at Wizard level 15 without a slot. Every fixture saved
+and resumed at round 2 with the spellbook available. Finger of Death's
+seventh-level cast and resume were recorded in the previous entry. All five
+manual routes for this spell slice are now covered. The level-14 through
+level-20 natural progression and capstone save/resume gate remain open.

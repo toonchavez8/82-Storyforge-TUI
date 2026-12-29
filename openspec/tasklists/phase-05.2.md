@@ -751,8 +751,13 @@ level-7 option. The full catalog still falls short of level 18's 40 spells by
 - [x] Play the Finger of Death fixture through the line-oriented terminal,
   confirm its failed Constitution save and seventh-level slot spend, then
   relaunch the same copy and confirm the duel resumes in round 2.
-- [ ] Manually play the other four documented spell fixtures and check their
-  source-specific effects and spent slots after resume.
+- [x] Manually play the other four documented spell fixtures and check their
+  source-specific effects and spent slots after resume. Disintegrate failed
+  its Dexterity save and spent a sixth-level slot; Circle of Death resolved
+  against both modeled targets and spent a sixth-level slot; Sunbeam dealt
+  radiant damage, blinded the failed-save target, and spent a sixth-level
+  slot; Chill Touch hit at 5 feet for three d10 damage at character level 15.
+  Each fixture resumed in round 2 with the spellbook available.
 
 Formatting, `cargo check --workspace --locked`, strict Clippy, and
 `cargo test --workspace --all-features --locked` pass. Strict Academy, Wands &

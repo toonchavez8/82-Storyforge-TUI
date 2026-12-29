@@ -1,5 +1,16 @@
 # Review ledger
 
+## 2024 Wizard spellbook terminal playthroughs — 2026-12-29
+
+The five level-13 spell fixtures were played through the public line-oriented
+terminal and resumed from their isolated saves. Chill Touch hit at 5 feet for
+three d10 at character level 15. Disintegrate, Circle of Death, and Sunbeam
+spent sixth-level slots and resolved their failed-save or area effects;
+Finger of Death's failed Constitution save and seventh-level slot spend were
+verified in the earlier route. Each resumed duel returned in round 2 with its
+spellbook available. Level-14 through level-20 natural progression remains
+open.
+
 ## Spell application replay modules — 2026-12-22
 
 Typed spell replay is separated by effect family. The dispatcher preserves the
