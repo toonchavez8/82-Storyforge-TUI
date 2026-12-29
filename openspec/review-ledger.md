@@ -3999,3 +3999,27 @@ reported `ok`; all 107 transcript terminal playthroughs passed. No content,
 save schema, or runtime behavior changed. Core rustdoc generation also passed
 without warnings after correcting seven stale intra-doc links in replay,
 spellcasting, and typed damage-rule documentation.
+
+## Creation protocol modularization — 2026-12-29
+
+Reviewed the creation command and event boundary. Their serializable enums now
+live in `storyforge-core/src/creation/protocol.rs` with module documentation
+for the replay/save protocol role. `creation.rs` re-exports both public types
+at the former paths; enum variants, field names, serde representation, and
+event ordering remain unchanged. Draft state, configured validation,
+completion, and replay remain in their existing modules.
+
+The focused creation tests pass (16/16). Formatting, locked workspace check,
+strict all-target/all-feature Clippy, and all-feature workspace tests pass
+(1,924 passed, 3 existing ignored). Strict Academy and Wands & Wizards, D&D
+2014, and D&D 2024 validation report zero diagnostics; Academy doctor reports
+`ok`. The full production-file audit remains open.
+
+Core rustdoc also generated without warnings after updating the two moved
+event documentation links.
+
+The same audit reviewed the `magic.rs` and `rules.rs` roots: the magic
+aggregate and dispatcher are surrounded by focused casting, profile,
+validation, scaling, and replay children, while `rules.rs` is a short facade
+over typed definition modules. Neither root needed another layer; their child
+files remain in the wider audit.

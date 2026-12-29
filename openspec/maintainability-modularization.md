@@ -30,8 +30,14 @@ documentation.
 - [x] Split `storyforge-content/src/validation.rs`.
 - [x] Split core combat setup, persistent area, and runtime state models while
   preserving the public combat facade and save schemas.
-- [ ] Review `magic.rs`, `rules.rs`, `creation.rs`, and other production files
-  identified by the audit. Split where responsibilities warrant it.
+- [x] Review the core `magic.rs` and `rules.rs` roots. Magic casting,
+  validation, profiles, replay, scaling, and event models already live in
+  focused children; `rules.rs` is a short public facade over typed definition
+  modules. No extra root split improves those boundaries.
+- [x] Move `CreationCommand` and `CreationEvent` into the documented
+  `creation/protocol.rs` boundary while preserving their public re-exports.
+- [ ] Continue reviewing large production files across all crates and split
+  where distinct responsibilities benefit from named modules.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -96,7 +102,7 @@ where ownership is clear.
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
 | Content `validation.rs` | Campaign references, scene effects, quests, social and encounter validation |
 | Core `magic.rs` | Spell preparation, casting, metamagic and effect scaling |
-| Core `creation.rs` | Draft state, configured steps, choice validation and completion |
+| Core `creation.rs` | Draft/stage state and engine facade; protocol types in `creation/protocol.rs`; configured validation and completion in sibling modules |
 | Core `state.rs` | Game state, event definitions and scene rules |
 | Core `character_model.rs` | Character sources, derived values, formulas and grants |
 | Core `companion_world.rs` | Goals, downtime assignments, commands and replay |
@@ -113,6 +119,32 @@ where ownership is clear.
 
 Continue reviewing the smaller production modules as each related change is
 made. A line count alone does not determine a module boundary.
+
+## Creation protocol split — 2026-12-29
+
+The serializable `CreationCommand` and `CreationEvent` enums now live in
+`storyforge-core/src/creation/protocol.rs`, which documents their role as the
+creation and replay protocol. `creation.rs` retains the draft and stage state,
+creation results, and engine facade, and re-exports both enums at their existing
+public paths. The enum variants, fields, serde names, save representation, and
+event ordering are unchanged. Configured validation, command handling,
+completion, and event application remain in their existing focused siblings.
+
+Formatting, the focused creation tests (16 passed), locked workspace check,
+strict all-target/all-feature Clippy, and the all-feature workspace suite
+(1,924 passed, 3 existing ignored) passed. Strict Academy validation reported
+20 scenes with no diagnostics. Wands & Wizards, D&D 2014, and D&D 2024 strict
+ruleset validation reported zero warnings or errors; Academy doctor reported
+`ok`. Core rustdoc generated without warnings after correcting the two links
+that moved with the event docs. The broader production-file audit remains open
+for their children and other responsibilities across the workspace.
+
+The adjacent root review found `magic.rs`'s 465 production lines centered on
+the `MagicRules` aggregate and command facade; casting, costs, profiles,
+validation, scaling, replay, and event models already have named children.
+`rules.rs` has 33 production lines before its grouped tests and re-exports the
+typed definition modules. Neither root needs another layer; review of their
+children remains part of the workspace audit.
 
 ## Ruleset validation split
 

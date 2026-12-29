@@ -699,3 +699,27 @@ All 107 terminal transcript playthroughs passed. No save schema or content
 version changed. Core rustdoc generated without warnings after seven stale
 intra-doc links were corrected. The production-file audit continues with
 other large modules.
+
+## Creation protocol modularization — 2026-12-29
+
+The serializable creation commands and events now live in
+`storyforge-core/src/creation/protocol.rs`. The existing `creation` module
+re-exports `CreationCommand` and `CreationEvent`, preserving their public paths
+and serialized variant/field representation. Draft state, configured-choice
+validation, event application, completion, and the engine facade remain in
+their existing responsibilities. No runtime or save behavior changed.
+
+Formatting, 16 focused creation tests, locked workspace check, strict Clippy,
+and the full all-feature workspace suite (1,924 passed, 3 existing ignored)
+passed. Strict Academy (20 scenes), Wands & Wizards (271 options), D&D 2014
+(53 options), and D&D 2024 (122 options) checks reported no diagnostics;
+Academy doctor reported `ok`. The wider maintainability audit and the
+Phase 5.2/5.3, Phase 6, and Guides 14–28 work remain active.
+
+Core rustdoc generated without warnings after correcting the two links that
+moved with the event documentation.
+
+The production roots `magic.rs` and `rules.rs` were also reviewed. Casting,
+profiles, validation, scaling, replay, and rule definitions already live in
+focused child modules; neither short facade benefits from another layer. The
+review of child modules and other workspace production files remains open.
