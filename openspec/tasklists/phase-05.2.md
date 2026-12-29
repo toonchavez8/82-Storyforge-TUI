@@ -49,7 +49,7 @@ their first class level. The existing save field can store those rolls.
   attack modifiers, replay, and the isolated Shortbow playtest.
 - [ ] Complete the remaining source-defined 2024 Fighter styles and weapon
   masteries. The dedicated creation route currently exposes the four modeled
-  styles and eight modeled masteries; the full Fighter profile remains open.
+  styles and ten modeled masteries; the full Fighter profile remains open.
   - [x] Add the four SRD 5.2.1 Fighting Style feats and validate their effects.
     Verify Great Weapon Fighting's damage floor and replay in an isolated duel.
   - [x] Model versatile weapons held in two hands and apply Great Weapon
@@ -62,7 +62,7 @@ their first class level. The existing save field can store those rolls.
     save upgrades to ruleset `.36` and campaign `.1.5` without a schema change.
   - [x] Implement the 2024 weapon mastery choices and properties before enabling
     Fighter entry. Include long-rest changes and progression.
-    - [x] Add typed weapon-property metadata, eight selectable weapon options,
+    - [x] Add typed weapon-property metadata, ten selectable weapon options,
       catalog reference validation, and Fighter mastery progression at levels
       1, 4, 10, and 16 (3, 4, 5, and 6 choices).
     - [x] Allow one selected weapon mastery to be exchanged during a long rest;
@@ -71,11 +71,15 @@ their first class level. The existing save field can store those rolls.
       miss deals only the nonnegative attack ability modifier.
   - [x] Add a separate playable 2024 Fighter creation route for the currently
     implemented level-one choices. It selects two of the nine Fighter skills,
-    one modeled Fighting Style, three of the eight modeled masteries, and one
+    one modeled Fighting Style, three of the ten modeled masteries, and one
     of equipment packages A, B, or C. Evented currency grants cover 4, 11, and
     155 GP and default to zero when older character saves lack the field.
     Verify the A package through terminal creation and resume; keep the
     existing Wizard campaign's starting class Wizard-only.
+    - [x] Make package A's Flail/Sap and Javelin/Slow masteries selectable in
+      both 2024 catalog copies. Verify option references match each weapon's
+      typed mastery property, walk the Fighter creation route with those
+      choices, and register exact `.1.44` save compatibility for `.1.45`.
     - [x] Apply and replay-check Sap on a hit with a mastered weapon. The
       target has Disadvantage on its next attack roll before the wielder's next
       turn; the isolated duel verifies the terminal action and enemy roll.
@@ -162,11 +166,11 @@ Older saves with a pooled Hit Dice resource assign spent dice in class order.
 The 2014 half-pool recovery currently restores smaller dice first. The 2024
 profile restores the full pool.
 
-The standalone 2024 SRD is `0.1.44`; the Wizard campaign is `0.1.13` and keeps
-its embedded `0.1.43` ruleset. The exact `.43` ruleset fingerprint is registered
-as a predecessor for standalone `.44` saves. Exact `.1.12` Wizard campaign
-saves and published `.1.42` / `.1.11` saves migrate to the current campaign
-without changing save schema 11.
+The standalone 2024 SRD is `0.1.45`; the Wizard campaign is `0.1.13` and keeps
+its embedded `0.1.43` ruleset. Exact `.43` to `.44` and `.44` to `.45` ruleset
+fingerprints are registered for standalone save migration. Exact `.1.12`
+Wizard campaign saves and published `.1.42` / `.1.11` saves migrate to the
+current campaign without changing save schema 11.
 Nick uses the Sickle's typed Light and mastery metadata. When the selected,
 equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
 available and remains usable if that Bonus Action was spent. All eight 2024
@@ -174,7 +178,9 @@ mastery properties now resolve and replay. Cleave stores a pending source
 target, weapon, and equipment slot, offers a stable-ID target after a qualifying
 hit, and limits its extra attack to once per combat round. Its defaulted save
 fields preserve schema 11. The isolated terminal route and save/resume tests are
-documented in Guide 05f.
+documented in Guide 05f. Package A Flail/Sap and Javelin/Slow choices are now
+included in both 2024 catalogs and the creation regression; exact `.1.44`
+fingerprint migration to standalone `.1.45` is registered.
 
 The 2014 and 2024 SRD profiles require Strength or Dexterity 13 for Fighter
 and Intelligence 13 for Wizard when adding a class. Initial class selection
@@ -192,7 +198,7 @@ choice from save.
 Combined casting remains open. The
 2024 SRD catalog models the Longsword's 1d8 one-hand and 1d10 two-hand damage;
 its grip is stored on each combat action, so existing saves need no equipment
-migration. The standalone 2024 ruleset is 0.1.44; the Wizard campaign remains
+migration. The standalone 2024 ruleset is 0.1.45; the Wizard campaign remains
 0.1.13 with embedded ruleset 0.1.43. Exact 0.1.42 / 0.1.11 and 0.1.43
 standalone predecessors are registered for save upgrades.
 

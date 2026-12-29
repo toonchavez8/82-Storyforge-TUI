@@ -576,3 +576,24 @@ change; both migration paths now pass, as do locked workspace checks, strict
 Clippy, all-features tests, strict campaign/ruleset validation, and Academy
 doctor. Continue with the remaining source-defined Fighter choices and wider
 SRD profile coverage rather than treating the playable subset as completion.
+
+## 2024 Fighter package A mastery choices — 2026-12-29
+
+The standalone SRD and embedded Fighter ruleset are now `0.1.45`. The creation
+category exposes ten currently modeled weapon masteries, including Flail/Sap
+and Javelin/Slow for package A. Both catalog copies are aligned. The content
+test checks option-to-item references and confirms the weapon profile carries
+the selected mastery; the terminal regression selects Greatsword, Flail, and
+Javelin and continues with package A.
+
+The exact standalone `.1.44` predecessor fingerprint
+`ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c` is
+registered for `.1.45`. The Wizard campaign remains at `.1.13`; its older
+campaign fingerprint list now safely falls back when no published Wizard
+release exists for a standalone ruleset version. Save schema 11 remains
+current. Flail/Sap and Javelin/Slow are documented in the
+[SRD 5.2.1 weapon table, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
+
+Run focused content, creation, and migration tests, then strict Fighter
+campaign and standalone ruleset validation. Broader 2024 Fighter choices and
+the wider SRD profile remain open.

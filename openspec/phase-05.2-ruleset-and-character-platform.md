@@ -911,7 +911,7 @@ The standalone 2024 SRD ruleset now includes a separate Fighter creation path.
 It grants Strength and Constitution saves, simple and martial weapon
 proficiency, Light/Medium/Heavy Armor and Shield proficiency, two skills from
 the nine listed in SRD 5.2.1, one of the four currently modeled Fighting
-Styles, and three of the eight currently modeled weapon masteries. The
+Styles, and three of the ten currently modeled weapon masteries. The
 existing `srd-2024-wizard` campaign keeps its Wizard-only class category. The
 new `srd-2024-fighter` campaign is an isolated terminal route built from the
 standalone ruleset.
@@ -952,9 +952,15 @@ This closes the separate level-one creation-flow slice. Remaining 2024
 Fighting Styles, weapon masteries, later class features, and the wider SRD
 class/content adapter remain open in the Phase 5.2 tasklist.
 
-The standalone SRD is version `0.1.44`; its exact `0.1.43` predecessor
-fingerprint (`094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`)
+The standalone SRD is version `0.1.45`; its exact `0.1.44` predecessor
+fingerprint (`ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c`)
 is registered for save migration. The unchanged Wizard campaign remains at
 `0.1.13` with embedded ruleset `0.1.43`. Exact predecessor checks cover both
 the standalone ruleset upgrade and the Wizard campaign's published migration;
 unknown campaign fingerprints remain rejected. Save schema 11 is unchanged.
+
+The level-one mastery picker also includes Flail/Sap and Javelin/Slow, which
+are both weapons in equipment package A. Content tests tie each option to the
+weapon's typed mastery property, and the terminal creation regression selects
+both before package A. The weapon properties are listed in the
+[SRD 5.2.1 weapons table, page 90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).

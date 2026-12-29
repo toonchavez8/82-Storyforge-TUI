@@ -13,7 +13,7 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
         .unwrap();
     assert_eq!(category.kind, CharacterChoiceKind::WeaponMastery);
     assert_eq!(category.maximum, 6);
-    assert_eq!(category.options.len(), 8);
+    assert_eq!(category.options.len(), 10);
 
     let fighter = catalog
         .magic_profiles
@@ -64,6 +64,40 @@ fn fighter_2024_weapon_mastery_progression_is_typed_and_stays_gated() {
     let sickle_profile = sickle.weapon_profile.as_ref().unwrap();
     assert_eq!(sickle_profile.mastery, Some(WeaponMasteryProperty::Nick));
     assert!(sickle_profile.light);
+
+    // Package A grants both weapons, so their source-defined masteries must
+    // remain selectable through the same typed weapon reference as runtime combat.
+    for (option_id, item_id, expected_property) in [
+        (
+            "srd2024.option.mastery-flail",
+            "srd2024.item.flail",
+            WeaponMasteryProperty::Sap,
+        ),
+        (
+            "srd2024.option.mastery-javelin",
+            "srd2024.item.javelin",
+            WeaponMasteryProperty::Slow,
+        ),
+    ] {
+        let option = catalog
+            .options
+            .iter()
+            .find(|option| option.id.as_str() == option_id)
+            .unwrap();
+        assert_eq!(
+            option.values.get("weapon"),
+            Some(&RuleValue::Id(ContentId::new(item_id).unwrap()))
+        );
+        let item = catalog
+            .items
+            .iter()
+            .find(|item| item.id.as_str() == item_id)
+            .unwrap();
+        assert_eq!(
+            item.weapon_profile.as_ref().unwrap().mastery,
+            Some(expected_property)
+        );
+    }
 }
 
 #[test]

@@ -437,12 +437,19 @@ zero in older schema-11 saves. Focused tests cover grant replay, overflow
 rejection, old-save defaults, package contents, invalid creation bounds, and
 the terminal step that advances after the third mastery.
 
-The route exposes the four Fighting Styles and eight weapon masteries that the
+The route exposes the four Fighting Styles and ten weapon masteries that the
 ruleset currently models. Remaining 2024 Fighter choices and the wider class
 catalog stay open in Phase 5.2.
 
-The standalone SRD ruleset is `0.1.44` and accepts only its recorded exact
-`0.1.43` predecessor fingerprint for that migration. The Wizard campaign stays
+Package A's Flail and Javelins can now be selected in the mastery step with
+Sap and Slow respectively. For a deterministic creation regression, choose
+Greatsword, Flail, and Javelin, then choose package A. The content test verifies
+those option-to-weapon references and typed mastery properties.
+
+The standalone SRD ruleset is `0.1.45` and accepts its exact `0.1.44`
+predecessor fingerprint
+(`ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c`). The
+Wizard campaign stays
 at `0.1.13` with its embedded `0.1.43` ruleset. Verify the ruleset predecessor
 and unknown-fingerprint rejection with:
 

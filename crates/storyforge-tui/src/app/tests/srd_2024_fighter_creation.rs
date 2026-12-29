@@ -45,15 +45,19 @@ fn terminal_creation_advances_after_three_fighter_masteries() {
     assert_eq!(active_step_id(&app), "srd2024.step.fighter-mastery");
 
     choose(&mut app, "srd2024.option.mastery-greatsword");
-    choose(&mut app, "srd2024.option.mastery-longbow");
-    choose(&mut app, "srd2024.option.mastery-longsword");
+    choose(&mut app, "srd2024.option.mastery-flail");
+    choose(&mut app, "srd2024.option.mastery-javelin");
     assert_eq!(active_step_id(&app), "srd2024.step.fighter-equipment");
-    choose(&mut app, "srd2024.option.fighter-equipment-c");
+    choose(&mut app, "srd2024.option.fighter-equipment-a");
 
-    assert_eq!(
-        app.creation.draft.selections
-            [&storyforge_core::ContentId::new("srd2024.category.weapon-mastery").unwrap()]
-            .len(),
-        3
-    );
+    let masteries = &app.creation.draft.selections
+        [&storyforge_core::ContentId::new("srd2024.category.weapon-mastery").unwrap()];
+    assert_eq!(masteries.len(), 3);
+    for expected in [
+        "srd2024.option.mastery-greatsword",
+        "srd2024.option.mastery-flail",
+        "srd2024.option.mastery-javelin",
+    ] {
+        assert!(masteries.iter().any(|id| id.as_str() == expected));
+    }
 }

@@ -160,7 +160,7 @@ const SRD_2014: [(&str, &str); 39] = [
         "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
     ),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 44] = [
+pub(crate) const SRD_2024: [(&str, &str); 45] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -337,6 +337,10 @@ pub(crate) const SRD_2024: [(&str, &str); 44] = [
         "0.1.43",
         "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4",
     ),
+    (
+        "0.1.44",
+        "ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c",
+    ),
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
@@ -402,9 +406,11 @@ pub(crate) fn previous_srd_campaign_fingerprint(
         && let Some(index) = SRD_2024
             .iter()
             .position(|(_, fingerprint)| *fingerprint == ruleset)
+        && let Some(fingerprint) = SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS.get(index)
     {
-        return SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS[index].to_owned();
+        return (*fingerprint).to_owned();
     }
+    // A standalone ruleset release may have no paired Wizard campaign release.
     campaign.fingerprint_with_ruleset(ruleset)
 }
 
@@ -422,8 +428,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.44",
-            "ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c",
+            "0.1.45",
+            "c7079d39208a14ceb7fb86f90e18caa78e4245e8dc628b7c420fc6ceba1fe2a8",
         ),
         _ => return None,
     };

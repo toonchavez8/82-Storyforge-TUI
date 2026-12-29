@@ -3767,3 +3767,19 @@ Academy doctor pass with no diagnostics. A line-oriented Fighter creation run
 saved the package A wallet and resumed at the Observatory. The creation route
 covers the modeled level-one subset; broader Fighter and SRD profile work
 remains open.
+
+## Phase 5.2 package A mastery choices — 2026-12-29
+
+The 2024 Fighter creation category now exposes ten modeled masteries. Flail/Sap
+and Javelin/Slow are selectable in both the standalone and embedded Fighter
+catalogs; the Flail and Javelin are included in equipment package A. Content
+tests verify each option's typed item reference matches the weapon profile's
+mastery, and the terminal creation test chooses Greatsword, Flail, Javelin, and
+package A.
+
+Standalone/Fighter ruleset `.1.45` records the exact `.1.44` predecessor
+fingerprint `ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c`.
+The Wizard campaign's published predecessor map is bounds-safe for standalone
+releases without a corresponding Wizard campaign release. Save schema 11
+remains current. Source: [SRD 5.2.1 weapons table, page
+90](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=90).
