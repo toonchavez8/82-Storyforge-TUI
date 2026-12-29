@@ -272,7 +272,7 @@ mod tests {
             }
             let expected = std::fs::read_to_string(&snapshot)
                 .expect("read reviewed snapshot")
-                .replace("\r\n", "\n")
+                .replace('\r', "")
                 .trim_end_matches('\n')
                 .to_owned();
             assert_eq!(rendered, expected, "{name}");
