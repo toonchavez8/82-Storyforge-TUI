@@ -1534,7 +1534,10 @@ validation and Wizard doctor. In the isolated terminal playtest the Practice
 Echo was targeted at 30 feet, the sixth-level slot was spent, and relaunch
 resumed at the saved Shield reaction with the slot still spent. The catalog
 now has 28 leveled spells; 12 are still needed for level 18 and 16 for level
-20, and the absent seventh-level spells block level-twelve eligibility. The
+20. Level 12 requires 28 known spells and allows spells through level 6, so
+the pool can meet its count. Level 13 requires 30 spells and adds a level-7
+slot; the catalog is two spells short at that level and has no level-7 choice
+yet. The
 all-feature workspace suite, formatting, locked check, strict Clippy, and
 strict content validation pass, including the Windows accessibility snapshot
 and 107 terminal transcripts.

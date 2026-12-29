@@ -730,8 +730,11 @@ cantrips and 28 leveled spells. Its class progression requires 40 known
 spells at level 18 and 44 at level 20. The current catalog therefore cannot
 support a normal Wizard spell-learning path to either capstone; it is short by
 12 leveled spells at level 18 and 16 at level 20. The new sixth-level spell
-fills the level-eleven pool, but there are no seventh-level spells yet, so the
-level-twelve chooser still cannot offer 28 distinct eligible spells.
+fills the level-eleven pool. At level 12, the Wizard progression requires 28
+known spells and allows spells through level 6, so the current 28-spell pool
+can meet that count. Level 13 requires 30 known spells and adds a level-7
+slot; the catalog is two spells short for that level, and it has no level-7
+choice yet.
 
 - [ ] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level

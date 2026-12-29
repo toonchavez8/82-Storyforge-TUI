@@ -915,7 +915,9 @@ cast at the Practice Echo from 30 feet, spent the sixth-level slot, then
 resumed at the saved Shield reaction with the slot still spent. Strict content
 validation reports zero diagnostics and Wizard doctor reports `ok`. The
 natural progression gate now has 28 leveled Wizard spells: 12 more are needed
-for level 18 and 16 for level 20. No seventh-level spell is available yet, so
-level 12 still cannot offer 28 tier-eligible choices. Formatting, locked
+for level 18 and 16 for level 20. Level 12 requires 28 known spells and allows
+spells through level 6, so the current pool can meet its count. Level 13
+requires 30 spells and adds a level-7 slot; the catalog is two spells short at
+that level and has no level-7 choice yet. Formatting, locked
 workspace check, strict Clippy, and the all-feature workspace suite pass,
 including the Windows accessibility snapshot and 107 terminal transcripts.
