@@ -904,3 +904,57 @@ the condition through save and resume.
 
 The isolated maul playtest uses the Wizard campaign's seeded Practice Echo.
 See the [Topple terminal steps](guide-05f-generic-character-playtest.md#2024-topple-weapon-mastery-combat-run).
+
+## 2024 Fighter creation and starting equipment — 2026-12-29
+
+The standalone 2024 SRD ruleset now includes a separate Fighter creation path.
+It grants Strength and Constitution saves, simple and martial weapon
+proficiency, Light/Medium/Heavy Armor and Shield proficiency, two skills from
+the nine listed in SRD 5.2.1, one of the four currently modeled Fighting
+Styles, and three of the eight currently modeled weapon masteries. The
+existing `srd-2024-wizard` campaign keeps its Wizard-only class category. The
+new `srd-2024-fighter` campaign is an isolated terminal route built from the
+standalone ruleset.
+
+The Fighter starting equipment step includes the three SRD packages: A grants
+Chain Mail, Greatsword, Flail, eight Javelins, a Dungeoneer's Pack, and 4 GP;
+B grants Studded Leather, Scimitar, Shortsword, Longbow, 20 Arrows, a Quiver,
+a Dungeoneer's Pack, and 11 GP; C grants 155 GP and no gear. The package
+currency uses a typed `GrantStartingMoney` effect and a serializable
+`CharacterStartingMoneyGranted` event. The character aggregate stores the
+creation amount so the install event can be replay-checked against the wallet.
+That aggregate field defaults to zero in older payloads; save schema 11 stays
+current. Starting money is granted on character installation only, not on
+later level-up.
+
+Creation categories now support a creation-only maximum. Weapon Mastery uses
+three for the level-one creation step while retaining its six-choice
+progression maximum. Existing content that omits the field defaults to the
+normal category maximum. Content validation rejects a creation maximum below
+the minimum or above the progression limit.
+
+The core tests cover option grants, save defaults, event serialization and
+replay, and overflow rejection without state mutation. Content tests check all
+three GP grants, package inventory counts, and invalid creation bounds. The
+TUI test walks the loaded campaign through Fighter class, skills, style,
+masteries, and equipment and verifies that the step advances after choice
+three. A line-oriented terminal run completed package A, saved the Fighter
+with a 4-GP wallet, and resumed at the Observatory. The exact package source is
+the [SRD 5.2.1 Fighter equipment list, page
+47](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=47).
+
+Prepare the manual route with
+`./scripts/prepare-2024-fighter-creation-playtest.ps1`. Strict campaign
+validation, doctor, selection order, package descriptions, wallet checks,
+combat, and resume steps are in the [Guide 05f Fighter creation section](guide-05f-generic-character-playtest.md#2024-fighter-creation-and-starting-equipment-2026-12-29).
+
+This closes the separate level-one creation-flow slice. Remaining 2024
+Fighting Styles, weapon masteries, later class features, and the wider SRD
+class/content adapter remain open in the Phase 5.2 tasklist.
+
+The standalone SRD is version `0.1.44`; its exact `0.1.43` predecessor
+fingerprint (`094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`)
+is registered for save migration. The unchanged Wizard campaign remains at
+`0.1.13` with embedded ruleset `0.1.43`. Exact predecessor checks cover both
+the standalone ruleset upgrade and the Wizard campaign's published migration;
+unknown campaign fingerprints remain rejected. Save schema 11 is unchanged.

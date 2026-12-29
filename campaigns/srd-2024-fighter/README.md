@@ -1,0 +1,30 @@
+# The Glass Observatory: Fighter Trial
+
+This isolated campaign exercises 2024 Fighter creation, the three SRD starting
+equipment packages, weapon mastery, and a practice duel. Its embedded SRD pack
+comes from `rulesets/dnd-5e-2024-srd`. The Wizard campaign keeps its own
+Wizard-only creation route.
+
+From the workspace root, prepare a fresh test directory and start the game:
+
+```powershell
+./scripts/prepare-2024-fighter-creation-playtest.ps1
+cargo run -p storyforge-tui -- validate --pack target/2024-fighter-creation-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-fighter-creation-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-fighter-creation-playtest
+```
+
+Choose Human and Criminal, then Fighter. Select two Fighter skills, a Fighting
+Style, three distinct weapon masteries, and equipment package A, B, or C. Finish
+the shared Human skill, Skilled feat, languages, identity, and ability steps.
+Confirm Review and inspect `c` for the class and proficiencies. Check the
+starting wallet and inventory: A grants 4 GP and its listed gear, B grants 11
+GP and its listed gear, and C grants 155 GP without equipment. Enter the
+practice duel and make a weapon attack with one of the selected mastered
+weapons. Quit and relaunch the same directory to verify the character, wallet,
+and claimed starting items resume.
+
+The packages follow the Fighter starting equipment list in SRD 5.2.1, page 47.
+The route includes the Fighter styles and masteries currently modeled by the
+ruleset. Remaining class features, weapon masteries, and broader 2024 catalog
+work remain open in OpenSpec.

@@ -33,6 +33,8 @@ pub(super) fn route(
                 vec![GameEvent::CommandRejected {
                     reason: "a generic character aggregate is already installed".to_owned(),
                 }]
+            } else if let Err(error) = state.money.checked_add(character.starting_money) {
+                rejected_command(error.to_string())
             } else {
                 vec![GameEvent::CharacterAggregateInstalled {
                     character: character.clone(),

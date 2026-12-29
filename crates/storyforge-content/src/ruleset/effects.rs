@@ -186,6 +186,7 @@ pub(super) fn validate_effects(
             | AtomicEffect::GrantProficiency { .. }
             | AtomicEffect::LearnSpell(..)
             | AtomicEffect::GrantItem(..)
+            | AtomicEffect::GrantStartingMoney(..)
             | AtomicEffect::AddModifier { .. }
             | AtomicEffect::SetHitDie { .. }
             | AtomicEffect::GrantMetamorphMagic

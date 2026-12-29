@@ -235,7 +235,12 @@ impl App {
                             .creation_categories
                             .iter()
                             .find(|category| category.id == category_id)
-                            .map(|category| (category.kind.clone(), category.maximum))
+                            .map(|category| {
+                                (
+                                    category.kind.clone(),
+                                    category.creation_maximum.unwrap_or(category.maximum),
+                                )
+                            })
                     })
                 else {
                     return;

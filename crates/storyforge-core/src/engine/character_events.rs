@@ -2,28 +2,43 @@
 
 use super::{AtomicEffect, BTreeSet, CombatTarget, GameEvent, GameState, RulesetCatalog};
 
-/// Appends replayable recipe-learning events for source effects made active by
+/// Appends replayable currency and recipe events for grants made active by
 /// character installation or level-up.
-pub(super) fn append_character_recipe_events(
+pub(super) fn append_character_grant_events(
     state: &GameState,
     ruleset: &RulesetCatalog,
     events: &mut Vec<GameEvent>,
 ) {
-    let character = match events.as_slice() {
-        [GameEvent::CharacterAggregateInstalled { character }] => Some((**character).clone()),
+    let (character, grants_starting_money) = match events.as_slice() {
+        [GameEvent::CharacterAggregateInstalled { character }] => {
+            (Some((**character).clone()), true)
+        }
         [event @ GameEvent::CharacterLeveledUp { .. }] => {
             let mut projected = state.clone();
-            if crate::level_up::apply_level_up_event(&mut projected, event, ruleset) {
+            let character = if crate::level_up::apply_level_up_event(&mut projected, event, ruleset)
+            {
                 projected.character
             } else {
                 None
-            }
+            };
+            (character, false)
         }
-        _ => None,
+        _ => (None, false),
     };
     let Some(character) = character else {
         return;
     };
+
+    if grants_starting_money
+        && character.starting_money != crate::Money::ZERO
+        && let Ok(current) = state.money.checked_add(character.starting_money)
+    {
+        events.push(GameEvent::CharacterStartingMoneyGranted {
+            amount: character.starting_money,
+            previous: state.money,
+            current,
+        });
+    }
 
     let mut learned_recipes = BTreeSet::new();
     for option in ruleset.options.iter().filter(|option| {

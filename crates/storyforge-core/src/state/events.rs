@@ -6,7 +6,7 @@ use super::{CheckResult, StealthOpeningOutcome};
 use crate::{
     Ability, CharacterAggregate, CombatAction, CombatActor, CombatCondition, CombatOutcome,
     CombatState, CombatTarget, ContentId, CraftingEvent, DiceRoll, DuelSetup, EquipmentSlot,
-    FlexibleCastingResolution, ItemEvent, JourneyState, MagicEvent, PlayerCharacter,
+    FlexibleCastingResolution, ItemEvent, JourneyState, MagicEvent, Money, PlayerCharacter,
     ScheduleHookSetup, TargetedSpellCast, TravelEventSetup, WorldState,
 };
 use serde::{Deserialize, Serialize};
@@ -170,6 +170,16 @@ pub enum GameEvent {
     CharacterAggregateInstalled {
         /// Generic character aggregate.
         character: Box<CharacterAggregate>,
+    },
+
+    /// Creation currency was added to the campaign wallet.
+    CharacterStartingMoneyGranted {
+        /// Currency supplied by the installed character aggregate.
+        amount: Money,
+        /// Wallet balance before applying the grant.
+        previous: Money,
+        /// Wallet balance after applying the grant.
+        current: Money,
     },
 
     /// One class level and its choices were applied atomically.

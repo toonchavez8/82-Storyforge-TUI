@@ -129,6 +129,7 @@ mod tests {
                 prerequisites: vec![RulePredicate::HasOption(source.clone())],
                 deferred_recipe_choice: true,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
             });
         catalog.options.push(CharacterOptionDefinition {

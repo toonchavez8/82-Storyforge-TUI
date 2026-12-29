@@ -179,7 +179,8 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatHazardConditionResisted { .. }
             | GameEvent::CombatHazardConditionDeclined { .. }
             | GameEvent::CombatHostileSpellCast(..)
-            | GameEvent::CombatHostileSpellDeflected(..) => {
+            | GameEvent::CombatHostileSpellDeflected(..)
+            | GameEvent::CharacterStartingMoneyGranted { .. } => {
                 items_magic::apply(&mut context, index, event)
             }
             GameEvent::QuestSchool(..)

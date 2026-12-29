@@ -144,6 +144,15 @@ pub(super) fn validate(
         AtomicEffect::GrantItem(item) if !items.contains(item.as_str()) => {
             missing_reference("effect inventory item", item, diagnostics);
         }
+        AtomicEffect::GrantStartingMoney(_) if allow_feature_passives => {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.starting-money-on-feature",
+                message: "starting currency must be granted by a character option, not a feature"
+                    .to_owned(),
+                path: None,
+            });
+        }
         AtomicEffect::AddModifier { value, .. } => {
             validate_formula(
                 value,
@@ -171,7 +180,8 @@ pub(super) fn validate(
         | AtomicEffect::SetHitDie { .. }
         | AtomicEffect::LearnSpell(_)
         | AtomicEffect::LearnRecipe(_)
-        | AtomicEffect::GrantItem(_) => {}
+        | AtomicEffect::GrantItem(_)
+        | AtomicEffect::GrantStartingMoney(_) => {}
         _ => unreachable!("effect routed to the wrong validator"),
     }
 }

@@ -144,6 +144,20 @@ pub(super) fn validate(
                 path: None,
             });
         }
+        if category.creation_maximum.is_some_and(|maximum| {
+            maximum < category.creation_minimum.unwrap_or(category.minimum)
+                || maximum > category.maximum
+                || !ruleset.catalog.creation_steps.iter().any(|step| {
+                    matches!(&step.kind, storyforge_core::CreationStepKind::Category(id) if id == &category.id)
+                })
+        }) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                code: "ruleset.invalid-creation-maximum",
+                message: format!("category `{}` has an invalid creation maximum", category.id),
+                path: None,
+            });
+        }
         validate_predicates(
             &category.prerequisites,
             ability_ids,

@@ -402,3 +402,61 @@ Run the focused Cleave regression tests with:
 cargo test -p storyforge-core --lib cleave_ --locked
 cargo test -p storyforge-tui terminal_cycles_and_resumes_a_saved_cleave_target_by_stable_id --locked
 ```
+
+## 2024 Fighter creation and starting equipment (2026-12-29)
+
+Prepare a fresh copy for each package run. The script refuses to overwrite an
+existing playtest directory.
+
+```powershell
+./scripts/prepare-2024-fighter-creation-playtest.ps1 -Destination target/2024-fighter-creation-playtest
+cargo run -p storyforge-tui -- validate --pack target/2024-fighter-creation-playtest --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-fighter-creation-playtest
+cargo run -p storyforge-tui -- play --pack target/2024-fighter-creation-playtest
+```
+
+Choose a Human, Criminal, and Fighter. Pick two Fighter skills, one of the
+modeled Fighting Styles, three distinct modeled weapon masteries, and one
+starting equipment package. Finish the background ability increase, Human
+skill, Skilled feat, languages, identity, and ability scores. Confirm Review.
+
+For packages A and B, press `I` to inspect the starting gear and claim it, then
+press `c` to check the Fighter profile and wallet. Package A grants Chain Mail,
+Greatsword, Flail, eight Javelins, a Dungeoneer's Pack, and 4 GP. Package B
+grants Studded Leather, Scimitar, Shortsword, Longbow, 20 Arrows, a Quiver, a
+Dungeoneer's Pack, and 11 GP. Package C grants 155 GP and no equipment. After
+claiming and equipping a weapon, enter the practice duel and make an attack.
+Quit and reopen the same directory; the character, wallet, and claimed items
+should remain saved.
+
+The isolated terminal route completed Fighter creation with package A, wrote a
+save with a 4-GP wallet, and resumed at the Observatory. The event log recorded
+`CharacterStartingMoneyGranted(amount: 4, previous: 0, current: 4)`. The wallet
+grant is a serializable event; the new character aggregate field defaults to
+zero in older schema-11 saves. Focused tests cover grant replay, overflow
+rejection, old-save defaults, package contents, invalid creation bounds, and
+the terminal step that advances after the third mastery.
+
+The route exposes the four Fighting Styles and eight weapon masteries that the
+ruleset currently models. Remaining 2024 Fighter choices and the wider class
+catalog stay open in Phase 5.2.
+
+The standalone SRD ruleset is `0.1.44` and accepts only its recorded exact
+`0.1.43` predecessor fingerprint for that migration. The Wizard campaign stays
+at `0.1.13` with its embedded `0.1.43` ruleset. Verify the ruleset predecessor
+and unknown-fingerprint rejection with:
+
+```powershell
+cargo test -p storyforge-tui --bin storyforge-tui srd_xp_upgrade_requires_unchanged_campaign_files --locked
+```
+
+The all-features workspace suite, strict Academy/Fighter pack validation,
+strict 2014/2024/Wands & Wizards ruleset validation, and Academy doctor pass.
+
+Run its focused checks from the workspace root:
+
+```powershell
+cargo test -p storyforge-core --lib starting_money --locked
+cargo test -p storyforge-content --lib starting_equipment --locked
+cargo test -p storyforge-tui --bin storyforge-tui terminal_creation_advances_after_three_fighter_masteries --locked
+```

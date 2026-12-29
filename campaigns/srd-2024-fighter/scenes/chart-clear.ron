@@ -1,0 +1,7 @@
+(
+    id: "glass.scene.chart-clear",
+    title: "A Clear Pattern",
+    body: ["The marks align with a constellation beyond the dome. You can trace its path across the chart."],
+    choices: [(id: "return", label: "Return to the observatory.", target: Some("glass.scene.arrival"))],
+    terminal: false,
+)

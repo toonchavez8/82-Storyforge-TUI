@@ -360,6 +360,10 @@ pub enum CharacterError {
     #[error("ruleset formula result exceeded the supported numeric range")]
     FormulaOverflow,
 
+    /// Starting currency grants exceeded the supported wallet range.
+    #[error("character starting money exceeded the supported currency range")]
+    StartingMoneyOverflow,
+
     /// A migration or pack supplied an invalid content identifier.
     #[error("invalid content ID while building character aggregate: `{0}`")]
     InvalidContentId(String),

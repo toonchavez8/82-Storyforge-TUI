@@ -21,6 +21,7 @@ fn fighter_style_replacement_fixture() -> (GameState, RulesetCatalog, LevelUpSel
     let category = CreationCategoryDefinition {
         deferred_recipe_choice: false,
         creation_minimum: None,
+        creation_maximum: None,
         deferred_feature_choice: true,
         prerequisites: Vec::new(),
         id: category_id.clone(),

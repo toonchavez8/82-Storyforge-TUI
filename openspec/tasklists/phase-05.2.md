@@ -47,8 +47,9 @@ their first class level. The existing save field can store those rolls.
   Verify its damage bonus during replay and in the terminal.
 - [x] Offer the 2014 Archery style for tagged ranged weapons. Verify range,
   attack modifiers, replay, and the isolated Shortbow playtest.
-- [ ] Add the remaining Fighter styles and 2024 weapon mastery choices before
-  offering 2024 Fighter entry.
+- [ ] Complete the remaining source-defined 2024 Fighter styles and weapon
+  masteries. The dedicated creation route currently exposes the four modeled
+  styles and eight modeled masteries; the full Fighter profile remains open.
   - [x] Add the four SRD 5.2.1 Fighting Style feats and validate their effects.
     Verify Great Weapon Fighting's damage floor and replay in an isolated duel.
   - [x] Model versatile weapons held in two hands and apply Great Weapon
@@ -68,6 +69,13 @@ their first class level. The existing save field can store those rolls.
       preserve the remaining choices and validate the exchange on replay.
     - [x] Apply and replay-check Graze on a miss with a mastered weapon. The
       miss deals only the nonnegative attack ability modifier.
+  - [x] Add a separate playable 2024 Fighter creation route for the currently
+    implemented level-one choices. It selects two of the nine Fighter skills,
+    one modeled Fighting Style, three of the eight modeled masteries, and one
+    of equipment packages A, B, or C. Evented currency grants cover 4, 11, and
+    155 GP and default to zero when older character saves lack the field.
+    Verify the A package through terminal creation and resume; keep the
+    existing Wizard campaign's starting class Wizard-only.
     - [x] Apply and replay-check Sap on a hit with a mastered weapon. The
       target has Disadvantage on its next attack roll before the wielder's next
       turn; the isolated duel verifies the terminal action and enemy roll.
@@ -154,9 +162,11 @@ Older saves with a pooled Hit Dice resource assign spent dice in class order.
 The 2014 half-pool recovery currently restores smaller dice first. The 2024
 profile restores the full pool.
 
-The 2024 SRD is `0.1.43`; the Wizard campaign is `0.1.13`. Exact `.1.12`
-campaign saves and published `.1.42` / `.1.11` saves migrate to the current
-campaign without changing save schema 11.
+The standalone 2024 SRD is `0.1.44`; the Wizard campaign is `0.1.13` and keeps
+its embedded `0.1.43` ruleset. The exact `.43` ruleset fingerprint is registered
+as a predecessor for standalone `.44` saves. Exact `.1.12` Wizard campaign
+saves and published `.1.42` / `.1.11` saves migrate to the current campaign
+without changing save schema 11.
 Nick uses the Sickle's typed Light and mastery metadata. When the selected,
 equipped offhand weapon has Nick, its Light extra attack keeps the Bonus Action
 available and remains usable if that Bonus Action was spent. All eight 2024
@@ -182,8 +192,9 @@ choice from save.
 Combined casting remains open. The
 2024 SRD catalog models the Longsword's 1d8 one-hand and 1d10 two-hand damage;
 its grip is stored on each combat action, so existing saves need no equipment
-migration. The 2024 ruleset and Wizard campaign are now 0.1.43 and 0.1.13.
-The exact 0.1.42 / 0.1.11 predecessor is registered for save upgrades.
+migration. The standalone 2024 ruleset is 0.1.44; the Wizard campaign remains
+0.1.13 with embedded ruleset 0.1.43. Exact 0.1.42 / 0.1.11 and 0.1.43
+standalone predecessors are registered for save upgrades.
 
 ## 5.2.3 Effect and derivation engine
 

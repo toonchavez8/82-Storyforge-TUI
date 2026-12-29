@@ -3748,3 +3748,22 @@ tests pass: 829 core, 342 content, 582 TUI (one ignored), 107 transcript tests,
 and the release audit. Strict Academy and all three ruleset validations pass;
 Academy doctor reports `ok`. Focused core and terminal resume tests are listed
 in Guide 05f. The OpenSpec and tasklist now mark this Phase 5.2 slice complete.
+
+## Phase 5.2 Fighter creation and 2024 SRD save lineage — 2026-12-29
+
+The standalone 2024 SRD is now `0.1.44` and records exact ruleset `0.1.43`
+fingerprint `094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4`
+as a predecessor. The Wizard campaign stays at `0.1.13` with embedded ruleset
+`0.1.43`; its older campaign fingerprint mapping is aligned with that exact
+ruleset identity. Unknown campaign fingerprints are still rejected. Save
+schema 11 remains current.
+
+`cargo fmt --all -- --check`, locked workspace check, strict all-target and
+all-feature Clippy, and `cargo test --workspace --all-features --locked` pass.
+The suite includes 582 passing TUI unit tests, 107 transcript playthroughs,
+and the accessibility snapshot. Strict Academy and Fighter campaign
+validation, strict 2014, 2024, and Wands & Wizards ruleset validation, and
+Academy doctor pass with no diagnostics. A line-oriented Fighter creation run
+saved the package A wallet and resumed at the Observatory. The creation route
+covers the modeled level-one subset; broader Fighter and SRD profile work
+remains open.

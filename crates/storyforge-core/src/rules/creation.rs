@@ -55,6 +55,10 @@ pub struct CreationCategoryDefinition {
     /// Minimum required during an active creation step, when different from the usual minimum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creation_minimum: Option<u8>,
+    /// Maximum allowed during character creation, when different from the
+    /// maximum used for later progression and completed characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creation_maximum: Option<u8>,
     /// Options that belong to this category.
     pub options: Vec<ContentId>,
     /// Requirements for selecting this category. Ordered steps can also gate visibility.

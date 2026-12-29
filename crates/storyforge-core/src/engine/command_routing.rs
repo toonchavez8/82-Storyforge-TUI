@@ -2,7 +2,7 @@
 
 use super::{
     ChaCha8Rng, CombatAction, CombatState, CombatTarget, CraftingInput, GameCommand, GameEvent,
-    GameState, RuntimeRules, advance_journey, append_character_recipe_events,
+    GameState, RuntimeRules, advance_journey, append_character_grant_events,
     append_harm_ended_condition_events, companion_combat, decline_combat_reaction,
     deflect_pending_hostile_spell, dismiss_world_condition, effective_exhaustion_levels,
     foresight_combat, foresight_pool_size, foresight_spell, handle_choice_navigation,
@@ -477,7 +477,7 @@ pub(super) fn handle_command_inner(
         CommandRoute::Continue(events) => events,
         CommandRoute::Exit(events) => return events,
     };
-    append_character_recipe_events(state, runtime_rules.ruleset, &mut events);
+    append_character_grant_events(state, runtime_rules.ruleset, &mut events);
     append_harm_ended_condition_events(state, runtime_rules.ruleset, &mut events);
     events
 }

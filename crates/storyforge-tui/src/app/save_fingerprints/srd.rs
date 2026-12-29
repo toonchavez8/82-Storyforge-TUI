@@ -160,7 +160,7 @@ const SRD_2014: [(&str, &str); 39] = [
         "d2e8ad84c885d9abfb86ed69cf94ba2b738e37f2d66a350e54c63be142d379d3",
     ),
 ];
-pub(crate) const SRD_2024: [(&str, &str); 43] = [
+pub(crate) const SRD_2024: [(&str, &str); 44] = [
     (
         "0.1.0",
         "c575bb555d83130f9d0e7ea64eca6e0f5c48ba5c60046080771b6c9ce553a63d",
@@ -333,6 +333,10 @@ pub(crate) const SRD_2024: [(&str, &str); 43] = [
         "0.1.42",
         "013d8536a716c914b0b94a47deb6f1272c3a5913b7394df2424fef9abd517ea3",
     ),
+    (
+        "0.1.43",
+        "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4",
+    ),
 ];
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
@@ -342,7 +346,7 @@ pub(crate) const SRD_2024_WIZARD_PREVIOUS_CAMPAIGN: &str =
 
 // Each entry aligns with the same-index ruleset in `SRD_2024` and records the
 // exact Wizard campaign fingerprint published with that ruleset release.
-const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 43] = [
+const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 44] = [
     "478bb535c1b6f33898f2bf19ff1f5353809b3774634cd0894e66ef9a675d4f80",
     "0c7dba7890b077e585c38bffd995874528f1d72e3d2cc277ab6f6d129d0ef4b1",
     "c3ad66cf885cf403745457b70dd0024fceb68320ab996109fd8f2e5df9d37b2c",
@@ -386,6 +390,7 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 43] = [
     "b4c2f8df8fe2c8b24b68ec19d9b66b7fa3a8c2f920adf5f04ea6580b9418bb18",
     "c4d68cf68e27a65b97be281dfb1098390187166f662148240121c1563e1007f1",
     "b3fc04f5366f481d8d0c2abd5894c5383b4fbb78b8255b25e2151abf113a1cdd",
+    SRD_2024_WIZARD_PREVIOUS_CAMPAIGN,
 ];
 
 pub(crate) fn previous_srd_campaign_fingerprint(
@@ -417,8 +422,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024,
-            "0.1.43",
-            "094c118ed4b7695a8b64673525cfad6eabdd29d342ad757051cd86d37dd7bbb4",
+            "0.1.44",
+            "ed805c99fee09e8a83aac15fc63c5e37268753da72161c2100e33b8bef73cf7c",
         ),
         _ => return None,
     };

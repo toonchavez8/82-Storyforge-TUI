@@ -409,6 +409,12 @@ fn apply_effects(
                 }
             }
             AtomicEffect::GrantItem(item) => apply_item_grant(character, source, item, catalog)?,
+            AtomicEffect::GrantStartingMoney(amount) => {
+                character.starting_money = character
+                    .starting_money
+                    .checked_add(*amount)
+                    .map_err(|_| CharacterError::StartingMoneyOverflow)?;
+            }
         }
     }
     Ok(())

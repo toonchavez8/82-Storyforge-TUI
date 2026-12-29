@@ -219,11 +219,11 @@ slices.
 ## Active continuation order
 
 1. Continue Phase 5.2/5.3 from `tasklists/phase-05.2.md` and
-   `tasklists/phase-05.3.md`. Open work includes Fighter style replacement and
-   2024 weapon mastery, remaining edition adapters and SRD creation fixtures,
-   remaining source-defined feats and school progression, and full spell data.
-   Keep every Fighter entry gated until its required choices and effects are
-   implemented.
+   `tasklists/phase-05.3.md`. The standalone 2024 SRD now has a separate
+   level-one Fighter creation route for the modeled choices. Remaining SRD
+   styles, weapon masteries, class features, edition adapters, source-defined
+   feats, school progression, and spell data stay open; do not call the broader
+   class profile complete from this route.
 2. Continue Phase 6 / Guide 13 from `tasklists/phase-06.md`. Its latest dated
    slice is Beautification Potion. Keep unsupported source details explicit;
    do not infer ingredients, targets, or effects that the source omits.
@@ -547,4 +547,32 @@ tests and the release audit also pass). Strict Academy validation, all three
 bundled ruleset validations, and Academy doctor pass with no diagnostics.
 The GitHub Actions accessibility snapshot also passes on Windows after its
 existing line-ending normalization. Cleave and the paired-echo playtest are
-complete; Fighter entry remains a separate creation-flow release.
+complete. The Fighter level-one creation route is now a separate delivered
+slice; remaining class choices and broader profile coverage stay open.
+
+## 2024 Fighter creation and equipment — 2026-12-29
+
+The dedicated `campaigns/srd-2024-fighter` route selects Fighter skills,
+currently modeled Fighting Styles and Weapon Masteries, and SRD equipment
+packages A/B/C. Package currency is granted through the event log. Its
+`CharacterAggregate.starting_money` field defaults to zero for older saves, so
+schema 11 remains current. The optional creation-only category maximum lets
+level-one creation select three Weapon Masteries while progression keeps its
+six-choice maximum. The existing `srd-2024-wizard` pack remains Wizard-only.
+
+Core tests cover creation grants, event round-trip/replay, overflow rejection,
+and old-save defaults. Content tests cover package grants and validation of
+creation bounds. The focused TUI regression passes. A transcript terminal run
+completed the Fighter path with package A, recorded a 4-GP wallet event, wrote
+the save, and resumed at the Observatory. Run the focused commands and manual
+playtest listed in Guide 05f. The new path covers the supported level-one
+subset; full SRD class coverage remains active work.
+
+The standalone 2024 ruleset is `0.1.44`, with its exact `0.1.43`
+fingerprint recorded as a predecessor. The Wizard campaign remains `0.1.13`
+with embedded ruleset `0.1.43`; its exact campaign migration remains covered.
+Workspace tests caught a missing predecessor campaign fingerprint during this
+change; both migration paths now pass, as do locked workspace checks, strict
+Clippy, all-features tests, strict campaign/ruleset validation, and Academy
+doctor. Continue with the remaining source-defined Fighter choices and wider
+SRD profile coverage rather than treating the playable subset as completion.

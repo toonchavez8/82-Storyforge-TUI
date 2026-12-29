@@ -27,6 +27,7 @@ fn configure_mastery(
             minimum: 0,
             maximum: 1,
             creation_minimum: None,
+            creation_maximum: None,
             options: vec![option_id.clone()],
             prerequisites: Vec::new(),
             deferred_recipe_choice: false,

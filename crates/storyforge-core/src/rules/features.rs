@@ -4,6 +4,7 @@ use super::{
     Ability, AbilityCheckTag, ConditionTag, ContentId, Deserialize, DiceGroup, ProficiencyDomain,
     RuleFormula, RulePredicate, Serialize, SpellTag,
 };
+use crate::Money;
 
 /// One safe, declarative state change granted by rules content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -569,6 +570,9 @@ pub enum AtomicEffect {
     LearnRecipe(ContentId),
     /// Add one instance of a ruleset-defined item to the character's inventory.
     GrantItem(ContentId),
+    /// Add currency to the character's campaign wallet when creation is
+    /// confirmed. The campaign determines the smallest currency unit.
+    GrantStartingMoney(Money),
 }
 
 /// Structured player-facing material attached to a character option.

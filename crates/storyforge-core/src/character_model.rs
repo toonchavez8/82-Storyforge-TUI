@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AtomicEffect, CharacterError, ClassDefinition, ContentId, PlayerCharacter, ProficiencyDomain,
-    RuleFormula, RulePredicate, RuleValue, RulesetCapabilities, RulesetCatalog,
+    AtomicEffect, CharacterError, ClassDefinition, ContentId, Money, PlayerCharacter,
+    ProficiencyDomain, RuleFormula, RulePredicate, RuleValue, RulesetCapabilities, RulesetCatalog,
 };
 
 /// The source of a generic character aggregate.
@@ -124,6 +124,10 @@ pub struct CharacterAggregate {
     /// Inventory references owned by the character.
     #[serde(default)]
     pub inventory: Vec<ContentId>,
+    /// Currency granted by character-creation options, before the campaign's
+    /// normal starting balance is applied. Older saves default this to zero.
+    #[serde(default)]
+    pub starting_money: Money,
     /// Ruleset-neutral spellcasting state.
     #[serde(default)]
     pub spellcasting: CharacterSpellcasting,
@@ -174,6 +178,7 @@ impl CharacterAggregate {
             features: BTreeSet::new(),
             resources: BTreeMap::new(),
             inventory: Vec::new(),
+            starting_money: Money::ZERO,
             spellcasting: CharacterSpellcasting::default(),
             modifiers: BTreeMap::new(),
             extensions: BTreeMap::new(),
@@ -862,6 +867,45 @@ mod tests {
     }
 
     #[test]
+    fn legacy_character_payload_defaults_starting_money_to_zero() {
+        let character = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+        let payload = ron::to_string(&character).expect("character should serialize");
+        let legacy_payload = payload.replacen("starting_money:0,", "", 1);
+        assert_ne!(legacy_payload, payload);
+
+        let loaded: CharacterAggregate = ron::from_str(&legacy_payload)
+            .expect("legacy character payload should default starting money");
+
+        assert_eq!(loaded.starting_money, crate::Money::ZERO);
+    }
+
+    #[test]
+    fn character_option_grants_creation_currency_to_the_aggregate() {
+        let category = id("test.category.equipment");
+        let option_id = id("test.option.equipment-c");
+        let option = CharacterOptionDefinition {
+            id: option_id,
+            category,
+            title: "Equipment choice C".to_owned(),
+            description: String::new(),
+            details: Vec::new(),
+            prerequisites: Vec::new(),
+            effects: vec![AtomicEffect::GrantStartingMoney(
+                crate::Money::new(155).unwrap(),
+            )],
+            features: Vec::new(),
+            values: BTreeMap::new(),
+            metamagic: None,
+        };
+        let mut character = CharacterAggregate::new(id("ruleset.test"), "fingerprint".to_owned());
+
+        apply_option(&mut character, &option, &RulesetCatalog::default())
+            .expect("creation currency grant should apply");
+
+        assert_eq!(character.starting_money.minor_units(), 155);
+    }
+
+    #[test]
     fn feature_bonus_spell_grant_does_not_require_a_matching_slot() {
         let source = id("ww.feature.school.charms.secret-keeper");
         let spell = id("ww.spell.fidelius-mysteria-celare");
@@ -1385,6 +1429,7 @@ mod tests {
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category.clone(),
@@ -1449,6 +1494,7 @@ mod tests {
             creation_categories: vec![CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),

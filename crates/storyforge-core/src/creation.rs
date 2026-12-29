@@ -935,6 +935,7 @@ mod tests {
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
@@ -947,6 +948,7 @@ mod tests {
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),
@@ -1007,6 +1009,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the prerequisite regression keeps its full configured-choice fixture together"
+    )]
     fn option_prerequisite_still_rejects_proficiency_from_another_choice() {
         let feat_category = id("ww.category.feat");
         let prior_category = id("ww.category.prior-skill");
@@ -1030,6 +1036,7 @@ mod tests {
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: feat_category.clone(),
@@ -1042,6 +1049,7 @@ mod tests {
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: prior_category.clone(),
@@ -1054,6 +1062,7 @@ mod tests {
             CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: skill_category.clone(),

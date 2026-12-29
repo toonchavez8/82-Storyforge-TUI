@@ -118,17 +118,18 @@ fn handle_configured_command(
                 return rejected("That option is already selected.");
             }
             let mut events = Vec::new();
-            if definition.maximum == 1 {
+            let maximum = definition.creation_maximum.unwrap_or(definition.maximum);
+            if maximum == 1 {
                 events.extend(selected.into_iter().map(|option| {
                     CreationEvent::ConfiguredOptionRemoved {
                         category: category.clone(),
                         option,
                     }
                 }));
-            } else if selected.len() >= usize::from(definition.maximum) {
+            } else if selected.len() >= usize::from(maximum) {
                 return rejected(format!(
                     "Choose no more than {} options for {}.",
-                    definition.maximum, definition.title
+                    maximum, definition.title
                 ));
             }
             events.push(CreationEvent::ConfiguredOptionSelected {
@@ -511,10 +512,11 @@ fn configured_step_problem(
                 .get(&category.id)
                 .map_or(0, Vec::len);
             let minimum = category.creation_minimum.unwrap_or(category.minimum);
-            (!(usize::from(minimum)..=usize::from(category.maximum)).contains(&count)).then(|| {
+            let maximum = category.creation_maximum.unwrap_or(category.maximum);
+            (!(usize::from(minimum)..=usize::from(maximum)).contains(&count)).then(|| {
                 format!(
                     "Choose between {} and {} options for {} before continuing.",
-                    minimum, category.maximum, category.title
+                    minimum, maximum, category.title
                 )
             })
         }

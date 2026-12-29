@@ -35,6 +35,23 @@ pub(super) fn apply(
     let shop_locations = context.shop_locations;
     let regions = context.regions;
     match event {
+        GameEvent::CharacterStartingMoneyGranted {
+            amount,
+            previous,
+            current,
+        } => {
+            let character_grant = state
+                .character
+                .as_ref()
+                .map(|character| character.starting_money);
+            if character_grant != Some(*amount)
+                || state.money != *previous
+                || previous.checked_add(*amount).ok() != Some(*current)
+            {
+                return ReplayStep::Stop;
+            }
+            state.money = *current;
+        }
         GameEvent::Item(item_event) => match item_event.as_ref() {
             crate::ItemEvent::StartingItemClaimed { .. } => {
                 if let Some(character) = state.character.as_mut() {

@@ -411,7 +411,7 @@ use condition_actions::{
     player_has_condition_tag,
 };
 mod character_events;
-use character_events::{append_character_recipe_events, append_harm_ended_condition_events};
+use character_events::{append_character_grant_events, append_harm_ended_condition_events};
 mod duel_equipment;
 use duel_equipment::{
     append_combat_end, duel_stand_cost, equipped_weapon_item_in_slot, equipped_weapon_profile,
@@ -1842,6 +1842,7 @@ mod tests {
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
     mod level_up_style_replacement_tests;
+    mod starting_money_tests;
     mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;
     mod weapon_damage_floor_tests;
@@ -18140,6 +18141,7 @@ mod tests {
         let category = CreationCategoryDefinition {
             deferred_recipe_choice: false,
             creation_minimum: None,
+            creation_maximum: None,
             deferred_feature_choice: false,
             prerequisites: Vec::new(),
             id: category_id.clone(),
@@ -19300,6 +19302,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -19314,6 +19317,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: dependent_category_id.clone(),
@@ -19484,6 +19488,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -19628,6 +19633,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -19835,6 +19841,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -34089,6 +34096,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category.clone(),

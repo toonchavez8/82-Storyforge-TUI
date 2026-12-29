@@ -1697,6 +1697,7 @@ mod tests {
     mod multi_opponent_spell_targets;
     mod srd_2014_thrown_weapons;
     mod srd_2024_campaign_fixture;
+    mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_weapon_mastery;
     mod thrown_weapon;
@@ -3747,6 +3748,7 @@ mod tests {
             .push(CreationCategoryDefinition {
                 deferred_recipe_choice: false,
                 creation_minimum: None,
+                creation_maximum: None,
                 deferred_feature_choice: false,
                 prerequisites: Vec::new(),
                 id: category_id.clone(),
@@ -25390,7 +25392,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                43
+                44
             } else {
                 39
             };

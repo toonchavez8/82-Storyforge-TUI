@@ -999,6 +999,7 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 
 #[cfg(test)]
 mod tests {
+    mod starting_equipment_tests;
     mod thrown_weapon_tests;
     mod weapon_mastery_tests;
 
@@ -11622,9 +11623,32 @@ mod tests {
         let ruleset = load_ruleset(&ruleset_path("dnd-5e-2024-srd")).unwrap();
         let embedded_path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard/ruleset");
+        let embedded = load_ruleset(&embedded_path).unwrap();
+        let standalone_classes = ruleset
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id.as_str() == "srd2024.category.class")
+            .unwrap();
+        assert!(
+            standalone_classes
+                .options
+                .iter()
+                .any(|option| option.as_str() == "srd2024.class.fighter")
+        );
+        let embedded_classes = embedded
+            .catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id.as_str() == "srd2024.category.class")
+            .unwrap();
         assert_eq!(
-            ruleset.fingerprint,
-            load_ruleset(&embedded_path).unwrap().fingerprint
+            embedded_classes
+                .options
+                .iter()
+                .map(storyforge_core::ContentId::as_str)
+                .collect::<Vec<_>>(),
+            ["srd2024.class.wizard"]
         );
         assert!(validate_ruleset(&ruleset).is_empty());
         let catalog = CreationCatalog {
