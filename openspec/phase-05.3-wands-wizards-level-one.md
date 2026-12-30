@@ -1354,8 +1354,23 @@ the change with `L`. If it is drastic, visit Iren from the service stair and
 ask for an inspection. The result shows the roll and DC.
 
 New casts capture the DC. An older active change uses the player's current DC.
-The inspection is replayable. Autonomous duel actions and persistent observer
-memory remain open.
+The inspection is replayable. Keen Mind Memories keeps the latest validated
+inspection per disguise and observer for the existing recall window. It shows
+the observer's name, saved DC, Investigation total, outcome, and time. The
+saved event log supplies the memory, so no save schema changed. Autonomous
+duel actions and persistent observer memory remain open.
+
+For a terminal route, prepare an isolated save with Keen Mind and Crinus Muto:
+
+~~~powershell
+./scripts/prepare-crinus-muto-playtest.ps1 -Destination target/crinus-muto-keen-playtest
+cargo run -p storyforge-tui -- play --pack target/crinus-muto-keen-playtest
+~~~
+
+Cast the spell, describe a drastic change with `L`, visit Iren's disguise
+study, and ask for an inspection. Quit and resume, open the journal with `l`,
+and press `Left` to reach Memories. The automated Academy transcript verifies
+the same route. The interactive route is still a manual check.
 
 ## True Alchemist natural aging - 2026-12-22
 
