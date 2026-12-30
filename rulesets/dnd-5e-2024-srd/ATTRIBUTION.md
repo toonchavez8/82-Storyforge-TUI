@@ -36,3 +36,10 @@ Blindness/Deafness on page 113 models the Blinded choice, its Constitution
 save, repeated end-of-turn save, and additional targets from higher slots.
 The Deafened choice and noncombat sight-check consequences are not modeled.
 Page 80 lists the spell for Wizards.
+
+Hideous Laughter on page 140 models its Wisdom save, the Prone and
+Incapacitated effects, reaction prevention, a repeat save at the end of each
+turn, and one additional target per slot level above 1. The source's
+damage-triggered repeat save with Advantage, laughter behavior, and the full
+movement and condition-removal rules are not represented. Page 80 lists the
+spell for Wizards.

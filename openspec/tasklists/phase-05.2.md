@@ -1071,3 +1071,34 @@ Wizard campaign READMEs record edition-specific reproduction steps.
 
 Sources: [SRD 5.2.1, Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Blindness/Deafness (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
+
+## 2024 Wizard Hideous Laughter — 2026-12-29
+
+- [x] Add the level-one spell to standalone and embedded 2024 SRD catalogs,
+  the Wizard grant, initial spellbook choices, and level-one Spell Mastery.
+- [x] Model the Wisdom save, Prone and Incapacitated effects, reaction
+  prevention, end-of-turn repeat save, concentration, and one extra target per
+  slot level above 1.
+- [x] Document unsupported damage-triggered repeat saves with Advantage,
+  laughter behavior, and movement and condition-removal details.
+- [x] Test both catalogs, Wizard grant, Spell Mastery, target range, upcast
+  target count, repeat-save condition, and deterministic TUI cast/save/resume.
+- [x] Register exact standalone `.1.57`, embedded `.1.53`, and campaign `.1.23`
+  save predecessors. Keep save schema 12.
+- [x] Play the isolated terminal route through the failed Wisdom save, repeat
+  save, and save/resume check. The Echo failed both saves, spent a first-level
+  slot, and resumed in round 2 with Hideous Laughter active at 15 feet.
+
+The spell data follows the [SRD 5.2.1 Wizard list, page 80](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Hideous Laughter, page 140](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=140).
+The 2024 SRD catalogs now contain 35 leveled Wizard spells. Levels 12, 13,
+and 14 have 32, 33, and 33 choices available within their slot tiers. The
+level-18 and level-20 pools remain five and nine choices short.
+
+Standalone `.1.58` fingerprint `53679eda1f8da3b794a91cb283bd5500816fdc78e7f31d2f8d1a8c2597e5093f`
+accepts exact `.1.57` fingerprint `412dfdaf68a7f1373b749a440e11354ccb7feaa8a00b926508b4059815c78438`.
+Embedded Wizard `.1.54` fingerprint `a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd`
+accepts `.1.53` fingerprint `f41366ea36c0d16bf148a58a68c41197fe5011ea9ac392e29e2fef241b332e61`.
+Campaign `.1.24` fingerprint `ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39`
+accepts `.1.23` fingerprint `6b38f91185ab76ccac9840efb6615647f30fe236da4962712b8d2c111492a9cb`.
+Save schema 12 remains unchanged.

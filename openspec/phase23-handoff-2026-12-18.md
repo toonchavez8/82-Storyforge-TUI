@@ -1015,3 +1015,39 @@ Clippy, strict pack/ruleset validation, and Academy/Wizard doctor pass.
 
 Sources: [SRD 5.2.1, Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Blindness/Deafness (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
+
+## Phase 5.2 Hideous Laughter — 2026-12-29
+
+Hideous Laughter is in the standalone and embedded 2024 SRD catalogs, the
+Wizard grant, initial spellbook choices, and level-one Spell Mastery. The duel
+models a Wisdom save, Prone and Incapacitated, reaction prevention, one-minute
+concentration, an end-of-turn repeat save, and one extra target per slot above
+level one. Damage-triggered repeat saves with Advantage, laughter behavior,
+and the complete movement and condition-removal rules remain unsupported.
+
+The isolated transcript route used the spellbook hotkey `p`, cast with `z`,
+and confirmed the target. The Practice Echo failed its Wisdom save and the
+repeat save at turn end; a first-level slot was spent. After quitting and
+relaunching, the duel resumed in round 2 at 15 feet with Hideous Laughter
+active. The resumed save uses schema 12 and the current `.1.54` embedded
+ruleset and `.1.24` campaign fingerprints.
+
+Standalone SRD `.1.58` fingerprint
+`53679eda1f8da3b794a91cb283bd5500816fdc78e7f31d2f8d1a8c2597e5093f`
+accepts exact `.1.57` predecessor
+`412dfdaf68a7f1373b749a440e11354ccb7feaa8a00b926508b4059815c78438`.
+Embedded Wizard `.1.54` fingerprint
+`a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd`
+accepts `.1.53`
+`f41366ea36c0d16bf148a58a68c41197fe5011ea9ac392e29e2fef241b332e61`.
+Campaign `.1.24` fingerprint
+`ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39`
+accepts `.1.23`
+`6b38f91185ab76ccac9840efb6615647f30fe236da4962712b8d2c111492a9cb`.
+
+The Wizard grant now has five cantrips and 35 leveled spells. Levels 12, 13,
+and 14 have 32, 33, and 33 choices within their slot tiers. Levels 18 and 20
+remain five and nine choices short. Formatting, locked workspace check, strict
+Clippy, all-feature workspace tests, strict pack and ruleset validation, and
+Academy/Wizard doctor checks pass. The TUI has 607 passing unit tests and all
+107 transcript playthroughs pass, including the Windows accessibility snapshot.

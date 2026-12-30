@@ -84,6 +84,12 @@ fn level_fifteen_fixture_spell(source: &str, replacement: &str) -> (App, std::pa
             .enemy_saving_throw_modifiers
             .insert(ContentId::new(ability).expect("valid ability ID"), i8::MIN);
     }
+    if replacement == "srd2024.spell.hideous-laughter" {
+        combat.setup.enemy_saving_throw_modifiers.insert(
+            ContentId::new("core.ability.wisdom").expect("valid ability ID"),
+            i8::MIN,
+        );
+    }
 
     app.engine = campaign_engine(state, &campaign).expect("the fixture duel initializes");
     app.campaign = Some(campaign);
@@ -258,7 +264,8 @@ fn prepare_level_twelve_wizard(app: &mut App, campaign: LoadedCampaign) {
                 || (spell.level <= 6
                     && spell.id.as_str() != "srd2024.spell.circle-of-death"
                     && spell.id.as_str() != "srd2024.spell.greater-invisibility"
-                    && spell.id.as_str() != "srd2024.spell.blindness-deafness")
+                    && spell.id.as_str() != "srd2024.spell.blindness-deafness"
+                    && spell.id.as_str() != "srd2024.spell.hideous-laughter")
         })
         .map(|spell| spell.id.clone())
         .collect::<Vec<_>>();
@@ -344,7 +351,8 @@ fn level_thirteen_chooser_offers_all_choices_for_two_distinct_spells() {
             "srd2024.spell.blindness-deafness".to_owned(),
             "srd2024.spell.circle-of-death".to_owned(),
             "srd2024.spell.finger-of-death".to_owned(),
-            "srd2024.spell.greater-invisibility".to_owned()
+            "srd2024.spell.greater-invisibility".to_owned(),
+            "srd2024.spell.hideous-laughter".to_owned()
         ]
     );
     for spell_id in [
@@ -463,6 +471,103 @@ fn level_fifteen_wizard_casts_blindness_and_resumes_its_repeating_save_condition
                     && active.rounds_remaining > 0
                     && active.ends_on_save
                         == Some("core.ability.constitution".parse().expect("ability ID"))
+            })
+    );
+
+    fs::remove_dir_all(save_dir).expect("the temporary campaign is removed");
+}
+
+#[test]
+fn level_fifteen_wizard_casts_hideous_laughter_and_resumes_its_repeating_save_condition() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+    let (mut app, save_dir) =
+        level_fifteen_fixture_spell("srd2024.spell.sunburst", "srd2024.spell.hideous-laughter");
+    let spell = ContentId::new("srd2024.spell.hideous-laughter").expect("valid spell ID");
+
+    app.update(UiAction::OpenSpellbook);
+    app.spellbook_selected = app
+        .spellbook_entries()
+        .iter()
+        .position(|entry| entry.id == spell)
+        .expect("Hideous Laughter appears in the prepared spellbook");
+    app.update(UiAction::CastSpell);
+    assert!(app.spellbook_casting(), "{:?}", app.creation_message);
+    assert_eq!(app.spellbook_cast_slot, Some(1));
+    assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);
+    app.update(UiAction::Confirm);
+    assert!(!app.spellbook_casting(), "{:?}", app.creation_message);
+
+    let cast = app
+        .engine
+        .state()
+        .event_log
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::TargetedSpellCast(cast)
+                if cast.magic_events.iter().any(|event| {
+                    matches!(event, storyforge_core::MagicEvent::SpellCastResolved { resolution }
+                        if resolution.spell == spell)
+                }) =>
+            {
+                Some(cast)
+            }
+            _ => None,
+        })
+        .expect("the resolved cast event is saved");
+    assert!(matches!(
+        cast.applications.as_slice(),
+        [SpellEffectApplication::SavingThrow {
+            success: false,
+            effects,
+            ..
+        }] if matches!(
+            effects.as_slice(),
+            [SpellEffectApplication::ConditionsChanged {
+                target: CombatTarget::Enemy,
+                condition,
+                current,
+                ..
+            }] if condition.as_str() == "srd2024.condition.hideous-laughter"
+                && current.iter().any(|active| {
+                    active.rounds_remaining == 10
+                        && active.ends_on_save
+                            == Some("core.ability.wisdom".parse().expect("ability ID"))
+                        && active.save_timing == storyforge_core::ConditionSaveTiming::EndOfTurn
+                })
+        )
+    ));
+    assert_eq!(
+        app.engine
+            .state()
+            .character
+            .as_ref()
+            .expect("the Wizard remains active")
+            .spellcasting
+            .slots[&1]
+            .current,
+        3
+    );
+    app.persist_save().expect("the resolved cast is saved");
+
+    let mut resume_campaign = load_campaign(&pack).expect("the Wizard campaign reloads");
+    resume_campaign.root.clone_from(&save_dir);
+    let resumed = App::load_campaign_mode(resume_campaign, CampaignLaunchMode::Load)
+        .expect("the resolved Hideous Laughter cast resumes");
+    assert!(
+        resumed
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .expect("the duel remains active")
+            .conditions
+            .iter()
+            .any(|active| {
+                active.target == CombatTarget::Enemy
+                    && active.condition.as_str() == "srd2024.condition.hideous-laughter"
+                    && active.rounds_remaining == 10
+                    && active.ends_on_save
+                        == Some("core.ability.wisdom".parse().expect("ability ID"))
             })
     );
 

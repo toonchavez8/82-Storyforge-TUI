@@ -6,7 +6,8 @@ param(
         "CircleOfDeath",
         "Sunbeam",
         "GreaterInvisibility",
-        "BlindnessDeafness"
+        "BlindnessDeafness",
+        "HideousLaughter"
     )]
     [string]$Spell = "FingerOfDeath",
     [string]$Destination
@@ -24,6 +25,7 @@ $spellId = switch ($Spell) {
     "Sunbeam" { "srd2024.spell.sunbeam" }
     "GreaterInvisibility" { "srd2024.spell.greater-invisibility" }
     "BlindnessDeafness" { "srd2024.spell.blindness-deafness" }
+    "HideousLaughter" { "srd2024.spell.hideous-laughter" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -69,6 +71,13 @@ $fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_attack_bonus:\s*)2
 foreach ($ability in @("constitution", "dexterity")) {
     $pattern = "(?m)^(\s*`"core\.ability\.$ability`":\s*)1,\r?`$"
     $fixtureText = [regex]::Replace($fixtureText, $pattern, '${1}-128,')
+}
+if ($Spell -eq "HideousLaughter") {
+    $wisdomPattern = '(?m)^(\s*"core\.ability\.wisdom":\s*)0,\r?$'
+    if ([regex]::Matches($fixtureText, $wisdomPattern).Count -ne 2) {
+        throw "The Practice Echo should have two zero-modifier Wisdom save snapshots. Review the fixture before changing it."
+    }
+    $fixtureText = [regex]::Replace($fixtureText, $wisdomPattern, '${1}-128,')
 }
 if ($Spell -eq "ChillTouch") {
     if ([regex]::Matches($fixtureText, "distance_feet: 30").Count -ne 2) {

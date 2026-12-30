@@ -4295,3 +4295,32 @@ includes save migration and backup recovery coverage, the accessibility
 snapshot, and all 107 terminal transcripts. Strict Academy, Wands & Wizards,
 D&D 2014, D&D 2024, and 2024 Wizard validation reported zero diagnostics;
 Academy and Wizard doctor reported `ok`.
+
+## Phase 5.2 Hideous Laughter — 2026-12-29
+
+Added the 2024 Wizard's level-one Hideous Laughter to both SRD catalogs, its
+starting spellbook choices, the Wizard grant, and Spell Mastery. The duel
+models its Wisdom save, Prone and Incapacitated effects, reaction prevention,
+concentration, end-of-turn repeat save, and extra targets for higher slots.
+Damage-triggered saves with Advantage and laughter behavior are documented
+limits. Save schema 12 is unchanged.
+
+Standalone ruleset `.1.58` fingerprint:
+`53679eda1f8da3b794a91cb283bd5500816fdc78e7f31d2f8d1a8c2597e5093f`; exact
+`.1.57` predecessor: `412dfdaf68a7f1373b749a440e11354ccb7feaa8a00b926508b4059815c78438`.
+Embedded ruleset `.1.54` fingerprint:
+`a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd`; exact
+`.1.53` predecessor: `f41366ea36c0d16bf148a58a68c41197fe5011ea9ac392e29e2fef241b332e61`.
+Wizard campaign `.1.24` fingerprint:
+`ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39`; exact
+`.1.23` predecessor: `6b38f91185ab76ccac9840efb6615647f30fe236da4962712b8d2c111492a9cb`.
+
+Focused catalog, cast/save-resume, and exact migration tests pass. In the
+isolated terminal route the Echo failed the initial Wisdom save and the
+end-of-turn repeat save, spent a first-level slot, and resumed in round 2 at
+15 feet with the condition active. Formatting, `cargo check --workspace
+--locked`, strict all-target/all-feature Clippy, and the all-feature workspace
+suite pass. The TUI has 607 passing unit tests; all 107 transcript playthroughs
+pass, including the accessibility snapshot. Strict Academy, Wands & Wizards,
+D&D 2014/2024, and Wizard validations report zero diagnostics; Academy and
+Wizard doctor report `ok`.

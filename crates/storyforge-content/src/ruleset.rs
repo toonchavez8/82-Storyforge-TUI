@@ -33,6 +33,9 @@ mod grease_tests;
 #[path = "ruleset/greater_invisibility_tests.rs"]
 mod greater_invisibility_tests;
 #[cfg(test)]
+#[path = "ruleset/hideous_laughter_tests.rs"]
+mod hideous_laughter_tests;
+#[cfg(test)]
 #[path = "ruleset/longstrider_tests.rs"]
 mod longstrider_tests;
 mod magic_profiles;

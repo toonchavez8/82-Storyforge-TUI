@@ -404,19 +404,25 @@ cargo run -p storyforge-tui -- play --pack target/2024-wizard-circle-of-death-pl
 ~~~
 
 The script also accepts `ChillTouch`, `Disintegrate`, `FingerOfDeath`,
-`Sunbeam`, `GreaterInvisibility`, and `BlindnessDeafness`. In the practice
-duel, open the spellbook with `p`, select the named spell, press `z`, then
-confirm the cast and target. The isolated opponent has high Hit Points, a
-reliable failed save, and no effective attack. Chill Touch starts at 5 feet
-and tests its level-fifteen 3d10 damage. Disintegrate, Finger of Death, Circle
-of Death, and Sunbeam use the corresponding failed save and base damage; the
-fixture supplies level-six and level-seven slots for the casts. Circle of
-Death can be upcast one level to check its additional 2d8. Sunbeam also applies
+`Sunbeam`, `GreaterInvisibility`, `BlindnessDeafness`, and `HideousLaughter`.
+In the practice duel, open the spellbook with `p`, select the named spell,
+press `z`, then confirm the cast and target. The isolated opponent has high
+Hit Points, a reliable failed save, and no effective attack. Chill Touch starts
+at 5 feet and tests its level-fifteen 3d10 damage. Disintegrate, Finger of
+Death, Circle of Death, and Sunbeam use the matching failed save and base
+damage. The fixture supplies level-six and level-seven slots for the casts.
+Circle of Death can be upcast one level to check its additional 2d8. Sunbeam applies
 Blinded and begins concentration. Blindness/Deafness applies Blinded after a
 failed Constitution save and permits a repeat save at the end of the Echo's
-turn. Greater Invisibility grants its attack benefits to the caster. The
-Blindness/Deafness model follows the
+turn. Greater Invisibility grants its attack benefits to the caster. Hideous
+Laughter fails the Echo's Wisdom save, applies Prone and Incapacitated, and
+repeats the save at the end of the Echo's turn. Damage-triggered saves with
+Advantage and laughter behavior are not modeled. Its first-level spell can
+target one additional creature per slot level above 1. Blindness/Deafness
+follows the
 [SRD 5.2.1 spell entry (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
+Hideous Laughter follows the [Wizard spell list, page 80](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [spell entry, page 140](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=140).
 
 Chill Touch uses the current spell-attack effect in the duel. Melee-specific
 attack interactions and preventing Hit Point recovery are not modeled.
@@ -424,7 +430,9 @@ attack interactions and preventing Hit Point recovery are not modeled.
 Quit and relaunch the same copied pack. Check the recorded spell cast and the
 spent slot after resume. This route demonstrates the level-thirteen choices
 and individual casts. Blindness/Deafness resumes with 9 rounds of Blinded
-remaining after the Echo's repeat save. The grant has 34 leveled spells; the
-level-eighteen and level-twenty natural progression playthrough remains open
-because it is six and ten choices short of the 40 and 44 required by those
-progression rows.
+remaining after the Echo's repeat save. Hideous Laughter failed the Echo's
+Wisdom save and end-of-turn repeat save, spent a first-level slot, and resumed
+in round 2 at 15 feet with the condition active. The grant has 35 leveled
+spells; the level-eighteen and level-twenty natural progression playthrough
+remains open because it is five and nine choices short of the 40 and 44
+required by those progression rows.
