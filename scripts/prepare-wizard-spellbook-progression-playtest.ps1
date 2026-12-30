@@ -9,6 +9,7 @@ param(
         "BlindnessDeafness",
         "HideousLaughter",
         "PowerWordStun",
+        "PowerWordKill",
         "Web",
         "Foresight"
     )]
@@ -32,6 +33,7 @@ $spellId = switch ($Spell) {
     "BlindnessDeafness" { "srd2024.spell.blindness-deafness" }
     "HideousLaughter" { "srd2024.spell.hideous-laughter" }
     "PowerWordStun" { "srd2024.spell.power-word-stun" }
+    "PowerWordKill" { "srd2024.spell.power-word-kill" }
     "Web" { "srd2024.spell.web" }
     "Foresight" { "srd2024.spell.foresight" }
 }
@@ -59,15 +61,15 @@ if ($sourceCount -ne $sourceSpellReferences) {
 $fixtureText = $fixtureText.Replace($sourceSpellId, $spellId)
 
 $playtestLevel = 15
-if ($Spell -eq "Foresight") {
+if ($Spell -in @("Foresight", "PowerWordKill")) {
     $levelPattern = '(?m)^([ \t]*level:\s*)15,\r?$'
     if ([regex]::Matches($fixtureText, $levelPattern).Count -ne 2) {
-        throw "Expected the player and Wizard class level to be 15 before preparing the Foresight route."
+        throw "Expected the player and Wizard class level to be 15 before preparing a level-seventeen route."
     }
     $fixtureText = [regex]::Replace($fixtureText, $levelPattern, '${1}17,')
     $experiencePattern = '(?m)^([ \t]*experience:\s*)165000,\r?$'
     if ([regex]::Matches($fixtureText, $experiencePattern).Count -ne 2) {
-        throw "Expected player and combat-sheet level-fifteen experience values before preparing the Foresight route."
+        throw "Expected player and combat-sheet level-fifteen experience values before preparing a level-seventeen route."
     }
     $fixtureText = [regex]::Replace($fixtureText, $experiencePattern, '${1}225000,')
     $playtestLevel = 17
@@ -75,7 +77,7 @@ if ($Spell -eq "Foresight") {
 
 # Restore the level-six and level-seven slots omitted from the older synthetic
 # fixture so the cast can use its source-level slot in a real terminal run.
-if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun", "Foresight")) {
+if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun", "Foresight", "PowerWordKill")) {
     $slotMarker = "                        8: (current: 1, maximum: 1),"
     if ([regex]::Matches($fixtureText, [regex]::Escape($slotMarker)).Count -ne 1) {
         throw "The level-fifteen fixture slot map changed; review it before preparing this playtest."
@@ -85,7 +87,7 @@ if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "P
         "                        7: (current: 1, maximum: 1),"
         $slotMarker
     )
-    if ($Spell -eq "Foresight") {
+    if ($Spell -in @("Foresight", "PowerWordKill")) {
         $slotEntries += "                        9: (current: 1, maximum: 1),"
     }
     $slotEntries = $slotEntries -join "`r`n"

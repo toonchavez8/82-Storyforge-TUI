@@ -166,6 +166,9 @@ fn hostile_spell_effect_supported(
         }
         crate::SpellEffect::ConditionalConditionByTargetHitPoints {
             at_or_below, above, ..
+        }
+        | crate::SpellEffect::ConditionalByTargetHitPoints {
+            at_or_below, above, ..
         } => {
             hostile_spell_effect_supported(at_or_below, has_attack_bonus, has_casting_modifier)
                 && hostile_spell_effect_supported(above, has_attack_bonus, has_casting_modifier)
@@ -182,6 +185,7 @@ fn hostile_spell_effect_supported(
         | crate::SpellEffect::HitPointBudgetAreaCondition { .. }
         | crate::SpellEffect::ApplyConditionOnSaveFailureBy { .. }
         | crate::SpellEffect::ApplyTemporaryExhaustionCondition { .. }
+        | crate::SpellEffect::KillTarget
         | crate::SpellEffect::AddExhaustion { .. }
         | crate::SpellEffect::RemoveCondition { .. }
         | crate::SpellEffect::RemoveOneCondition { .. }

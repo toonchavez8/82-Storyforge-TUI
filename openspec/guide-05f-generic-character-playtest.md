@@ -542,3 +542,43 @@ cargo test -p storyforge-tui srd_2024_campaign_fixture --locked
 ```
 
 Source: [SRD 5.2.1 Power Word Stun (page 154)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=154).
+
+## 2024 Wizard Power Word Kill terminal route (2026-12-30)
+
+Prepare isolated level-seventeen Wizard fixtures at the exact 100/101 HP
+boundary. The fixture grants a ninth-level slot and keeps the Practice Echo
+from interrupting the cast:
+
+```powershell
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell PowerWordKill -OpponentHitPoints 100 -Destination target/2024-wizard-power-word-kill-100
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell PowerWordKill -OpponentHitPoints 101 -Destination target/2024-wizard-power-word-kill-101
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-power-word-kill-100 --strict
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-power-word-kill-101 --strict
+```
+
+For each fixture, run:
+
+```powershell
+cargo run --locked -p storyforge-tui -- play --pack target/2024-wizard-power-word-kill-100 --transcript
+```
+
+Open the spellbook with `:keys p` and cast Power Word Kill with `:keys z
+Enter`. At 100 HP, confirm the event records the at-or-below branch and the
+Practice Echo reaches zero HP. At 101 HP, confirm the event records the
+above-threshold branch and a 12d12 Psychic damage application. Quit with
+`:quit`, reopen the same pack, and confirm the HP state and spent ninth-level
+slot survive resume.
+
+Core tests cover the 100/101 boundary, deterministic damage, valid replay, and
+rejection of a forged HP snapshot without spending the slot. Content tests
+check both SRD catalogs, the Wizard grant, and threshold validation. The
+permanent-death state for player targets is not modeled; the instant-death
+effect rejects a player target without mutation.
+
+```powershell
+cargo test -p storyforge-content power_word_kill --locked
+cargo test -p storyforge-core power_word_kill --locked
+cargo test -p storyforge-tui srd_2024_power_word_kill --locked
+```
+
+Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153).

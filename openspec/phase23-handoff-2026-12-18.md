@@ -1115,3 +1115,34 @@ and the all-feature workspace suite pass. The Windows accessibility snapshot
 and all 107 terminal transcripts pass. Strict Academy, Wands & Wizards, D&D
 2014/2024, Wizard campaign, and fixture validation report zero diagnostics;
 Academy and Wizard doctor report `ok`.
+
+## Phase 5.2 Power Word Kill — 2026-12-30
+
+The 2024 Wizard's Power Word Kill is in both 2024 SRD catalogs and the Wizard
+spell grant. The typed HP branch checks the exact 100-HP boundary, records the
+snapshot and selected branch for replay, and either reduces the primary duel
+opponent to zero HP or applies 12d12 Psychic damage. Permanent player-death
+state is not represented; a player target is rejected without spending a slot.
+
+The standalone 2024 SRD, embedded Wizard ruleset, and campaign are `.1.62`,
+`.1.58`, and `.1.28`. Exact `.1.61`, `.1.57`, and `.1.27` predecessors are
+registered; save schema 12 is unchanged. Current fingerprints are standalone
+`b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42`,
+embedded `fb8591188c6037582272a79e0e057e9be5431fbce5aba15b2b136e1135fd2a83`,
+and campaign `a2ca6a57d39944a774104a59add2bd144ab1613d08c0ab1d2cc4c6db5cf0412c`. The Wizard grant has five cantrips
+and 39 leveled spells. At levels 12–17, the eligible pool is 33, 34, 34, 36,
+36, and 39; level 18 remains one choice short and level 20 five short.
+
+Focused deterministic core, catalog, and terminal save/resume coverage checks
+both threshold branches and forged-snapshot rejection. In the isolated
+transcript at 100 HP, the target was killed, victory was recorded, and the
+saved campaign resumed at the return scene. At 101 HP, the seeded 12d12 Psychic
+roll dealt 78 damage, leaving 23 HP; the saved duel resumed in round 2 with the
+ninth-level slot spent. Both fixture doctors reported `ok`. The locked
+workspace check and strict all-target/all-feature Clippy pass. The complete
+all-feature workspace suite passes; the TUI suite has 618 passing tests and
+one ignored test, and all 107 terminal transcripts pass, including the
+Windows accessibility snapshot. Academy, Wands & Wizards, both D&D SRDs, and
+the Wizard campaign pass strict validation with zero diagnostics. Academy and
+Wizard doctor report `ok`.
+Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153).

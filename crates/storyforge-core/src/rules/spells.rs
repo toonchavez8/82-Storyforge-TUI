@@ -258,6 +258,15 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
                 && valid_spell_effect(at_or_below, spell_level)
                 && valid_spell_effect(above, spell_level)
         }
+        SpellEffect::ConditionalByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => {
+            *target_hit_points_at_most > 0
+                && valid_spell_effect(at_or_below, spell_level)
+                && valid_spell_effect(above, spell_level)
+        }
         SpellEffect::ApplyTemporaryExhaustionCondition {
             rounds,
             levels,
@@ -306,6 +315,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
         SpellEffect::RemoveCondition { .. }
         | SpellEffect::DispelSpellsByConditionTag { .. }
         | SpellEffect::Stabilize
+        | SpellEffect::KillTarget
         | SpellEffect::PointWandNorth
         | SpellEffect::PriorIncantato => true,
         SpellEffect::RemoveOneCondition { conditions, .. } => {

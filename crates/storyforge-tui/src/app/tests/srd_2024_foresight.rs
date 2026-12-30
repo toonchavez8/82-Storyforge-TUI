@@ -68,7 +68,7 @@ fn foresight_casts_on_self_and_resumes_its_eight_hour_condition() {
             )
         })
         .collect();
-    assert_eq!(character.spellcasting.known_spells.len(), 38);
+    assert_eq!(character.spellcasting.known_spells.len(), 39);
 
     let mut setup = campaign
         .scenes

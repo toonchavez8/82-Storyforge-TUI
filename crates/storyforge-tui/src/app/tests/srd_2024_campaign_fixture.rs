@@ -82,13 +82,13 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.27");
+    assert_eq!(envelope.campaign_version, "0.1.28");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
 #[test]
-fn exact_web_campaign_save_migrates_to_foresight_release() {
+fn exact_web_campaign_save_migrates_to_power_word_kill_release() {
     let campaign = wizard_campaign();
     let ruleset = &campaign.ruleset;
     let (version, fingerprint) =
@@ -96,15 +96,15 @@ fn exact_web_campaign_save_migrates_to_foresight_release() {
             .expect("the current SRD has exact predecessor history")
             .last()
             .expect("the latest predecessor is recorded");
-    assert_eq!(*version, "0.1.56");
+    assert_eq!(*version, "0.1.57");
     assert_eq!(
         *fingerprint,
-        "d637a5db7071b7801d806246aa592b23bd8de2ffe6a51d48bf82f257412f40e4"
+        "6d7df35d6c06b88fe8b17fdca9eb9efac6bd5ea95a92786cf4abbb41b9772bc8"
     );
     let previous_campaign = super::super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
     assert_eq!(
         previous_campaign,
-        "f7189af3d051b6497f442dcd8b75e69a435288fddf90a435e88a24fe7706e496"
+        "97b9bd41466ca5180898a64dd726925ae38cab61ef345931c1552daf0da04964"
     );
 
     let mut envelope = save_envelope(
@@ -112,7 +112,7 @@ fn exact_web_campaign_save_migrates_to_foresight_release() {
         &previous_campaign,
     );
     envelope.campaign_id.clone_from(&campaign.manifest.id);
-    envelope.campaign_version = "0.1.26".into();
+    envelope.campaign_version = "0.1.27".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).to_owned();
     envelope.ruleset_fingerprint = (*fingerprint).to_owned();
@@ -135,9 +135,9 @@ fn exact_web_campaign_save_migrates_to_foresight_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.27");
+    assert_eq!(envelope.campaign_version, "0.1.28");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.57");
+    assert_eq!(envelope.ruleset_version, "0.1.58");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -146,10 +146,10 @@ fn standalone_2024_ruleset_tracks_foresight_predecessor() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let ruleset = storyforge_content::load_ruleset(&path).expect("standalone SRD loads");
 
-    assert_eq!(ruleset.manifest.version, "0.1.61");
+    assert_eq!(ruleset.manifest.version, "0.1.62");
     assert_eq!(
         ruleset.fingerprint,
-        "5ee00e24fc37e82c4f05e762db04b01016e87b64ca99e7313263b44b03dfc053"
+        "b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42"
     );
     let predecessor =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), &ruleset)
@@ -160,8 +160,8 @@ fn standalone_2024_ruleset_tracks_foresight_predecessor() {
     assert_eq!(
         predecessor,
         (
-            "0.1.60",
-            "e12e24aa8f197470e1c8c70aaa4d17c34137ddc31e503f5e8b6c093111328f34"
+            "0.1.61",
+            "5ee00e24fc37e82c4f05e762db04b01016e87b64ca99e7313263b44b03dfc053"
         )
     );
 }

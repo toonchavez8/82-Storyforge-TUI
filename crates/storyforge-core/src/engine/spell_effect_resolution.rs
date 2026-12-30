@@ -212,6 +212,53 @@ pub(super) fn resolve_spell_effect_application_with_damage_override(
                 roll,
             ))
         }
+        SpellEffect::ConditionalByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => {
+            let (hit_points, _) =
+                target_hit_points(state, context.ruleset_catalog, context.target)?;
+            let selected_at_or_below = hit_points <= i32::from(*target_hit_points_at_most);
+            let selected_effect = if selected_at_or_below {
+                at_or_below.as_ref()
+            } else {
+                above.as_ref()
+            };
+            let (application, roll) = resolve_spell_effect_application_with_damage_override(
+                state,
+                context,
+                selected_effect,
+                damage_application,
+                rng,
+            )?;
+            Ok((
+                SpellEffectApplication::ConditionalByTargetHitPoints {
+                    target: context.target,
+                    target_hit_points: hit_points,
+                    threshold: *target_hit_points_at_most,
+                    at_or_below: selected_at_or_below,
+                    application: Box::new(application),
+                },
+                roll,
+            ))
+        }
+        SpellEffect::KillTarget => {
+            if context.target != crate::CombatTarget::Enemy {
+                return Err(
+                    "instant-death effects currently require the primary duel opponent".to_owned(),
+                );
+            }
+            let (hit_points, _) =
+                target_hit_points(state, context.ruleset_catalog, context.target)?;
+            Ok((
+                SpellEffectApplication::TargetKilled {
+                    target: context.target,
+                    previous_hit_points: hit_points,
+                },
+                None,
+            ))
+        }
         SpellEffect::ApplyTemporaryExhaustionCondition {
             condition,
             rounds,

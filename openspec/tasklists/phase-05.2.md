@@ -1233,3 +1233,42 @@ the Windows accessibility snapshot and all 107 terminal transcripts pass.
 Strict Academy, Wands & Wizards, D&D 2014/2024, Wizard campaign, and isolated
 fixture validation report zero warnings or errors. Academy and Wizard doctor
 report `ok`.
+
+## 2024 Wizard Power Word Kill — 2026-12-30
+
+- [x] Add the SRD 5.2.1 level-nine Enchantment spell to both 2024 SRD
+  catalogs and the Wizard grant.
+- [x] Model the 100-HP cutoff as a replay-checked typed effect: at or below
+  100 HP, the primary duel opponent is reduced to zero; above 100 HP, it takes
+  12d12 Psychic damage.
+- [x] Reject zero thresholds and non-primary-opponent instant-death targets.
+  Permanent player-death state is not represented by the current life model.
+- [x] Add deterministic core boundary, replay, and forged-snapshot tests;
+  add cross-pack catalog and Wizard-grant validation.
+- [x] Add level-17 spellbook cast and save/resume coverage for both branches.
+- [x] Register exact standalone `.1.61`, embedded `.1.57`, and campaign
+  `.1.27` predecessors. Save schema 12 is unchanged. Current fingerprints are
+  standalone `b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42`,
+  embedded `fb8591188c6037582272a79e0e057e9be5431fbce5aba15b2b136e1135fd2a83`,
+  and campaign `a2ca6a57d39944a774104a59add2bd144ab1613d08c0ab1d2cc4c6db5cf0412c`.
+  Exact predecessor fingerprints are `.1.61` `5ee00e24fc37e82c4f05e762db04b01016e87b64ca99e7313263b44b03dfc053`,
+  `.1.57` `6d7df35d6c06b88fe8b17fdca9eb9efac6bd5ea95a92786cf4abbb41b9772bc8`,
+  and `.1.27` `97b9bd41466ca5180898a64dd726925ae38cab61ef345931c1552daf0da04964`.
+- [x] Assert exact fingerprints and run both isolated terminal routes. At 100
+  HP, the target was killed and victory recorded. At 101 HP, the seeded 12d12
+  Psychic roll dealt 78 damage, leaving 23 HP; save/resume returned at round 2
+  with the ninth-level slot spent. Both fixture doctors reported `ok`.
+- [x] Finish locked workspace check, strict Clippy, the all-feature workspace
+  suite, and strict pack validations. The Wizard migration gate advances exact
+  predecessor saves through campaign `.1.28`; the TUI suite passes 618 tests
+  with one ignored and all 107 terminal transcripts pass. Academy, Wands &
+  Wizards, both D&D SRDs, and the Wizard campaign validate with zero
+  diagnostics; Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153)
+and [Wizard spell list (page 82)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=82).
+
+The spell's instant-death typed effect is supported for the primary duel
+opponent. The current life model has no permanent player-death state, so a
+player target is rejected without spending the slot. Additional encounter
+targets also remain unsupported by this instant-death effect.

@@ -38,6 +38,21 @@ pub(super) fn apply(
             cast_source,
         )?,
         (
+            SpellEffect::ConditionalByTargetHitPoints { .. },
+            SpellEffectApplication::ConditionalByTargetHitPoints { .. },
+        )
+        | (SpellEffect::KillTarget, SpellEffectApplication::TargetKilled { .. }) => {
+            super::hit_point_effects::apply(
+                state,
+                ruleset_catalog,
+                target,
+                effect,
+                application,
+                damage_application,
+                cast_source,
+            )?;
+        }
+        (
             SpellEffect::ApplyCondition {
                 condition,
                 rounds,

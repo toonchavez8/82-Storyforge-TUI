@@ -274,6 +274,9 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         }
         SpellEffect::ConditionalConditionByTargetHitPoints {
             at_or_below, above, ..
+        }
+        | SpellEffect::ConditionalByTargetHitPoints {
+            at_or_below, above, ..
         } => {
             apply_effect_slot_upcast(at_or_below, effective_level, spell_level);
             apply_effect_slot_upcast(above, effective_level, spell_level);
@@ -321,7 +324,8 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         | SpellEffect::SceneFlag { .. }
         | SpellEffect::PointWandNorth
         | SpellEffect::PriorIncantato
-        | SpellEffect::InterruptHostileSpell { .. } => {}
+        | SpellEffect::InterruptHostileSpell { .. }
+        | SpellEffect::KillTarget => {}
     }
 }
 

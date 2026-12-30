@@ -10,6 +10,7 @@ mod attacks;
 mod conditions;
 mod dispels;
 mod hit_point_conditions;
+mod hit_point_effects;
 mod interruptions;
 mod movement;
 mod resources;
@@ -39,6 +40,10 @@ pub(in crate::engine) fn apply_spell_effect_application(
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the dispatcher routes each typed spell effect to its domain handler"
+)]
 pub(in crate::engine) fn apply_spell_effect_application_with_damage_override(
     state: &mut GameState,
     ruleset_catalog: &RulesetCatalog,
@@ -93,6 +98,8 @@ pub(in crate::engine) fn apply_spell_effect_application_with_damage_override(
         ),
         SpellEffect::ApplyCondition { .. }
         | SpellEffect::ConditionalConditionByTargetHitPoints { .. }
+        | SpellEffect::ConditionalByTargetHitPoints { .. }
+        | SpellEffect::KillTarget
         | SpellEffect::RemoveCondition { .. }
         | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
         | SpellEffect::AddExhaustion { .. }

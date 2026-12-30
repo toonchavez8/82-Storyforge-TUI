@@ -40,6 +40,9 @@ mod hideous_laughter_tests;
 mod longstrider_tests;
 mod magic_profiles;
 #[cfg(test)]
+#[path = "ruleset/power_word_kill_tests.rs"]
+mod power_word_kill_tests;
+#[cfg(test)]
 #[path = "ruleset/power_word_stun_tests.rs"]
 mod power_word_stun_tests;
 mod profiles;

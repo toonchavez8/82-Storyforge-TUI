@@ -230,6 +230,26 @@ pub enum SpellEffectApplication {
         /// Condition change produced by the selected branch.
         application: Box<SpellEffectApplication>,
     },
+    /// A spell branch selected from the target's current HP before application.
+    ConditionalByTargetHitPoints {
+        /// Combatant whose current HP selected the effect branch.
+        target: CombatTarget,
+        /// Current target HP at the time the branch was selected.
+        target_hit_points: i32,
+        /// Highest target HP that selects the at-or-below branch.
+        threshold: u16,
+        /// Whether current HP selected the at-or-below branch.
+        at_or_below: bool,
+        /// Application produced by the selected branch.
+        application: Box<SpellEffectApplication>,
+    },
+    /// A supported duel opponent was reduced to zero HP by a spell.
+    TargetKilled {
+        /// Combatant affected by the spell.
+        target: CombatTarget,
+        /// Target HP before the effect.
+        previous_hit_points: i32,
+    },
     /// A simple timed condition changed in the persistent world timeline.
     WorldConditionsChanged {
         /// Character or combatant whose condition list changed.

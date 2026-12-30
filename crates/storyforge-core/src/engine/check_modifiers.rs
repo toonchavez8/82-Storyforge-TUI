@@ -37,6 +37,9 @@ pub(super) fn effects_apply_condition_tag_filter(
         }
         SpellEffect::ConditionalConditionByTargetHitPoints {
             at_or_below, above, ..
+        }
+        | SpellEffect::ConditionalByTargetHitPoints {
+            at_or_below, above, ..
         } => {
             effects_apply_condition_tag_filter(
                 std::slice::from_ref(at_or_below.as_ref()),
@@ -101,6 +104,7 @@ pub(super) fn effects_apply_condition_tag_filter(
         | SpellEffect::CreateCombatArea { .. }
         | SpellEffect::PointWandNorth
         | SpellEffect::InterruptHostileSpell { .. }
+        | SpellEffect::KillTarget
         | SpellEffect::PriorIncantato => false,
     })
 }

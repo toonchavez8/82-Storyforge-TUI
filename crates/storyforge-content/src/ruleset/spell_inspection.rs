@@ -43,6 +43,9 @@ pub(super) fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<
             }
             SpellEffect::ConditionalConditionByTargetHitPoints {
                 at_or_below, above, ..
+            }
+            | SpellEffect::ConditionalByTargetHitPoints {
+                at_or_below, above, ..
             } => {
                 spell_effect_condition_ids(std::slice::from_ref(at_or_below.as_ref()), ids);
                 spell_effect_condition_ids(std::slice::from_ref(above.as_ref()), ids);
@@ -94,7 +97,8 @@ pub(super) fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<
             | SpellEffect::CreateCombatArea { .. }
             | SpellEffect::PointWandNorth
             | SpellEffect::PriorIncantato
-            | SpellEffect::Stabilize => {}
+            | SpellEffect::Stabilize
+            | SpellEffect::KillTarget => {}
         }
     }
 }
@@ -139,6 +143,9 @@ pub(super) fn spell_effect_condition_tags(
                 spell_effect_condition_tags(std::slice::from_ref(effect.as_ref()), tags);
             }
             SpellEffect::ConditionalConditionByTargetHitPoints {
+                at_or_below, above, ..
+            }
+            | SpellEffect::ConditionalByTargetHitPoints {
                 at_or_below, above, ..
             } => {
                 spell_effect_condition_tags(std::slice::from_ref(at_or_below.as_ref()), tags);
@@ -196,6 +203,9 @@ pub(super) fn spell_effect_automatic_success_feature_ids(
             }
             SpellEffect::ConditionalConditionByTargetHitPoints {
                 at_or_below, above, ..
+            }
+            | SpellEffect::ConditionalByTargetHitPoints {
+                at_or_below, above, ..
             } => {
                 spell_effect_automatic_success_feature_ids(
                     std::slice::from_ref(at_or_below.as_ref()),
@@ -229,7 +239,8 @@ pub(super) fn spell_effect_automatic_success_feature_ids(
             | SpellEffect::CreateCombatArea { .. }
             | SpellEffect::PointWandNorth
             | SpellEffect::PriorIncantato
-            | SpellEffect::Stabilize => {}
+            | SpellEffect::Stabilize
+            | SpellEffect::KillTarget => {}
         }
     }
 }
@@ -273,6 +284,9 @@ pub(super) fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<Co
             }
             SpellEffect::ConditionalConditionByTargetHitPoints {
                 at_or_below, above, ..
+            }
+            | SpellEffect::ConditionalByTargetHitPoints {
+                at_or_below, above, ..
             } => {
                 spell_effect_ability_ids(std::slice::from_ref(at_or_below.as_ref()), ids);
                 spell_effect_ability_ids(std::slice::from_ref(above.as_ref()), ids);
@@ -304,7 +318,8 @@ pub(super) fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<Co
             | SpellEffect::CreateCombatArea { .. }
             | SpellEffect::PointWandNorth
             | SpellEffect::PriorIncantato
-            | SpellEffect::Stabilize => {}
+            | SpellEffect::Stabilize
+            | SpellEffect::KillTarget => {}
         }
     }
 }

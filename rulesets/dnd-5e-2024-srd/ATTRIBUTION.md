@@ -50,3 +50,9 @@ save at the end of each target turn; above the threshold it sets Speed to 0
 through the target's response. The application records the HP snapshot and
 selected branch for replay. The catalog includes the Stunned rules glossary
 effects from page 189. Page 81 lists the spell for Wizards.
+
+Power Word Kill on page 153 checks current Hit Points against 100. At or below
+the threshold it kills the primary duel opponent; above it, the opponent takes
+12d12 Psychic damage. The current life model does not represent permanent
+player death, so this spell's instant-death effect currently supports the
+primary duel opponent only. Page 81 lists the spell for Wizards.

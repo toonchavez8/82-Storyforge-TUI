@@ -283,6 +283,25 @@ pub enum SpellEffect {
         /// Condition applied when current target HP exceeds the threshold.
         above: Box<SpellEffect>,
     },
+    /// Select one typed spell effect using the target's current hit points.
+    ///
+    /// The selected branch and HP snapshot are recorded for deterministic
+    /// event replay. This broader branch supports effects such as Power Word
+    /// Kill, where the result is a defeat or damage rather than a condition.
+    ConditionalByTargetHitPoints {
+        /// Highest current target HP that selects `at_or_below`.
+        target_hit_points_at_most: u16,
+        /// Effect applied when current target HP is at or below the threshold.
+        at_or_below: Box<SpellEffect>,
+        /// Effect applied when current target HP exceeds the threshold.
+        above: Box<SpellEffect>,
+    },
+    /// Reduce a supported duel opponent to zero HP as a spell effect.
+    ///
+    /// The current campaign death model can resolve this for the primary duel
+    /// opponent. It rejects other targets until their permanent death states
+    /// are represented by the game state.
+    KillTarget,
     /// Apply a save-ended condition that temporarily imposes exhaustion.
     ///
     /// The target's prior level is retained so the temporary effect can end

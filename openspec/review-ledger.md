@@ -4366,3 +4366,22 @@ passes 612 unit tests and all 107 terminal transcripts, including the Windows
 accessibility snapshot. Strict Academy, Wands & Wizards, D&D 2014/2024, and
 Wizard campaign validation report zero warnings or errors; Academy and Wizard
 doctor report `ok`.
+
+## Phase 5.2 Power Word Kill — 2026-12-30
+
+Added the 2024 Wizard's SRD 5.2.1 Power Word Kill to both 2024 SRD catalogs and
+the Wizard grant. Replay-checked typed effects use the target's recorded HP to
+kill the primary duel opponent at 100 HP or below, or apply 12d12 Psychic
+damage above 100 HP. Unsupported player and additional-opponent kill targets
+are rejected without spending a slot. Exact standalone `.1.61`, embedded
+`.1.57`, and Wizard campaign `.1.27` predecessors migrate to `.1.62`, `.1.58`,
+and `.1.28`; the campaign version migration gate was extended to advance saves
+from `.1.27`.
+
+Focused content, replay, terminal cast, both threshold branches, exact
+migration, and save/resume tests pass. `cargo fmt --all`, locked workspace
+check, strict all-target/all-feature Clippy, and the full all-feature workspace
+suite pass. The TUI suite passes 618 tests with one ignored; all 107 terminal
+transcripts pass, including the Windows accessibility snapshot. Strict
+Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
+zero warnings or errors; Academy and Wizard doctor report `ok`.
