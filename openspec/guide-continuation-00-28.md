@@ -1701,3 +1701,21 @@ disguise, resumes the save, and opens Memories. A focused 80x24 inspection
 from the authored disguise-study checkpoint resolved Investigation 9 vs DC 10
 as unrecognized; after quit and resume, the same result and event time remained
 in Memories. Autonomous inspections and persistent NPC knowledge remain open.
+
+## Shared-clock simulation and rumor split — 2026-12-30
+
+The simulation facade now keeps its established `simulation::*` paths while
+schedule, calendar, restock, living-world, boundary, and error code live in
+focused modules. Rumor definitions and saved knowledge, deterministic
+transmission planning, and replay validation are also separate. Event variants
+and serialized fields did not change, and no save migration or content version
+was needed.
+
+Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite pass (2,043 passed, three ignored). All 108 terminal transcript
+playthroughs pass, including the living-world wait/resume route. Strict Academy,
+W&W, D&D 2014 and 2024 ruleset, and Wizard campaign validation report zero
+diagnostics; Academy doctor reports `ok`. See the
+[maintainability ledger](maintainability-modularization.md) for the module
+map. Additional edition-specific rules work waits for the user's source
+materials; source-independent guide work continues.

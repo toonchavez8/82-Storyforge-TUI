@@ -1413,3 +1413,21 @@ Academy doctor reports `ok`. The interactive 80x24 route resolved the choice
 as Intelligence 18 +2 = 20 vs DC 12, then quit and resumed into the same
 Memories entry. No external D&D rules material was used; edition-specific work
 waits for the sources the user will provide.
+
+## Continuation update — 2026-12-30: shared-clock simulation
+
+Schedule resolution, calendar occurrences, restock rules, living-world
+transitions, boundary ordering, and shared errors now have named modules under
+`storyforge-core/src/simulation/`. The existing facade retains public
+`simulation::*` imports and keeps the grouped simulation tests. Rumor
+definitions and saved knowledge, deterministic planning, and event replay now
+live in `simulation/rumors/` behind the existing `Rumor*` re-exports.
+
+The event variants, serde fields, save shapes, content versions, and save
+schema remain unchanged. Formatting, locked check, strict Clippy, and the
+all-feature workspace suite pass (2,043 passed, three ignored; 637 TUI unit
+tests and 108 terminal transcripts). Strict Academy, W&W, D&D 2014/2024
+ruleset, and Wizard campaign validation pass with zero diagnostics; Academy
+doctor reports `ok`. The living-world wait/resume transcript passes. This
+source-independent architecture slice uses no external D&D rules material.
+The broader guide sequence and workspace file audit remain open.

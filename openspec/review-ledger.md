@@ -4732,3 +4732,19 @@ interactive 80x24 route resolved the choice as Intelligence 18 +2 = 20 vs DC
 12, then quit and resumed into the same Memories entry. No external D&D rules
 material was used; edition-specific work waits for the sources the user will
 provide.
+
+## Shared-clock simulation modularization — 2026-12-30
+
+Moved schedule, calendar, restock, living-world, boundary, and error
+responsibilities from the simulation root into named modules. The root keeps
+the existing public imports and grouped simulation tests. The 787-line rumor
+file now has separate model, deterministic-planning, and replay modules, with
+its `Rumor*` facade and tests retained.
+
+No public path, event payload, serialized field, content version, or save
+schema changed. `cargo fmt --all --check`, locked workspace check, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked` pass (2,043 passed, three ignored; 637 TUI unit tests and 108
+terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset, and Wizard
+campaign validation report zero warnings and errors. Academy doctor reports
+`ok`; the living-world wait/resume transcript passes.

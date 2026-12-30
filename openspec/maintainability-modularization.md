@@ -42,6 +42,11 @@ documentation.
   validation and runtime transition planning, preserving public re-exports.
 - [ ] Continue reviewing large production files across all crates and split
   where distinct responsibilities benefit from named modules.
+- [x] Split the shared-clock simulation root into schedule, calendar, restock,
+  living-world, and boundary modules while preserving public imports and saved
+  data shapes.
+- [x] Separate rumor models, deterministic transmission planning, and event
+  replay while preserving the existing `Rumor*` imports.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -111,6 +116,7 @@ where ownership is clear.
 | Core `character_model.rs` | Character sources, derived values, formulas and grants |
 | Core `companion_world.rs` | Goals, downtime assignments, commands and replay |
 | Core `campaign_progress.rs` | Arc, pressure, decision and saved progress models; validation and runtime transitions now live in `campaign_progress/rules.rs` |
+| Core `simulation.rs` | Stable facade; schedule, calendar, restock, living-world, boundary, and rumor model/planning/replay responsibilities live in named children |
 | TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
@@ -506,3 +512,25 @@ save-schema change. The line-oriented terminal transcript and interactive
 80x24 route exercise the authored Arrival check, quit, resume, and verify
 Memories. The full all-feature suite passes with 2,043 tests and three ignored,
 including all 108 terminal transcripts, and strict Clippy passes.
+
+## Shared-clock simulation split — 2026-12-30
+
+`simulation.rs` now re-exports its established public types and keeps the
+existing grouped simulation tests. Schedule resolution, calendar occurrences,
+restock policy, living-world transitions, boundary ordering, and simulation
+errors live in focused children under `simulation/`. Existing resource and
+rumor code stays behind the same facade.
+
+The 787-line rumor module also had separate model, planning, and replay
+responsibilities. `simulation/rumors/model.rs` owns authored definitions and
+saved knowledge, `planning.rs` owns deterministic hearing and transmission
+plans, and `replay.rs` validates knowledge events. `rumors.rs` retains the
+existing `Rumor*` re-exports and grouped tests.
+
+The public paths, event variants, serde fields, and saved living-world shapes
+are unchanged; no migration or content version changed. Formatting, locked
+workspace check, strict all-target/all-feature Clippy, and all-feature tests
+pass (2,043 passed, three ignored; 637 TUI unit tests and 108 terminal
+transcripts). Strict Academy, W&W, D&D 2014 and 2024 ruleset, and Wizard
+campaign validation report zero diagnostics. Academy doctor reports `ok`.
+The living-world wait/resume terminal transcript passed.
