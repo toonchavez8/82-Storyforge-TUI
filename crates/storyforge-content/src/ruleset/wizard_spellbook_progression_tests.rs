@@ -284,7 +284,7 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 41);
+        assert_eq!(leveled, 44);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
@@ -314,14 +314,14 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
                 .filter(|spell| spell.level > 0 && spell.level <= level)
                 .count()
         };
-        assert_eq!(eligible_through(max_level(level_twelve)), 34);
-        assert_eq!(eligible_through(max_level(level_thirteen)), 35);
-        assert_eq!(eligible_through(max_level(level_fourteen)), 35);
-        assert_eq!(eligible_through(max_level(level_fifteen)), 38);
-        assert_eq!(eligible_through(max_level(level_sixteen)), 38);
-        assert_eq!(eligible_through(max_level(level_seventeen)), 41);
-        assert_eq!(eligible_through(max_level(level_eighteen)), 41);
-        assert_eq!(eligible_through(max_level(level_twenty)), 41);
+        assert_eq!(eligible_through(max_level(level_twelve)), 37);
+        assert_eq!(eligible_through(max_level(level_thirteen)), 38);
+        assert_eq!(eligible_through(max_level(level_fourteen)), 38);
+        assert_eq!(eligible_through(max_level(level_fifteen)), 41);
+        assert_eq!(eligible_through(max_level(level_sixteen)), 41);
+        assert_eq!(eligible_through(max_level(level_seventeen)), 44);
+        assert_eq!(eligible_through(max_level(level_eighteen)), 44);
+        assert_eq!(eligible_through(max_level(level_twenty)), 44);
     }
 }
 

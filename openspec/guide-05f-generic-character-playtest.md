@@ -641,3 +641,43 @@ cargo test -p storyforge-tui disguise_self_casts_edits_appearance_and_resumes --
 
 Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
+
+## 2024 Wizard Charm and Phantasmal Killer terminal route
+
+Prepare each isolated level-fifteen Wizard copy. These test fixtures set the
+Practice Echo's Wisdom save modifier to `-128`, so the recorded save fails; the
+Charm spells still roll with Advantage because the Echo is fighting the caster.
+
+```powershell
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell CharmPerson -Destination target/2024-wizard-charm-person
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell CharmMonster -Destination target/2024-wizard-charm-monster
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell PhantasmalKiller -Destination target/2024-wizard-phantasmal-killer
+cargo run -p storyforge-tui -- validate --pack target/2024-wizard-charm-person --strict
+cargo run -p storyforge-tui -- doctor --pack target/2024-wizard-charm-person
+cargo run -p storyforge-tui -- play --pack target/2024-wizard-charm-person
+```
+
+Use the same validate, doctor, and play commands for the other two fixture
+directories. In each terminal, open the spellbook with `p`, select the spell,
+and cast with `z` then Enter. Charm Person accepts only a visible Humanoid;
+Charm Monster accepts any visible creature. Check the Charm save shows
+Advantage, then confirm the failed save applies Charmed and suppresses the
+opponent's hostile response. Quit and reopen the same copy. The Charmed
+condition remains active, and damaging the target ends it in the duel.
+
+Phantasmal Killer should deal 4d10 Psychic damage on the failed initial Wisdom
+save and apply Frightened with attack Disadvantage. At the end of the target's
+turn, check that the Wisdom save repeats. The current duel does not deal the
+spell's repeat-save damage, apply ability-check Disadvantage, or restrict
+movement away from the caster. Those limits are listed in the spell summary.
+Quit and reopen the copy to check the save-ended condition resumes.
+
+```powershell
+cargo test -p storyforge-content charm_phantasmal_killer --locked
+cargo test -p storyforge-core fighting_opponents_have_advantage_only_against_configured_spells --locked
+cargo test -p storyforge-tui srd_2024_charm_phantasmal_killer --locked
+```
+
+Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
+[Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),
+and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).

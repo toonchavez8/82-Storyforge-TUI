@@ -32,6 +32,10 @@ pub struct SpellCasting {
     /// Additional creature kinds that roll this spell's saves with Disadvantage.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub save_disadvantage_for_kinds: Vec<crate::DuelCreatureKind>,
+    /// Whether an opponent fighting the caster has Advantage on saves against
+    /// this spell. Combat targets other than the player are opponents here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub save_advantage_if_target_fighting_caster: bool,
     /// Whether this cantrip may consume a higher-level slot to gain its
     /// configured slot scaling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -75,6 +79,7 @@ impl Default for SpellCasting {
             touch_range: false,
             save_disadvantage_for: None,
             save_disadvantage_for_kinds: Vec::new(),
+            save_advantage_if_target_fighting_caster: false,
             cantrip_slot_upcast: false,
             concentration: false,
             concentration_required_through_slot_level: None,

@@ -1212,3 +1212,35 @@ three rulesets; Academy and Wizard doctor report `ok`.
 
 Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
+
+## Phase 5.2 Wizard Charm and Phantasmal Killer — 2026-12-30
+
+Charm Person, Charm Monster, and Phantasmal Killer are now present in both
+2024 SRD catalogs and the Wizard grant. Charm Person is offered at character
+creation and as level-one Spell Mastery. Charm spells use Wisdom saves, give
+fighting targets Advantage, scale to extra targets, and suppress a charmed
+opponent's hostile response. Phantasmal Killer applies initial 4d10 Psychic
+damage (half on a successful save) and a Frightened condition that imposes
+attack Disadvantage and repeats its Wisdom save at the end of the target's
+turn. The packs describe unsupported social charm behavior and the remaining
+Phantasmal Killer repeat-save, check, and movement effects.
+
+Standalone `.1.65`, embedded Wizard `.1.61`, and campaign `.1.31` register
+exact `.1.64`, `.1.60`, and `.1.30` predecessors. Current fingerprints are
+standalone `3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525`,
+embedded `ee2e6bd62eb838f4d7f672a3949cf76e2fe2667eb0f071ec55bf452cf1eef0e5`,
+and campaign `0a75f0352cbfbed69979c86f187492ad7c9b9584de34044688c325d2cf80fc3b`.
+Schema 12 is unchanged. The exact predecessor fingerprints are standalone
+`b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1`, embedded
+`3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57`, and
+campaign `33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60`.
+
+The catalog contains five cantrips and 44 leveled spells. Eligibility at
+levels 12–20 is 37, 38, 38, 41, 41, 44, 44, 44, and 44. Focused content, core,
+TUI cast/save-resume, and migration tests pass. Full workspace tests, formatting,
+locked check, and strict Clippy pass; 624 TUI tests and all 107 terminal
+transcripts pass, including the Windows accessibility snapshot. All 12
+campaigns and three rulesets validate strictly with zero diagnostics. Academy,
+Wizard, and the three isolated spell fixture doctors report `ok`. Run the
+manual three-spell route in the guide before treating the interactive route and
+natural sequential level-one-to-twenty progression as complete.

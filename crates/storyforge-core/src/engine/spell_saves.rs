@@ -412,6 +412,12 @@ pub(super) fn spell_saving_throw_roll_mode(
         context.target,
         Some(&context.resolution.spell),
     );
+    factors.advantage |= spell_save_advantage_if_target_fighting_caster(
+        state,
+        context.ruleset_catalog,
+        &context.resolution.spell,
+        context.target,
+    );
     factors.mode(spell_save_disadvantage_for_target(
         state,
         context.ruleset_catalog,
@@ -525,6 +531,26 @@ pub(super) fn spell_save_disadvantage_for_target(
                         .contains(&kind)
             })
         })
+}
+
+pub(super) fn spell_save_advantage_if_target_fighting_caster(
+    state: &GameState,
+    catalog: &RulesetCatalog,
+    spell: &ContentId,
+    target: CombatTarget,
+) -> bool {
+    if !matches!(
+        target,
+        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+    ) || state.combat.is_none()
+    {
+        return false;
+    }
+    catalog
+        .spells
+        .iter()
+        .find(|definition| &definition.id == spell)
+        .is_some_and(|definition| definition.casting.save_advantage_if_target_fighting_caster)
 }
 
 pub(super) struct SavingThrowRollFactors {

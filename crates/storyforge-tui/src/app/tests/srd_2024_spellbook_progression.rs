@@ -93,7 +93,13 @@ pub(super) fn level_fifteen_fixture_spell_with_target_hp(
             .enemy_saving_throw_modifiers
             .insert(ContentId::new(ability).expect("valid ability ID"), i8::MIN);
     }
-    if replacement == "srd2024.spell.hideous-laughter" {
+    if matches!(
+        replacement,
+        "srd2024.spell.hideous-laughter"
+            | "srd2024.spell.charm-person"
+            | "srd2024.spell.charm-monster"
+            | "srd2024.spell.phantasmal-killer"
+    ) {
         combat.setup.enemy_saving_throw_modifiers.insert(
             ContentId::new("core.ability.wisdom").expect("valid ability ID"),
             i8::MIN,
@@ -276,7 +282,10 @@ fn prepare_level_twelve_wizard(app: &mut App, campaign: LoadedCampaign) {
                     && spell.id.as_str() != "srd2024.spell.blindness-deafness"
                     && spell.id.as_str() != "srd2024.spell.hideous-laughter"
                     && spell.id.as_str() != "srd2024.spell.web"
-                    && spell.id.as_str() != "srd2024.spell.disguise-self")
+                    && spell.id.as_str() != "srd2024.spell.disguise-self"
+                    && spell.id.as_str() != "srd2024.spell.charm-person"
+                    && spell.id.as_str() != "srd2024.spell.charm-monster"
+                    && spell.id.as_str() != "srd2024.spell.phantasmal-killer")
         })
         .map(|spell| spell.id.clone())
         .collect::<Vec<_>>();
@@ -360,11 +369,14 @@ fn level_thirteen_chooser_offers_all_choices_for_two_distinct_spells() {
         available,
         [
             "srd2024.spell.blindness-deafness".to_owned(),
+            "srd2024.spell.charm-monster".to_owned(),
+            "srd2024.spell.charm-person".to_owned(),
             "srd2024.spell.circle-of-death".to_owned(),
             "srd2024.spell.disguise-self".to_owned(),
             "srd2024.spell.finger-of-death".to_owned(),
             "srd2024.spell.greater-invisibility".to_owned(),
             "srd2024.spell.hideous-laughter".to_owned(),
+            "srd2024.spell.phantasmal-killer".to_owned(),
             "srd2024.spell.web".to_owned()
         ]
     );

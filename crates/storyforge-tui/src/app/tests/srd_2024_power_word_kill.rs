@@ -18,10 +18,10 @@ fn current_2024_wizard_release_registers_exact_predecessors() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let standalone =
         storyforge_content::load_ruleset(&standalone_path).expect("the standalone 2024 SRD loads");
-    assert_eq!(standalone.manifest.version, "0.1.64");
+    assert_eq!(standalone.manifest.version, "0.1.65");
     assert_eq!(
         standalone.fingerprint,
-        "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1"
+        "3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525"
     );
     let standalone_predecessor =
         super::super::previous_srd_fingerprints(standalone.manifest.id.as_str(), &standalone)
@@ -32,23 +32,23 @@ fn current_2024_wizard_release_registers_exact_predecessors() {
     assert_eq!(
         standalone_predecessor,
         (
-            "0.1.63",
-            "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86"
+            "0.1.64",
+            "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1"
         )
     );
 
     let campaign_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let campaign = load_campaign(&campaign_path).expect("the Wizard campaign loads");
-    assert_eq!(campaign.manifest.version, "0.1.30");
+    assert_eq!(campaign.manifest.version, "0.1.31");
     assert_eq!(
         campaign.fingerprint,
-        "33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60"
+        "0a75f0352cbfbed69979c86f187492ad7c9b9584de34044688c325d2cf80fc3b"
     );
-    assert_eq!(campaign.ruleset.manifest.version, "0.1.60");
+    assert_eq!(campaign.ruleset.manifest.version, "0.1.61");
     assert_eq!(
         campaign.ruleset.fingerprint,
-        "3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57"
+        "ee2e6bd62eb838f4d7f672a3949cf76e2fe2667eb0f071ec55bf452cf1eef0e5"
     );
     let embedded_predecessor = super::super::previous_srd_fingerprints(
         campaign.ruleset.manifest.id.as_str(),
@@ -61,13 +61,13 @@ fn current_2024_wizard_release_registers_exact_predecessors() {
     assert_eq!(
         embedded_predecessor,
         (
-            "0.1.59",
-            "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe"
+            "0.1.60",
+            "3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57"
         )
     );
     assert_eq!(
         super::super::previous_srd_campaign_fingerprint(&campaign, embedded_predecessor.1,),
-        "a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca"
+        "33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60"
     );
 }
 

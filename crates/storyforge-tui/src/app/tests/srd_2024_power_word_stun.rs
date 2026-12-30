@@ -16,18 +16,18 @@ fn standalone_2024_srd_release_accepts_exact_predecessor() {
     let ruleset_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let ruleset =
         storyforge_content::load_ruleset(&ruleset_path).expect("the standalone 2024 SRD loads");
-    assert_eq!(ruleset.manifest.version, "0.1.64");
+    assert_eq!(ruleset.manifest.version, "0.1.65");
     assert_eq!(
         ruleset.fingerprint,
-        "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1"
+        "3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525"
     );
     let previous = super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), &ruleset)
         .expect("the standalone release has exact migration history");
     assert_eq!(
         previous.last(),
         Some(&(
-            "0.1.63",
-            "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86"
+            "0.1.64",
+            "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1"
         ))
     );
 }

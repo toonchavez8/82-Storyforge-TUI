@@ -67,3 +67,14 @@ Mind Blank on page 149 models 24-hour immunity to Psychic damage and the
 Charmed condition. The engine does not resolve mental detection, emotion or
 thought reading, remote observation, or control protections. Page 81 lists the
 spell for Wizards.
+
+Charm Person and Charm Monster on page 114 model the Wisdom save, Advantage
+when a target is fighting the caster or allies, one-hour Charmed condition,
+and additional targets from higher slots. The duel suppresses the charmed
+opponent's hostile response and ends the condition when the player harms it;
+Friendly social behavior and later recognition are not modeled. Phantasmal
+Killer on page 152 models its initial 4d10 Psychic damage, half damage on a
+successful save, Frightened condition, attack Disadvantage, and repeated
+end-of-turn Wisdom save. Repeat-save damage, ability-check Disadvantage, and
+fear-based movement limits are not represented. Page 80 lists these spells for
+Wizards.

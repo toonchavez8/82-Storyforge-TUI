@@ -20,6 +20,9 @@ use crate::{ContentError, Diagnostic, Severity, loader::fingerprint_sources};
 #[path = "ruleset/blindness_deafness_tests.rs"]
 mod blindness_deafness_tests;
 mod character_catalog;
+#[cfg(test)]
+#[path = "ruleset/charm_phantasmal_killer_tests.rs"]
+mod charm_phantasmal_killer_tests;
 mod conditions;
 mod effects;
 mod formulas;

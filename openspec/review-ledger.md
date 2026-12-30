@@ -4438,3 +4438,41 @@ rulesets. Academy and Wizard doctor report `ok`.
 
 Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
+
+## 2024 Wizard Charm and Phantasmal Killer — 2026-12-30
+
+Added Charm Person, Charm Monster, and Phantasmal Killer to the standalone and
+embedded 2024 SRD catalogs and Wizard spell grant. Charm Person is also in
+starting spellbook and Spell Mastery choices. Charm spells apply the typed
+Charmed condition and gain save Advantage against a fighting target; the duel
+suppresses the charmed opponent's hostile response. Phantasmal Killer resolves
+its initial 4d10 Psychic damage, successful-save half damage, and a Frightened
+condition with attack Disadvantage and repeated end-of-turn Wisdom saves.
+Friendly charm behavior, recognition, repeat-save damage, ability-check
+Disadvantage, and fear movement limits remain unsupported and are documented.
+
+Standalone `.1.65`, embedded `.1.61`, and campaign `.1.31` accept the exact
+`.1.64`, `.1.60`, and `.1.30` predecessors. Current fingerprints are standalone
+`3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525`, embedded
+`ee2e6bd62eb838f4d7f672a3949cf76e2fe2667eb0f071ec55bf452cf1eef0e5`, and
+campaign `0a75f0352cbfbed69979c86f187492ad7c9b9584de34044688c325d2cf80fc3b`.
+The exact predecessor fingerprints are standalone
+`b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1`, embedded
+`3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57`, and
+campaign `33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60`.
+Save schema 12 is unchanged. The grant has 44 leveled spells with 37, 38, 38,
+41, 41, 44, 44, 44, and 44 tier-eligible spells at levels 12–20.
+
+Focused content, core Advantage, TUI cast/save-resume, and exact migration
+tests pass. The all-feature workspace suite passes; the TUI suite has 624
+passing tests and one ignored test, and all 107 terminal transcripts pass,
+including the Windows accessibility snapshot. Strict validation reports zero
+diagnostics for all 12 campaigns and all three rulesets. Academy and Wizard
+doctor report `ok`; each isolated spell fixture validates with zero diagnostics
+and passes doctor. The interactive three-spell route and natural sequential
+level-one-to-twenty spellbook acceptance remain open and are documented in the
+guide.
+
+Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
+[Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),
+and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).

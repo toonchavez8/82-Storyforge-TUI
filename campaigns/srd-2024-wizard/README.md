@@ -406,7 +406,7 @@ cargo run -p storyforge-tui -- play --pack target/2024-wizard-circle-of-death-pl
 
 The script also accepts `ChillTouch`, `Disintegrate`, `FingerOfDeath`,
 `Sunbeam`, `GreaterInvisibility`, `BlindnessDeafness`, `HideousLaughter`, and
-`DisguiseSelf`. For Disguise Self, cast on yourself, press `L` in the story
+`DisguiseSelf`, `CharmPerson`, `CharmMonster`, and `PhantasmalKiller`. For Disguise Self, cast on yourself, press `L` in the story
 view, and describe the appearance; the description and condition persist on
 resume. Authored observers can investigate against the saved spell DC. The
 source's touch and physical inspection interaction is not modeled.
@@ -439,7 +439,7 @@ spent slot after resume. This route demonstrates the level-thirteen choices
 and individual casts. Blindness/Deafness resumes with 9 rounds of Blinded
 remaining after the Echo's repeat save. Hideous Laughter failed the Echo's
 Wisdom save and end-of-turn repeat save, spent a first-level slot, and resumed
-in round 2 at 15 feet with the condition active. The grant now has 41 leveled
-spells. Tier eligibility at levels 12–17 is 34, 35, 35, 38, 38, and 41. Level
-18 has enough choices for its 40 known spells; level 20 remains three choices
-short of its 44-spell progression row.
+in round 2 at 15 feet with the condition active. The grant now has 44 leveled spells. Tier eligibility at levels 12–20 is 37, 38, 38, 41, 41, 44, 44, 44, and 44. The catalog has enough choices for both capstone counts, but natural level-by-level learning and capstone save/resume acceptance remain open.
+Charm Person and Charm Monster model a Wisdom save, Advantage for targets fighting the caster or allies, the one-hour Charmed condition, and higher-slot targets. The duel suppresses hostile responses and ends the condition when the player harms the target. Friendly behavior, later recognition, and ally-caused harm are outside the current model. Phantasmal Killer models initial 4d10 Psychic damage, half damage on a successful save, Frightened, attack Disadvantage, and a repeated end-of-turn Wisdom save. Repeat-save damage, ability-check Disadvantage, and fear-based movement limits are not modeled.
+
+Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114), [Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152), and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).

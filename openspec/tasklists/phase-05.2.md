@@ -725,14 +725,12 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog now contains 43 spells: five cantrips and 38
-leveled spells. Spell choices must fit the highest slot level available to the
-Wizard. Level 12 requires 28 leveled spells and has 33 eligible choices
-through level 6. Level 13 requires 30 and has 34 choices through level 7.
-Level 14 requires 32 and has 34 choices through level 7. Level 15 requires 34
-and has 36 choices through level 8. Level 16 requires 36 and has 36 choices
-through level 8. Level 17 requires 38 and has 38 choices through level 9.
-Levels 18 and 20 require 40 and 44, leaving gaps of two and six choices.
+The current 2024 Wizard grant contains five cantrips and 44 leveled spells.
+Spell choices must fit the highest slot level available to the Wizard. Eligible
+leveled spell counts at levels 12–20 are 37, 38, 38, 41, 41, 44, 44, 44, and
+44. The catalog now has enough distinct tier-eligible choices for the level-18
+and level-20 known-spell totals, but the natural level-by-level chooser path
+and capstone save/resume acceptance remain open.
 
 #### 2024 Wizard level 13 spellbook choices — 2026-12-29
 
@@ -1351,3 +1349,43 @@ for its 40 spells known; level 20 remains three eligible choices short.
 
 Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
+
+## 2024 Wizard Charm and Phantasmal Killer — 2026-12-30
+
+- [x] Add Charm Person, Charm Monster, and Phantasmal Killer to both 2024 SRD
+  catalogs and the Wizard grant. Add Charm Person to the starting spellbook
+  choices and level-one Spell Mastery choices.
+- [x] Model Charm's Wisdom save, fighting-target save Advantage, one-hour
+  Charmed condition, extra targets from higher slots, and the duel's hostile
+  response suppression. Friendly social behavior, recognition, and ally-caused
+  harm to the target remain outside the duel model.
+- [x] Model Phantasmal Killer's initial 4d10 Psychic damage, half damage on a
+  successful save, Frightened condition, attack Disadvantage, and repeated
+  end-of-turn Wisdom save. Repeat-save damage, ability-check Disadvantage, and
+  fear-based movement limits remain unsupported and are stated in the spell
+  description.
+- [x] Add cross-pack source-backed tests and terminal casts with save/resume
+  coverage. The spellbook pool has 44 leveled spells; eligible totals at levels
+  12–20 are 37, 38, 38, 41, 41, 44, 44, 44, and 44. Keep natural sequential
+  spell choice and capstone acceptance open until a full progression playthrough
+  demonstrates it.
+- [x] Register exact standalone `.1.64`, embedded `.1.60`, and campaign `.1.30`
+  predecessor fingerprints for `.1.65`, `.1.61`, and `.1.31`, with save schema
+  12 unchanged. Current fingerprints are standalone
+  `3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525`, embedded
+  `ee2e6bd62eb838f4d7f672a3949cf76e2fe2667eb0f071ec55bf452cf1eef0e5`, and
+  campaign `0a75f0352cbfbed69979c86f187492ad7c9b9584de34044688c325d2cf80fc3b`.
+  Exact predecessor fingerprints are standalone
+  `b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1`, embedded
+  `3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57`, and
+  campaign `33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60`.
+- [x] Finish formatting, locked workspace check, strict all-target/all-feature
+  Clippy, and the full all-feature workspace suite. The TUI suite passes 624
+  tests with one ignored; all 107 terminal transcripts pass, including the
+  Windows accessibility snapshot. Strict validation reports zero diagnostics
+  for all 12 campaigns and all three rulesets. Academy and Wizard doctor report
+  `ok`; the three isolated spell fixtures validate and pass doctor.
+
+Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
+[Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),
+and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).

@@ -13,7 +13,10 @@ param(
         "Web",
         "Foresight",
         "MindBlank",
-        "DisguiseSelf"
+        "DisguiseSelf",
+        "CharmPerson",
+        "CharmMonster",
+        "PhantasmalKiller"
     )]
     [string]$Spell = "FingerOfDeath",
     [ValidateRange(1, 10000)]
@@ -40,6 +43,9 @@ $spellId = switch ($Spell) {
     "Foresight" { "srd2024.spell.foresight" }
     "MindBlank" { "srd2024.spell.mind-blank" }
     "DisguiseSelf" { "srd2024.spell.disguise-self" }
+    "CharmPerson" { "srd2024.spell.charm-person" }
+    "CharmMonster" { "srd2024.spell.charm-monster" }
+    "PhantasmalKiller" { "srd2024.spell.phantasmal-killer" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -106,7 +112,7 @@ foreach ($ability in @("constitution", "dexterity")) {
     $pattern = "(?m)^(\s*`"core\.ability\.$ability`":\s*)1,\r?`$"
     $fixtureText = [regex]::Replace($fixtureText, $pattern, '${1}-128,')
 }
-if ($Spell -eq "HideousLaughter") {
+if ($Spell -in @("HideousLaughter", "CharmPerson", "CharmMonster", "PhantasmalKiller")) {
     $wisdomPattern = '(?m)^(\s*"core\.ability\.wisdom":\s*)0,\r?$'
     if ([regex]::Matches($fixtureText, $wisdomPattern).Count -ne 2) {
         throw "The Practice Echo should have two zero-modifier Wisdom save snapshots. Review the fixture before changing it."

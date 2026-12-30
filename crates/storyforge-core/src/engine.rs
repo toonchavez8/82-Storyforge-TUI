@@ -103,8 +103,8 @@ pub(crate) use check_modifiers::{condition_check_disadvantage, condition_check_m
 pub(crate) use spell_saves::saving_throw_ability;
 #[cfg(test)]
 use spell_saves::{
-    SavingThrowRollFactors, saving_throw_roll_mode, spell_save_disadvantage_for_target,
-    spell_tag_save_advantage,
+    SavingThrowRollFactors, saving_throw_roll_mode, spell_save_advantage_if_target_fighting_caster,
+    spell_save_disadvantage_for_target, spell_tag_save_advantage,
 };
 use spell_saves::{
     condition_spell_save_mode, resolve_saving_throw, save_failure_margin,
@@ -978,6 +978,7 @@ mod tests {
     mod power_word_kill_tests;
     mod power_word_stun_tests;
     mod protection_reaction_tests;
+    mod spell_save_advantage_tests;
     mod starting_money_tests;
     mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;

@@ -77,7 +77,7 @@ fn mind_blank_casts_on_self_and_resumes_its_twenty_four_hour_condition() {
             )
         })
         .collect();
-    assert_eq!(character.spellcasting.known_spells.len(), 41);
+    assert_eq!(character.spellcasting.known_spells.len(), 44);
 
     let mut setup = campaign
         .scenes

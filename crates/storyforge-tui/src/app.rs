@@ -1369,6 +1369,7 @@ mod tests {
     mod save_schema_12;
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
+    mod srd_2024_charm_phantasmal_killer;
     mod srd_2024_disguise_self;
     mod srd_2024_fighter_action_surge;
     mod srd_2024_fighter_creation;
@@ -4717,6 +4718,9 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.foresight"
                     && spell.id.as_str() != "srd2024.spell.mind-blank"
                     && spell.id.as_str() != "srd2024.spell.disguise-self"
+                    && spell.id.as_str() != "srd2024.spell.charm-person"
+                    && spell.id.as_str() != "srd2024.spell.charm-monster"
+                    && spell.id.as_str() != "srd2024.spell.phantasmal-killer"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -5255,7 +5259,7 @@ mod tests {
         app.update(UiAction::OpenLevelUp);
         assert!(app.level_up.is_some(), "{:?}", app.level_up_message);
         let spell_candidates = app.level_up_candidates();
-        assert_eq!(spell_candidates.len(), 6);
+        assert_eq!(spell_candidates.len(), 7);
         assert!(
             spell_candidates
                 .iter()
@@ -25304,7 +25308,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                65
+                66
             } else {
                 43
             };

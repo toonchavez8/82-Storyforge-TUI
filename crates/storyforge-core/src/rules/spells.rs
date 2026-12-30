@@ -71,7 +71,8 @@ impl SpellDefinition {
             return false;
         }
         if (self.casting.save_disadvantage_for.is_some()
-            || !self.casting.save_disadvantage_for_kinds.is_empty())
+            || !self.casting.save_disadvantage_for_kinds.is_empty()
+            || self.casting.save_advantage_if_target_fighting_caster)
             && !crate::magic::spell_effects_contain_saving_throw(&self.effects)
         {
             return false;
