@@ -152,6 +152,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatBeastCalmed { .. }
             | GameEvent::CombatCharmResolved { .. }
             | GameEvent::CombatConditionsEndedByDamage { .. }
+            | GameEvent::CombatConditionsEndedByCompanionDamage { .. }
             | GameEvent::TimedConditionEndedByTrigger { .. }
             | GameEvent::CombatDisarmResolved { .. }
             | GameEvent::GrappleEscapeContestResolved { .. }

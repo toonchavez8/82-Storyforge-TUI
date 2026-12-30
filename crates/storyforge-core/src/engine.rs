@@ -231,9 +231,9 @@ mod condition_rules;
 use condition_rules::{
     apply_save_disadvantage, armor_class_with_conditions, clear_conditions_ended_by_player_harm,
     clear_harm_bound_conditions, clear_player_harmed_conditions, combat_save_roll_mode,
-    combat_save_roll_mode_excluding, condition_save_roll_factors, conditions_after_player_harm,
-    decrement_timed_conditions, duel_armor_class, duel_armor_class_with_cover, duel_attack_cover,
-    duel_cover, lunar_save_disadvantage,
+    combat_save_roll_mode_excluding, condition_save_roll_factors, conditions_after_companion_harm,
+    conditions_after_player_harm, decrement_timed_conditions, duel_armor_class,
+    duel_armor_class_with_cover, duel_attack_cover, duel_cover, lunar_save_disadvantage,
 };
 mod spell_parameters;
 pub(crate) use spell_parameters::spell_save_dc;
@@ -22259,7 +22259,11 @@ mod tests {
         engine
     }
 
-    fn beast_whisperer_engine(dc: u8, kind: crate::DuelCreatureKind, visible: bool) -> GameEngine {
+    pub(super) fn beast_whisperer_engine(
+        dc: u8,
+        kind: crate::DuelCreatureKind,
+        visible: bool,
+    ) -> GameEngine {
         let mut engine = veela_charm_engine(142, 0, true, visible, true, kind, 5);
         let skill = ContentId::new("test.skill.magical-creatures").unwrap();
         let wisdom = ContentId::new("core.ability.wisdom").unwrap();
@@ -22313,7 +22317,7 @@ mod tests {
         engine
     }
 
-    fn add_test_beast(
+    pub(super) fn add_test_beast(
         engine: &mut GameEngine,
         id: crate::OpponentId,
         identical_to: Option<CombatTarget>,

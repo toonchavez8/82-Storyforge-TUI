@@ -4770,3 +4770,22 @@ locked workspace check, strict all-target/all-feature Clippy, and the full
 all-feature test suite pass (2,047 passed, three ignored; 899 core tests, 638
 TUI unit tests, and 108 terminal transcripts). Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Phase 5.3 Beast Whisperer companion damage — 2026-12-30
+
+Positive damage from a direct companion strike now ends Beast Whisperer calm
+for the damaged beast and any explicitly linked identical beast. The
+serializable event captures the companion, target, damage, and before/after
+conditions; replay validates the companion action and transition. Companion
+condition effects remain open because current companion duel actions do not
+apply conditions. No saved fields or save migration changed.
+
+Focused core coverage verifies the linked-beast transition, event replay,
+RON save round-trip, and rejection of forged damage. The isolated Academy
+fixture helper validates the direct-strike route without changing campaign
+content. `cargo fmt --all --check`, locked workspace check, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked` pass. Strict Academy validation reports zero warnings and errors;
+strict W&W validation reports zero warnings and errors; Academy doctor reports
+`ok`. The documented 80x24 terminal route and resume check remain pending and
+are tracked in `tasklists/phase-05.3.md`.

@@ -759,6 +759,7 @@ pub fn apply_events_with_campaign_rules(
                 matches!(
                     candidate,
                     GameEvent::CombatConditionsEndedByDamage { .. }
+                        | GameEvent::CombatConditionsEndedByCompanionDamage { .. }
                         | GameEvent::CombatHostileSpellCastingChecked { .. }
                         | GameEvent::CombatOffhandAttackStarted
                         | GameEvent::CombatOffhandAttackOffered

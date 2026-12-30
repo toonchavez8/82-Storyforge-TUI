@@ -1389,6 +1389,159 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the calm, companion strike, replay, and save assertions form one event sequence"
+    )]
+    fn companion_damage_ends_calm_on_an_identical_beast_and_replays() {
+        let actor = id("test.actor.one");
+        let mut engine =
+            super::super::tests::beast_whisperer_engine(1, DuelCreatureKind::Beast, true);
+        let additional_id = crate::OpponentId(91);
+        let target = crate::CombatTarget::AdditionalOpponent(additional_id);
+        super::super::tests::add_test_beast(
+            &mut engine,
+            additional_id,
+            Some(crate::CombatTarget::Enemy),
+        );
+
+        let mut social = social();
+        let mut definition = social
+            .companions
+            .definition(&actor)
+            .expect("the test companion is authored")
+            .clone();
+        definition.recruit_scene = engine.state.active_scene.clone();
+        definition.control = CompanionControl::Direct;
+        definition.tactic = CompanionTactic::FocusTarget;
+        social.companions =
+            CompanionRules::new(vec![definition], vec![], &social.relationships).unwrap();
+        engine = engine.with_social_rules(social.clone());
+        engine.state.companions.records.insert(
+            actor.clone(),
+            crate::CompanionRecord {
+                status: crate::CompanionStatus::Active,
+                loyalty: 1,
+                stress: 0,
+                control: CompanionControl::Direct,
+                tactic: CompanionTactic::FocusTarget,
+                inventory: Inventory::new(10),
+                equipment: Equipment::default(),
+                spellcasting: crate::CharacterSpellcasting::default(),
+                warned: false,
+            },
+        );
+        let before = engine.state().clone();
+
+        let mut events = Vec::new();
+        let calm = engine.dispatch(GameCommand::CombatActionAtTarget {
+            action: crate::CombatAction::CalmBeast,
+            target,
+        });
+        assert!(calm.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatBeastCalmed {
+                target: calmed,
+                success: true,
+                ..
+            } if *calmed == target
+        )));
+        events.extend(calm);
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .any(|active| active.target == target),
+            "the selected identical beast must still be calm before the strike: {:#?}",
+            engine.state().combat.as_ref().unwrap().conditions
+        );
+
+        let strike = command(
+            &mut engine,
+            CompanionCommand::ActDirect {
+                actor: actor.clone(),
+                action: CompanionAction::Strike,
+            },
+        );
+        assert!(
+            strike.iter().any(|event| matches!(
+                event,
+                GameEvent::Companion(companion_event)
+                    if matches!(companion_event.as_ref(), CompanionEvent::TurnResolved(turn) if turn.action == CompanionAction::Strike && turn.current_hp < turn.previous_hp)
+            )),
+            "the companion must deal positive damage: {strike:#?}"
+        );
+        assert!(
+            strike.iter().any(|event| matches!(
+                event,
+                GameEvent::CombatConditionsEndedByCompanionDamage {
+                    companion,
+                    target: crate::CombatTarget::Enemy,
+                    damage,
+                    ..
+                } if companion == &actor && *damage > 0
+            )),
+            "missing party-damage transition: {strike:#?}"
+        );
+        events.extend(strike.clone());
+        assert!(
+            engine
+                .state()
+                .combat
+                .as_ref()
+                .unwrap()
+                .conditions
+                .iter()
+                .all(|active| active.condition != engine.ruleset_catalog.conditions[0].id)
+        );
+
+        let mut replayed = before;
+        apply_events_with_social_rules(
+            &mut replayed,
+            &events,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &engine.ruleset_catalog,
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(replayed.combat, engine.state().combat);
+        assert_eq!(replayed.companions, engine.state().companions);
+        let serialized = ron::ser::to_string(engine.state()).unwrap();
+        let resumed: GameState = ron::from_str(&serialized).unwrap();
+        assert_eq!(&resumed, engine.state());
+
+        let state_before_forgery = engine.state().clone();
+        let mut forged = strike;
+        for event in &mut forged {
+            if let GameEvent::CombatConditionsEndedByCompanionDamage { damage, .. } = event {
+                *damage = 0;
+            }
+        }
+        let mut rejected = state_before_forgery.clone();
+        apply_events_with_social_rules(
+            &mut rejected,
+            &forged,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &engine.ruleset_catalog,
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(rejected, state_before_forgery);
+    }
+
+    #[test]
     fn companion_movement_is_independent_and_replays_after_save() {
         let actor = id("test.actor.one");
         let mut rules = social();

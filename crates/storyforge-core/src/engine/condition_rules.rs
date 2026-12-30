@@ -110,6 +110,25 @@ pub(super) fn clear_player_harmed_conditions(
     });
 }
 
+/// Returns combat conditions after a companion's positive damage to a target.
+///
+/// Current companion strikes do not impose conditions, so this transition only
+/// ends Beast Whisperer calm on the harmed beast and its explicitly linked
+/// identical-beast group.
+pub(super) fn conditions_after_companion_harm(
+    previous: &[CombatCondition],
+    ruleset: &RulesetCatalog,
+    setup: &crate::DuelSetup,
+    target: CombatTarget,
+) -> Vec<CombatCondition> {
+    let mut current = previous.to_vec();
+    current.retain(|active| {
+        !is_beast_whisperer_condition(ruleset, &active.condition)
+            || !setup.are_identical_beasts(active.target, target)
+    });
+    current
+}
+
 /// Clears conditions whose authored rules end when the player harms this target.
 ///
 /// Spell damage is nested inside a targeted cast event, so its replay applies

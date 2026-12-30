@@ -2,7 +2,7 @@
 
 use super::{
     AtomicEffect, BTreeSet, CombatTarget, GameEvent, GameState, RulesetCatalog,
-    conditions_after_player_harm,
+    conditions_after_companion_harm, conditions_after_player_harm,
 };
 
 /// Appends replayable currency and recipe events for grants made active by
@@ -83,36 +83,74 @@ pub(super) fn append_harm_ended_condition_events(
     let Some(combat) = state.combat.as_ref() else {
         return;
     };
-    let Some(damage_index) = events.iter().rposition(|event| {
+    if let Some(damage_index) = events.iter().rposition(|event| {
         matches!(
             event,
             GameEvent::CombatDamageApplied { target, amount, .. }
                 if *amount > 0 && matches!(target, CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_))
         )
-    }) else {
+    }) {
+        let previous_conditions = combat.conditions.clone();
+        let mut current_conditions = previous_conditions.clone();
+        for target in events.iter().filter_map(|event| match event {
+            GameEvent::CombatDamageApplied { target, amount, .. }
+                if *amount > 0
+                    && matches!(
+                        target,
+                        CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
+                    ) =>
+            {
+                Some(*target)
+            }
+            _ => None,
+        }) {
+            current_conditions =
+                conditions_after_player_harm(&current_conditions, ruleset, &combat.setup, target);
+        }
+        if current_conditions != previous_conditions {
+            events.insert(
+                damage_index + 1,
+                GameEvent::CombatConditionsEndedByDamage {
+                    previous_conditions,
+                    current_conditions,
+                },
+            );
+        }
+    }
+
+    // Companion strikes carry their HP snapshots instead of a separate damage
+    // event, so derive this transition from the validated turn event.
+    let Some((turn_index, companion, damage)) =
+        events.iter().enumerate().find_map(|(index, event)| {
+            let GameEvent::Companion(companion_event) = event else {
+                return None;
+            };
+            let crate::CompanionEvent::TurnResolved(turn) = companion_event.as_ref() else {
+                return None;
+            };
+            (turn.action == crate::CompanionAction::Strike && turn.current_hp < turn.previous_hp)
+                .then(|| {
+                    (
+                        index,
+                        turn.actor.clone(),
+                        turn.previous_hp.saturating_sub(turn.current_hp),
+                    )
+                })
+        })
+    else {
         return;
     };
+    let target = CombatTarget::Enemy;
     let previous_conditions = combat.conditions.clone();
-    let mut current_conditions = previous_conditions.clone();
-    for target in events.iter().filter_map(|event| match event {
-        GameEvent::CombatDamageApplied { target, amount, .. }
-            if *amount > 0
-                && matches!(
-                    target,
-                    CombatTarget::Enemy | CombatTarget::AdditionalOpponent(_)
-                ) =>
-        {
-            Some(*target)
-        }
-        _ => None,
-    }) {
-        current_conditions =
-            conditions_after_player_harm(&current_conditions, ruleset, &combat.setup, target);
-    }
+    let current_conditions =
+        conditions_after_companion_harm(&previous_conditions, ruleset, &combat.setup, target);
     if current_conditions != previous_conditions {
         events.insert(
-            damage_index + 1,
-            GameEvent::CombatConditionsEndedByDamage {
+            turn_index + 1,
+            GameEvent::CombatConditionsEndedByCompanionDamage {
+                companion,
+                target,
+                damage,
                 previous_conditions,
                 current_conditions,
             },

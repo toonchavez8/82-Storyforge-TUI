@@ -836,6 +836,22 @@ pub enum GameEvent {
         /// Conditions after ending effects whose rules say harm breaks them.
         current_conditions: Vec<crate::CombatCondition>,
     },
+    /// Beast Whisperer calm ended after a party companion damaged a beast.
+    ///
+    /// The event keeps the stable target and attacker so replay can prove the
+    /// calm ended on that beast or an explicitly linked identical beast.
+    CombatConditionsEndedByCompanionDamage {
+        /// Companion whose strike dealt positive damage.
+        companion: ContentId,
+        /// Stable encounter member that took damage.
+        target: CombatTarget,
+        /// Hit points removed by the companion's resolved strike.
+        damage: i32,
+        /// Conditions before the calm ended.
+        previous_conditions: Vec<crate::CombatCondition>,
+        /// Conditions after the calm ended.
+        current_conditions: Vec<crate::CombatCondition>,
+    },
     /// An item's temporary indifference overlay ended on a recorded combat trigger.
     TimedConditionEndedByTrigger {
         /// The secondary timed condition that ended.

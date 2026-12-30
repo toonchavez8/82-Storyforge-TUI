@@ -4,11 +4,12 @@ use super::super::super::{
     CombatAction, CombatCondition, CombatTarget, GameEvent, apply_exhaustion_roll_mode,
     bonus_condition_removal_event, calm_beast_feature, clear_harm_bound_conditions,
     condition_action_removal_event, condition_escape_event, condition_prevents_actions,
-    conditions_after_player_harm, derive_current_character, disarm_action_available,
-    exhaustion_effects_for_target, grapple_action_available, grapple_condition_definition,
-    grapple_pin_definition, grapple_pin_snapshot, grappled_condition_snapshot,
-    martial_disarm_available, martial_pin_available, martial_takedown_available,
-    opponent_strength_or_dexterity_check, reconcile_temporary_exhaustion, trigger_was_observed,
+    conditions_after_companion_harm, conditions_after_player_harm, derive_current_character,
+    disarm_action_available, exhaustion_effects_for_target, grapple_action_available,
+    grapple_condition_definition, grapple_pin_definition, grapple_pin_snapshot,
+    grappled_condition_snapshot, martial_disarm_available, martial_pin_available,
+    martial_takedown_available, opponent_strength_or_dexterity_check,
+    reconcile_temporary_exhaustion, trigger_was_observed,
 };
 use super::super::rng_from_state;
 use super::{ReplayContext, ReplayStep};
@@ -238,6 +239,38 @@ pub(super) fn apply(
             });
             if expected.as_ref() == Some(current_conditions)
                 && let Some(combat) = state.combat.as_mut()
+            {
+                combat.conditions.clone_from(current_conditions);
+            }
+        }
+        GameEvent::CombatConditionsEndedByCompanionDamage {
+            companion,
+            target,
+            damage,
+            previous_conditions,
+            current_conditions,
+        } => {
+            let valid_actor = state
+                .companions
+                .records
+                .get(companion)
+                .is_some_and(|record| record.status == crate::CompanionStatus::Active)
+                && state.companions.acted.contains(companion);
+            let expected = state.combat.as_ref().and_then(|combat| {
+                (valid_actor && *damage > 0 && combat.conditions == *previous_conditions).then(
+                    || {
+                        conditions_after_companion_harm(
+                            previous_conditions,
+                            ruleset_catalog,
+                            &combat.setup,
+                            *target,
+                        )
+                    },
+                )
+            });
+            if expected.as_ref().is_some_and(|conditions| {
+                conditions != previous_conditions && conditions == current_conditions
+            }) && let Some(combat) = state.combat.as_mut()
             {
                 combat.conditions.clone_from(current_conditions);
             }

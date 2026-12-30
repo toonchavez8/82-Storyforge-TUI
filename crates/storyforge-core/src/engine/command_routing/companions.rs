@@ -28,7 +28,8 @@ pub(super) fn route(
                     | crate::CompanionCommand::ConfirmSuggested { .. }
                     | crate::CompanionCommand::ActAutonomous { .. }
             ) {
-                return CommandRoute::Exit(companion_combat::handle(
+                // Companion turns need the shared harm-condition transition after resolution.
+                return CommandRoute::Continue(companion_combat::handle(
                     state,
                     &runtime_rules.social.companions,
                     runtime_rules.ruleset,

@@ -767,8 +767,9 @@ catalogs use a Wisdom (Magical Creatures) check at configured DC 15 and recover
 the use on a short or long rest. Authored identity links group identical beasts;
 player damage or a player-applied condition on any linked beast ends the calm.
 The terminal cycles among legal targets, and old saves and event logs default
-to the original primary-opponent behavior. Party-member harm remains open until
-party actions use the shared combat command path.
+to the original primary-opponent behavior. Positive companion-strike damage
+now ends calm across the same identity links; companion condition effects
+remain open until such actions are modeled.
 
 For a terminal playtest, run `./scripts/prepare-beast-whisperer-identical-playtest.ps1`,
 then `cargo run --locked -p storyforge-tui -- play --pack target/beast-whisperer-identical-playtest`.
@@ -776,6 +777,23 @@ Take the service stair, enter the practice ring, choose Beast Whisperer, press
 Tab until `Second practice beast` is selected, and confirm. Inspect the roll
 with `v`; on success, that beast skips its response. Quit and relaunch to check
 the saved duel and spent use.
+
+### Companion harm to a calmed beast — 2026-12-30
+
+Positive damage from a direct companion strike now ends Beast Whisperer calm
+on the damaged beast and on an explicitly linked identical beast. The event
+records the companion, stable target, damage, and condition snapshots so replay
+can validate the transition. Companion actions currently have no condition
+application; that part remains open.
+
+Prepare an isolated companion route with
+`./scripts/prepare-beast-whisperer-companion-playtest.ps1`, then run
+`cargo run --locked -p storyforge-tui -- play --pack target/beast-whisperer-companion-playtest`.
+At the Rain Gate, press `U` and recruit Iren. Take the service stair, enter the
+practice ring, choose Beast Whisperer, press Tab until `Second practice beast`
+is selected, and confirm. Press `U`, choose Iren's strike, and confirm. The
+primary beast takes damage and the linked second beast loses its calm. Quit and
+resume the same copy to confirm the condition stays ended.
 
 ## Monster Hunting track study - 2026-12-21
 

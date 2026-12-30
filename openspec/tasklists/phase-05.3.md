@@ -854,6 +854,14 @@ saved pool defaults to empty for older saves.
   additional beast.
 - [ ] Route damage and conditions caused by other party members through the
   same calm-ending rule when party-controlled actions are modeled.
+  - [x] End calm after positive damage from a direct companion strike to the
+    same beast or an explicitly linked identical beast. Record and replay the
+    condition transition; verify save round-trip and provide an isolated
+    Academy terminal fixture.
+  - [ ] Run the isolated 80×24 route and confirm the linked beast remains
+    uncalmed after save and resume.
+  - [ ] End calm when companion actions impose a condition after such actions
+    are modeled. Current companion duel actions do not impose conditions.
 
 ## Monster Hunting track study - 2026-12-21
 
