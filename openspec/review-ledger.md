@@ -4789,3 +4789,12 @@ all-target/all-feature Clippy, and `cargo test --workspace --all-features
 strict W&W validation reports zero warnings and errors; Academy doctor reports
 `ok`. The documented 80x24 terminal route and resume check remain pending and
 are tracked in `tasklists/phase-05.3.md`.
+
+## Phase 8–9 checklist reconciliation — 2026-12-30
+
+Reviewed the Phase 8 direct, suggested, and autonomous companion-control item
+and the Phase 9 summary checkboxes against their dated implementation and
+playtest checkpoints. Marked the scopes already covered by those later entries
+complete, and retained the open Guide 15 conversation work and further Guide
+16/28 AI or boss-phase choices as explicit follow-up items. This was a
+documentation-only change; `git diff --check` passes.

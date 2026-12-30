@@ -12,7 +12,8 @@
 - [x] Add party capacity and companion reserve state.
   - Implemented a two-companion limit and reserve records that retain inventory,
     equipment, spellcasting, loyalty, and stress.
-- [ ] Add direct, suggested, and autonomous control.
+- [x] Add direct, suggested, and autonomous control for supported companion
+  duel actions. Broader multi-actor actions are tracked in Phase 09 and Guide 28.
   - The companion screen supports legal strike and aid actions in the existing
     duel. Suggested actions show their reason. Autonomous actions resolve at
     round boundaries. Companions can move independently and spend authored aid

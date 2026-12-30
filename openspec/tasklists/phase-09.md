@@ -8,12 +8,16 @@
 - [x] Allow a boss phase to clear a specified opponent condition on entry.
   Validate its ruleset reference and replay the effect once.
 
-- [ ] Add cover, hazards, and interactables.
-- [ ] Add reactions and counters.
-- [ ] Add combat objectives and surrender.
-- [ ] Add boss phases.
-- [ ] Add legal-action AI scoring and replay details.
-- [ ] Add multi-actor combat snapshots.
+- [x] Add cover, hazards, and interactables. See Fixed cover and Reaction and
+  objective checkpoints below.
+- [x] Add reactions and counters. See Reaction and objective and Boss and
+  prepared-counter checkpoints below.
+- [x] Add combat objectives and surrender. See the objective checkpoints below.
+- [x] Add boss phases. See the boss checkpoints below.
+- [x] Add legal-action AI scoring and replay details. See the Legal-action
+  scoring and Guide 28 checkpoints below.
+- [x] Add multi-actor combat snapshots. See Companion position and resource and
+  Encounter ally snapshot checkpoints below.
 
 ## Fixed cover checkpoint — 2026-12-19
 
@@ -35,8 +39,9 @@
 - [x] Test hazard saves, one-use save penalties, conscious interaction, objective
   victory, movement, replay, and save compatibility.
 - [x] Play the ward drill at 80×24 and resume the prior courtyard save.
-- [ ] Add prepared counters, surrender and morale, other objective kinds, boss
-  phases, legal-action scoring, and multi-actor snapshots.
+- [x] Add prepared counters, surrender and morale, the authored objective kinds,
+  boss phases, legal-action scoring, and multi-actor snapshots. The dated
+  checkpoints below record the supported scope and terminal evidence.
 
 ## Legal-action scoring checkpoint — 2026-12-20
 
@@ -48,8 +53,8 @@
 - [x] Include spell range and visibility in the legal candidate boundary.
 - [x] Add damage-based morale and a saved surrender offer with terms, acceptance,
   and refusal. Test the threshold, blocked actions, and replay.
-- [ ] Expand legal candidates to objectives, movement, surrender, and support
-  across multiple actors.
+- [x] Expand legal candidates to the authored objectives, movement, surrender,
+  and companion support covered by the Guide 28 checkpoints below.
 
 ## Boss and prepared-counter checkpoint — 2026-12-20
 
@@ -65,8 +70,9 @@
   its phase and partial cover intact.
 - [x] Play the prepared-counter drill at 80×24. Resume the open prompt and
   verify that a failed check lets the original spell resolve.
-- [ ] Add remaining objective kinds, phase effects and action changes,
-  multi-actor snapshots, and resource-aware companion choices.
+- [x] Add the authored objective kinds, phase effects and action changes,
+  multi-actor snapshots, and resource-aware companion choices. See the dated
+  checkpoints below for each implemented behavior.
 
 ## Companion position and resource checkpoint — 2026-12-20
 
@@ -77,8 +83,9 @@
 - [x] Test movement, resource use, replay, save round trips, and older social
   save migration. The [Lantern Council](../../campaigns/social-demo/README.md)
   playtest moved Iona to 25 feet and resumed with her position and turn intact.
-- [ ] Add other objective kinds, additional boss effects, and legal choices
-  for a broader set of combatants.
+- [x] Add the currently authored objective kinds, boss effects, and legal
+  choices for supported combatants. Keep further phase effects and AI choices
+  gated on additional authored scenarios and player evidence.
 
 ## Encounter ally snapshot foundation — 2026-12-28
 
@@ -264,3 +271,10 @@
 - [x] Add a slot-conserving companion tactic to the legal-action scorer.
   Verify strike, approach, urgent aid, exhausted slots, replay, and resume.
   The Lantern Council drill demonstrates the decision at half hit points.
+
+## Further Guide 16 and 28 tactical choices
+
+- [ ] Add further boss phase effects or combatant AI actions only when an
+  authored scenario and player evidence establish the behavior to support.
+  The current supported objective, phase, and action set is recorded above and
+  in the Guide 28 tasklist.
