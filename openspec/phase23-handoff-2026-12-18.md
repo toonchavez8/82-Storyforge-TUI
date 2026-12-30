@@ -1381,15 +1381,16 @@ condition and observer to Keen Mind Memories. Recall preserves the event's
 observer name, DC, Investigation roll, outcome, and event-time clock value
 within the existing window. Core serialization and feature/expiry tests, a
 TestBackend rendering test, and the Academy terminal resume route cover the
-behavior. The interactive route is documented but was not run for this slice.
-No save fields or content versions changed. Do not apply edition-specific SRD
-changes until the user supplies the requested rules material; no external D&D
-rules were consulted for this slice. Phase 5.3 still has broader recall and
-NPC-memory work open. Formatting, locked workspace check, strict Clippy, and
-the full all-feature workspace suite pass (2,040 passed, three ignored; 636
-TUI unit tests and 107 terminal transcripts). Strict Academy and isolated
-playtest validation report zero diagnostics, strict W&W ruleset validation
-passes, and Academy doctor reports `ok`.
+behavior. A focused interactive 80x24 route started at the authored disguise-
+study checkpoint, cast Crinus Muto, recorded Investigation 9 vs DC 10 with no
+recognition, then quit and resumed into the same Memories entry. No save fields
+or content versions changed. No external D&D rules were consulted for this
+slice; edition-specific work waits for the sources the user will provide.
+Phase 5.3 still has broader recall and NPC-memory work open. Formatting, locked
+workspace check, strict Clippy, and the full all-feature workspace suite pass
+(2,040 passed, three ignored; 636 TUI unit tests and 107 terminal transcripts).
+Strict Academy and isolated playtest validation report zero diagnostics, strict
+W&W ruleset validation passes, and Academy doctor reports `ok`.
 
 ## Phase 5.3 Keen Mind active scene-check recall — 2026-12-30
 

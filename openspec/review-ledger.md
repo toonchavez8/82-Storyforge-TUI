@@ -4705,9 +4705,10 @@ locked workspace check, strict all-target/all-feature Clippy, and the full
 all-feature workspace suite pass (2,040 passed, three ignored; 636 TUI unit
 tests and all 107 terminal transcripts). Strict Academy and playtest-copy
 validation report zero diagnostics, strict W&W ruleset validation passes, and
-Academy doctor reports `ok`. The interactive playtest is documented but not
-run. No external D&D rules material was used; edition-specific work waits for
-the user's source material.
+Academy doctor reports `ok`. The focused interactive 80x24 route recorded
+Investigation 9 vs DC 10 with no recognition, then quit and resumed into the
+same Memories entry. No external D&D rules material was used; edition-specific
+work waits for the user's source material.
 
 ## Phase 5.3 Keen Mind active scene-check recall — 2026-12-30
 

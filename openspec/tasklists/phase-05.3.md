@@ -974,6 +974,11 @@ tests and the strict verification gates passed.
 - [x] Include the latest inspection for each disguise and observer in Keen
   Mind Memories. Keep the recorded DC, roll, recognition result, and time from
   the validated event log; add no save fields.
+- [x] Run the focused isolated Academy route at 80x24 from the authored
+  disguise-study checkpoint. Cast Crinus Muto, describe the change, and ask
+  Iren to inspect it. The check resolved as Investigation 9 vs DC 10 with no
+  recognition; after quit and resume, Memories retained the same result and
+  event time.
 - [ ] Extend recognition to autonomous combatants and persistent NPC knowledge.
 
 Run `./scripts/prepare-crinus-muto-playtest.ps1` with a fresh destination.
@@ -988,8 +993,11 @@ Cast Crinus Muto, describe a drastic change with `L`, take the service stair,
 visit Iren's disguise study, and ask Iren to inspect it. Quit and resume, open
 the journal with `l`, then press `Left` to reach Memories. The inspection's
 Investigation total, DC, outcome, and time should remain visible. The automated
-Academy transcript covers this route; the interactive route remains a manual
-check.
+Academy transcript covers the full route. To repeat the focused manual route,
+prepare a fresh copy and set its saved `active_scene` to
+`academy.scene.disguise-study` before launch. This checkpoint exercises the
+spell, inspection, and save/resume interaction without selecting unrelated
+practice choices.
 
 ## Keen Mind quest journal recall - 2026-12-22
 
@@ -1080,7 +1088,8 @@ Memories with both the exact Investigation result and disguise outcome.
 Clippy, and the full all-feature suite pass: 2,040 passed, three ignored,
 including 636 TUI unit tests and all 107 terminal transcripts. Strict Academy
 and playtest-copy validation report zero diagnostics; W&W ruleset validation
-and Academy doctor pass. The interactive route remains open.
+and Academy doctor pass. The focused interactive inspection and Memories
+save/resume check are complete.
 
 ## Keen Mind active scene-check recall - 2026-12-30
 

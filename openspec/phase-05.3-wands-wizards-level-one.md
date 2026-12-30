@@ -1370,7 +1370,11 @@ cargo run -p storyforge-tui -- play --pack target/crinus-muto-keen-playtest
 Cast the spell, describe a drastic change with `L`, visit Iren's disguise
 study, and ask for an inspection. Quit and resume, open the journal with `l`,
 and press `Left` to reach Memories. The automated Academy transcript verifies
-the same route. The interactive route is still a manual check.
+the full route. A focused 80x24 manual check started at the authored
+disguise-study checkpoint, cast Crinus Muto, described the change, and asked
+Iren to inspect it. The result was Investigation 9 vs DC 10 with no
+recognition. After quit and resume, Memories retained the same result and
+event time.
 
 ## True Alchemist natural aging - 2026-12-22
 

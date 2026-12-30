@@ -1697,6 +1697,7 @@ Investigation roll, recognition result, and event-time clock value. The entry
 uses the existing Keen Mind window and event log, so no save fields or
 migration were added. A TestBackend check verifies journal text, and the
 Academy terminal transcript casts Crinus Muto, asks Iren to inspect the
-disguise, resumes the save, and opens Memories. The interactive route is
-documented but remains unrun. Autonomous inspections and persistent NPC
-knowledge remain open.
+disguise, resumes the save, and opens Memories. A focused 80x24 inspection
+from the authored disguise-study checkpoint resolved Investigation 9 vs DC 10
+as unrecognized; after quit and resume, the same result and event time remained
+in Memories. Autonomous inspections and persistent NPC knowledge remain open.
