@@ -1408,6 +1408,7 @@ Memories. `cargo fmt --all --check`, locked workspace check, strict Clippy, and
 the full all-feature workspace suite pass (2,043 passed, three ignored; 637 TUI
 unit tests and 108 terminal transcripts). Strict Academy `0.1.228` and
 standalone W&W `1.4-storyforge.229` validation report zero warnings and errors;
-Academy doctor reports `ok`. The interactive route remains documented but was
-not run. No external D&D rules material was used; edition-specific work waits
-for the user's source material.
+Academy doctor reports `ok`. The interactive 80x24 route resolved the choice
+as Intelligence 18 +2 = 20 vs DC 12, then quit and resumed into the same
+Memories entry. No external D&D rules material was used; edition-specific work
+waits for the sources the user will provide.

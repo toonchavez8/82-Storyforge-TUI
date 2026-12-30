@@ -1095,7 +1095,10 @@ and Academy doctor pass. The interactive route remains open.
   opposed-stealth omission, expiry, feature gating, event-log
   serialization/resume, the Memories TestBackend display, and an Academy
   transcript that performs the active check and resumes into Memories.
-- [ ] Run the isolated Academy route interactively.
+- [x] Run the isolated Academy route interactively at 80x24. The active check
+  resolved as Intelligence 18 +2 = 20 vs DC 12 (success). After quitting and
+  relaunching the same isolated copy, Memories showed the saved Scene check
+  entry with its result and time.
 
 Run `./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination
 target/keen-active-check-playtest`, then
@@ -1109,6 +1112,6 @@ is reconstructed from the saved event timeline.
 Clippy, and the all-feature workspace suite pass: 2,043 passed and three
 ignored, including 637 TUI unit tests and all 108 terminal transcripts. Strict
 Academy and W&W validation report zero diagnostics; Academy doctor reports
-`ok`. The interactive route remains open. This slice used only existing
-project rules and content; edition-specific work remains deferred until the
-user provides the 2014 and 2024 source material.
+`ok`. The interactive route and save/resume check are complete. This slice
+used only existing project rules and content; edition-specific work remains
+deferred until the user provides the 2014 and 2024 source material.

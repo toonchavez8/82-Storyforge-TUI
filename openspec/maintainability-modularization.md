@@ -502,8 +502,7 @@ events and the core public memory type remains in `memory.rs`. The TUI's
 `memories/world.rs` resolves the authored choice label and formats the saved
 result. Passive checks and check events without a linked scene choice are not
 recorded. Event history remains authoritative, with no serialized state or
-save-schema change. The line-oriented terminal transcript exercises the
-authored Arrival check and resumes into Memories; the interactive route remains
-available in the Phase 5.3 tasklist. The full all-feature suite passes with
-2,043 tests and three ignored, including all 108 terminal transcripts, and
-strict Clippy passes.
+save-schema change. The line-oriented terminal transcript and interactive
+80x24 route exercise the authored Arrival check, quit, resume, and verify
+Memories. The full all-feature suite passes with 2,043 tests and three ignored,
+including all 108 terminal transcripts, and strict Clippy passes.

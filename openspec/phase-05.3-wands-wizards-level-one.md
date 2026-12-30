@@ -1394,8 +1394,10 @@ unlinked, and opposed-stealth omission, expiry, feature gating, and serialized
 event-log recovery.
 The TUI journal test checks the authored choice label and exact check details
 in a TestBackend rendering. An Academy terminal transcript plays the Arrival
-check, exits, resumes, and verifies the Memories entry. An isolated interactive
-Arrival route remains documented in the Phase 5.3 tasklist.
+check, exits, resumes, and verifies the Memories entry. The isolated
+interactive Arrival route is also complete: at 80x24 the check resolved as
+Intelligence 18 +2 = 20 vs DC 12 (success), and after quitting and relaunching
+the same copy, Memories showed the saved entry with its result and time.
 
 Formatting, locked workspace check, strict Clippy, and the full all-feature
 workspace suite pass: 2,043 passed, three ignored, including 637 TUI unit tests
