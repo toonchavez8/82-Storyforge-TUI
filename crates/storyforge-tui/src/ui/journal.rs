@@ -2,6 +2,8 @@
 
 mod auras;
 mod reports;
+#[cfg(test)]
+mod tests;
 
 use super::{
     App, Constraint, ContentId, Focus, Frame, JournalTab, Layout, Line, Modifier, ObjectiveState,

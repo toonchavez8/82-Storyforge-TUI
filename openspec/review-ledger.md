@@ -4629,3 +4629,22 @@ report zero diagnostics. Academy and Wizard doctor report `ok`.
 
 Source: [SRD 5.2.1, Darkness (page
 122)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).
+
+## Phase 5.3 Keen Mind potion deconstruction recall — 2026-12-30
+
+Successful `PotionDeconstructed` events now contribute the learned recipe to
+Keen Mind recall when that recipe remains in the character's known recipe set.
+Missing, failed, and unverified recipe results are ignored. Existing
+`RecipeLearned` events and deconstruction events deduplicate to one memory. The
+core timeline was split into `memory/trace.rs` and `memory/trace/knowledge.rs`;
+no serialized fields or save schema changed.
+
+Focused core coverage verifies deduplication, unknown and absent results,
+recall expiry, and state serialization. The TUI journal test verifies the
+recipe title, learning-time entry, and authored ingredients in Memories.
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass: 2,034 passed
+and three ignored, including 633 TUI unit tests and all 107 terminal
+transcripts. Strict Academy validation reports zero warnings and errors. A
+manual terminal route is documented in `tasklists/phase-05.3.md`; it has not
+been run interactively in this review.

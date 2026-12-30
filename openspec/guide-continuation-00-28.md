@@ -1660,3 +1660,11 @@ workspace suite pass. The TUI suite passes 612 unit tests and all 107 terminal
 transcripts, including the accessibility snapshot. Strict Academy, Wands &
 Wizards, D&D 2014/2024, and Wizard campaign validation report zero diagnostics;
 Academy and Wizard doctor report `ok`.
+
+## Keen Mind potion deconstruction recall — 2026-12-30
+
+Memories now includes a recipe learned through successful potion
+deconstruction when the saved character knows that recipe. It deduplicates
+the result with ordinary recipe learning and excludes failed, missing, or
+unverified recipe results. The parent recall item remains open for other
+recorded information delivered outside scenes and conversations.

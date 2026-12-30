@@ -2,7 +2,7 @@
 
 use crate::{ContentId, GameEvent, WorldClock};
 
-use super::MemoryTrace;
+use super::trace::MemoryTrace;
 
 /// A visible magic aura the character personally inspected.
 #[derive(Debug, Clone, PartialEq, Eq)]

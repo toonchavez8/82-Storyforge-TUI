@@ -1,13 +1,18 @@
+#[cfg(test)]
 use std::collections::BTreeSet;
 
 mod aura;
+mod trace;
+
+pub use trace::{recent_heard_rumors, recent_memories, recent_scene_memories};
 
 pub use aura::AuraMemory;
 
 use crate::{
-    AtomicEffect, CharacterAggregate, ContentId, GameEvent, GameState, RulesetCatalog,
-    SecretJournalEntry, WorldClock,
+    AtomicEffect, CharacterAggregate, ContentId, RulesetCatalog, SecretJournalEntry, WorldClock,
 };
+#[cfg(test)]
+use crate::{GameEvent, GameState};
 
 /// The most recent time a scene was observed within a feature's recall window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,589 +208,6 @@ pub fn scene_recall_days(character: &CharacterAggregate, catalog: &RulesetCatalo
         .max()
 }
 
-/// Reconstructs supported memories from the saved timeline.
-#[must_use]
-pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMemories {
-    recent_trace(state, catalog).map_or_else(RecentMemories::default, |trace| RecentMemories {
-        scenes: trace.memories,
-        observations: trace.observations,
-        auras: trace.auras,
-        reports: trace.heard,
-        ciphers: trace.ciphers,
-        testimonies: trace.testimonies,
-        recipes: trace.recipes,
-        puzzle_hints: trace.puzzle_hints,
-        exams: trace.exams,
-        classes: trace.classes,
-        quests: trace.quests,
-        travel_events: trace.travel_events,
-        magic_items: trace.magic_items,
-    })
-}
-
-/// Reconstructs recent scene visits from the saved event log and world clock.
-/// Visits are ordered newest first, with repeated scenes included once.
-/// Inconsistent or older incomplete histories stop at the last reliable event.
-#[must_use]
-pub fn recent_scene_memories(state: &GameState, catalog: &RulesetCatalog) -> Vec<SceneMemory> {
-    recent_trace(state, catalog).map_or_else(Vec::new, |trace| trace.memories)
-}
-
-/// Reconstructs reports personally heard by the character, newest first.
-/// Reports transmitted between other characters remain private.
-#[must_use]
-pub fn recent_heard_rumors(state: &GameState, catalog: &RulesetCatalog) -> Vec<HeardRumorMemory> {
-    recent_trace(state, catalog).map_or_else(Vec::new, |trace| trace.heard)
-}
-
-fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTrace> {
-    let days = state
-        .character
-        .as_ref()
-        .and_then(|character| scene_recall_days(character, catalog))?;
-    let world = state.world.as_ref()?;
-    let now = world.clock.total_minutes;
-    let mut trace = MemoryTrace {
-        cursor: now,
-        oldest: now.saturating_sub(u64::from(days) * 1_440),
-        scene: state.active_scene.clone(),
-        seen: BTreeSet::new(),
-        memories: Vec::new(),
-        observations: Vec::new(),
-        observation_ids: BTreeSet::new(),
-        auras: Vec::new(),
-        aura_ids: BTreeSet::new(),
-        heard: Vec::new(),
-        heard_ids: BTreeSet::new(),
-        ciphers: Vec::new(),
-        cipher_ids: BTreeSet::new(),
-        testimonies: Vec::new(),
-        testimony_sources: BTreeSet::new(),
-        recipes: Vec::new(),
-        recipe_ids: BTreeSet::new(),
-        puzzle_hints: Vec::new(),
-        puzzle_hint_ids: BTreeSet::new(),
-        exams: Vec::new(),
-        classes: Vec::new(),
-        class_ids: BTreeSet::new(),
-        quests: Vec::new(),
-        quest_ids: BTreeSet::new(),
-        objective_ids: BTreeSet::new(),
-        exam_ids: BTreeSet::new(),
-        travel_events: Vec::new(),
-        travel_event_ids: BTreeSet::new(),
-        magic_items: Vec::new(),
-        magic_item_ids: BTreeSet::new(),
-    };
-    trace.record();
-    trace.walk_back(&state.event_log, state);
-    Some(trace)
-}
-
-struct MemoryTrace {
-    cursor: u64,
-    oldest: u64,
-    scene: ContentId,
-    seen: BTreeSet<ContentId>,
-    memories: Vec<SceneMemory>,
-    observations: Vec<ObservationMemory>,
-    observation_ids: BTreeSet<(ContentId, ContentId)>,
-    auras: Vec<AuraMemory>,
-    aura_ids: BTreeSet<(ContentId, ContentId)>,
-    heard: Vec<HeardRumorMemory>,
-    heard_ids: BTreeSet<(ContentId, ContentId)>,
-    ciphers: Vec<CipherMemory>,
-    cipher_ids: BTreeSet<ContentId>,
-    testimonies: Vec<TestimonyMemory>,
-    testimony_sources: BTreeSet<ContentId>,
-    recipes: Vec<RecipeMemory>,
-    recipe_ids: BTreeSet<ContentId>,
-    puzzle_hints: Vec<PuzzleHintMemory>,
-    puzzle_hint_ids: BTreeSet<(ContentId, ContentId)>,
-    exams: Vec<ExamMemory>,
-    classes: Vec<ClassMemory>,
-    class_ids: BTreeSet<ContentId>,
-    quests: Vec<QuestMemory>,
-    quest_ids: BTreeSet<ContentId>,
-    objective_ids: BTreeSet<(ContentId, String)>,
-    exam_ids: BTreeSet<ContentId>,
-    travel_events: Vec<TravelEventMemory>,
-    travel_event_ids: BTreeSet<ContentId>,
-    magic_items: Vec<MagicItemMemory>,
-    magic_item_ids: BTreeSet<ContentId>,
-}
-
-fn recorded_class_training(change: &crate::TrainingChange, state: &GameState) -> bool {
-    if change.previous.is_some_and(|previous| previous.learned)
-        || change.current.learned != change.learned_feature.is_some()
-        || change.previous == Some(change.current)
-    {
-        return false;
-    }
-    let Some(progress) = state.training.get(&change.subject) else {
-        return false;
-    };
-    let progress_matches = if change.current.learned {
-        *progress == change.current
-    } else {
-        progress.learned || progress.points >= change.current.points
-    };
-    progress_matches
-        && change.learned_feature.as_ref().is_none_or(|feature| {
-            state
-                .character
-                .as_ref()
-                .is_some_and(|character| character.features.contains(feature))
-        })
-}
-
-fn quest_memory_transitions_match(
-    quest: &ContentId,
-    previous: Option<&crate::QuestProgress>,
-    current: &crate::QuestProgress,
-    transitions: &[crate::QuestEvent],
-) -> bool {
-    let mut projected = previous.cloned().unwrap_or_default();
-    if transitions.is_empty() {
-        return false;
-    }
-    for transition in transitions {
-        match transition {
-            crate::QuestEvent::QuestStarted { quest: id }
-                if id == quest && projected.state == crate::QuestState::Hidden =>
-            {
-                projected.state = crate::QuestState::Active;
-            }
-            crate::QuestEvent::QuestStateChanged {
-                quest: id,
-                previous,
-                current,
-            } if id == quest && projected.state == *previous && previous != current => {
-                projected.state = *current;
-            }
-            crate::QuestEvent::ObjectiveStateChanged {
-                quest: id,
-                objective,
-                previous,
-                current,
-            } if id == quest
-                && projected
-                    .objectives
-                    .get(objective)
-                    .copied()
-                    .unwrap_or_default()
-                    == *previous
-                && previous != current =>
-            {
-                projected.objectives.insert(objective.clone(), *current);
-            }
-            crate::QuestEvent::QuestRewardApplied {
-                quest: id,
-                reward_index,
-                ..
-            } if id == quest && projected.applied_rewards.insert(*reward_index) => {}
-            _ => return false,
-        }
-    }
-    projected.state == current.state
-        && projected.objectives == current.objectives
-        && projected.applied_rewards == current.applied_rewards
-}
-
-impl MemoryTrace {
-    fn record_observation(&mut self, observation: &crate::VisualObservation) {
-        // The event holds the text seen at that moment, including grayscale vision.
-        // Never resolve the subject again from current content or reveal an unseen one.
-        let Some(subject) = &observation.subject else {
-            return;
-        };
-        if observation.scene != self.scene
-            || observation.vision == crate::VisionMode::Unseen
-            || subject.name.trim().is_empty()
-            || subject.description.trim().is_empty()
-            || !self
-                .observation_ids
-                .insert((observation.scene.clone(), subject.id.clone()))
-        {
-            return;
-        }
-        self.observations.push(ObservationMemory {
-            observation: observation.clone(),
-            observed_at: WorldClock {
-                total_minutes: self.cursor,
-            },
-        });
-    }
-
-    fn record_quest(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) {
-        let crate::QuestSchoolEvent::ProgressChanged {
-            quest,
-            previous,
-            current,
-            transitions,
-        } = event
-        else {
-            return;
-        };
-        if !state
-            .quests
-            .get(quest)
-            .is_some_and(|progress| progress.state != crate::QuestState::Hidden)
-            || !quest_memory_transitions_match(quest, previous.as_ref(), current, transitions)
-        {
-            return;
-        }
-        for transition in transitions.iter().rev() {
-            let change = match transition {
-                crate::QuestEvent::QuestStarted { .. } => self
-                    .quest_ids
-                    .insert(quest.clone())
-                    .then_some(QuestMemoryChange::Quest(crate::QuestState::Active)),
-                crate::QuestEvent::QuestStateChanged { current, .. }
-                    if *current != crate::QuestState::Hidden =>
-                {
-                    self.quest_ids
-                        .insert(quest.clone())
-                        .then_some(QuestMemoryChange::Quest(*current))
-                }
-                crate::QuestEvent::ObjectiveStateChanged {
-                    objective, current, ..
-                } if *current != crate::ObjectiveState::Locked => self
-                    .objective_ids
-                    .insert((quest.clone(), objective.clone()))
-                    .then(|| QuestMemoryChange::Objective {
-                        id: objective.clone(),
-                        state: *current,
-                    }),
-                _ => None,
-            };
-            if let Some(change) = change {
-                self.quests.push(QuestMemory {
-                    quest: quest.clone(),
-                    change,
-                    learned_at: WorldClock {
-                        total_minutes: self.cursor,
-                    },
-                });
-            }
-        }
-    }
-
-    fn record_class(&mut self, event: &crate::QuestSchoolEvent, state: &GameState) -> bool {
-        let crate::QuestSchoolEvent::ClassChanged {
-            session,
-            previous,
-            current,
-            scene_and_clock_events,
-            source_event,
-            points,
-            training,
-        } = event
-        else {
-            return true;
-        };
-        if !matches!(
-            current.status,
-            crate::ClassStatus::Attended | crate::ClassStatus::Late
-        ) {
-            return scene_and_clock_events.is_empty();
-        }
-        let completed_at = self.cursor;
-        let valid = previous.is_some_and(|progress| progress.status == crate::ClassStatus::Invited)
-            && state.class_sessions.get(session) == Some(current)
-            && matches!(scene_and_clock_events.as_slice(), [GameEvent::SceneEntered { .. }, GameEvent::ClockAdvanced { minutes }, ..] if current.at_minute.checked_add(u64::from(*minutes)) == Some(completed_at));
-        if !valid {
-            return false;
-        }
-        let complete = self.walk_back(scene_and_clock_events, state);
-        if (complete && self.cursor == current.at_minute || !complete && self.cursor < self.oldest)
-            && self.class_ids.insert(session.clone())
-        {
-            self.classes.push(ClassMemory {
-                session: session.clone(),
-                status: current.status,
-                completed_at: WorldClock {
-                    total_minutes: completed_at,
-                },
-                points: {
-                    let mut recorded = state
-                        .cohort_points
-                        .iter()
-                        .filter(|entry| {
-                            *source_event != 0
-                                && entry.source_event == *source_event
-                                && entry.source_session == *session
-                                && entry.day == current.at_minute / 1_440 + 1
-                        })
-                        .collect::<Vec<_>>();
-                    points
-                        .iter()
-                        .filter_map(|point| {
-                            let index = recorded.iter().position(|entry| **entry == *point)?;
-                            Some(recorded.remove(index).clone())
-                        })
-                        .collect()
-                },
-                training: training
-                    .iter()
-                    .filter(|change| recorded_class_training(change, state))
-                    .cloned()
-                    .collect(),
-            });
-        }
-        complete && self.cursor == current.at_minute
-    }
-
-    fn record_magic_item(
-        &mut self,
-        item: crate::ItemInstanceId,
-        definition: Option<&ContentId>,
-        state: &GameState,
-    ) {
-        if !state.identified_magic_items.contains(&item) {
-            return;
-        }
-        let carried = state
-            .inventory
-            .unique_items()
-            .get(&item)
-            .map(|item| &item.definition_id);
-        if definition
-            .zip(carried)
-            .is_some_and(|(recorded, actual)| recorded != actual)
-        {
-            return;
-        }
-        let Some(definition) = definition.or(carried) else {
-            return;
-        };
-        if self.magic_item_ids.insert(definition.clone()) {
-            self.magic_items.push(MagicItemMemory {
-                definition: definition.clone(),
-                identified_at: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    fn record_exam(&mut self, transition: &crate::ExamTransition, state: &GameState) {
-        let exam = transition.command.exam();
-        let Some(result) = &transition.current.result else {
-            return;
-        };
-        if matches!(
-            transition.command,
-            crate::ExamCommand::Take { .. } | crate::ExamCommand::TakeWithForesight { .. }
-        ) && transition
-            .previous
-            .as_ref()
-            .is_some_and(|previous| previous.result.is_none())
-            && state.exams.get(exam) == Some(&transition.current)
-            && self.exam_ids.insert(exam.clone())
-        {
-            self.exams.push(ExamMemory {
-                exam: exam.clone(),
-                preparation: transition.current.preparation.clone(),
-                result: result.clone(),
-                learned_at: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    fn record(&mut self) {
-        if self.cursor >= self.oldest && self.seen.insert(self.scene.clone()) {
-            self.memories.push(SceneMemory {
-                scene: self.scene.clone(),
-                last_seen: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    fn record_travel_event(&mut self, event: &crate::TravelEventSetup) {
-        if self.travel_event_ids.insert(event.id.clone()) {
-            self.travel_events.push(TravelEventMemory {
-                event: event.id.clone(),
-                title: event.title.clone(),
-                description: event.description.clone(),
-                observed_at: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    fn record_cipher(&mut self, cipher: &ContentId, state: &GameState) {
-        let Some(found) = state.discovered_ciphers.get(cipher) else {
-            return;
-        };
-        let Some(text) = found.readable_text() else {
-            return;
-        };
-        if self.cipher_ids.insert(cipher.clone()) {
-            self.ciphers.push(CipherMemory {
-                cipher: cipher.clone(),
-                title: found.title().to_owned(),
-                text: text.to_owned(),
-                learned_at: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    fn record_puzzle_hint(&mut self, transition: &crate::PuzzleTransition, state: &GameState) {
-        if let crate::PuzzleCommand::Hint { puzzle, hint } = &transition.command
-            && transition.current.revealed_hints.contains(hint)
-            && transition
-                .previous
-                .as_ref()
-                .is_none_or(|previous| !previous.revealed_hints.contains(hint))
-            && state
-                .puzzles
-                .get(puzzle)
-                .is_some_and(|progress| progress.revealed_hints.contains(hint))
-            && self.puzzle_hint_ids.insert((puzzle.clone(), hint.clone()))
-        {
-            self.puzzle_hints.push(PuzzleHintMemory {
-                puzzle: puzzle.clone(),
-                hint: hint.clone(),
-                learned_at: WorldClock {
-                    total_minutes: self.cursor,
-                },
-            });
-        }
-    }
-
-    // Only events that deliver information to the player belong in recall.
-    fn record_received(
-        &mut self,
-        event: &GameEvent,
-        state: &GameState,
-        previous: Option<&GameEvent>,
-    ) {
-        match event {
-            GameEvent::CipherAccessGranted { cipher, .. }
-            | GameEvent::CipherSpellCast { cipher, .. }
-            | GameEvent::CipherDeciphered {
-                cipher,
-                success: true,
-                ..
-            } => {
-                self.record_cipher(cipher, state);
-            }
-            GameEvent::Secret(event) => {
-                if let Some(entry) = &event.entry
-                    && entry.source == event.source
-                    && self.testimony_sources.insert(entry.source.clone())
-                {
-                    self.testimonies.push(TestimonyMemory {
-                        entry: entry.clone(),
-                        learned_at: WorldClock {
-                            total_minutes: self.cursor,
-                        },
-                    });
-                }
-            }
-            GameEvent::RecipeLearned { recipe } => {
-                if self.recipe_ids.insert(recipe.clone()) {
-                    self.recipes.push(RecipeMemory {
-                        recipe: recipe.clone(),
-                        learned_at: WorldClock {
-                            total_minutes: self.cursor,
-                        },
-                    });
-                }
-            }
-            GameEvent::VisualObservationResolved { observation }
-                if matches!(previous, Some(GameEvent::SceneChoiceResolved { .. })) =>
-            {
-                self.record_observation(observation);
-            }
-            GameEvent::LivingWorld(crate::simulation::LivingWorldEvent::Rumor(event)) => {
-                if let crate::simulation::RumorEvent::Heard { actor, knowledge } = event.as_ref()
-                    && self
-                        .heard_ids
-                        .insert((knowledge.rumor.clone(), knowledge.variant.clone()))
-                {
-                    self.heard.push(HeardRumorMemory {
-                        rumor: knowledge.rumor.clone(),
-                        variant: knowledge.variant.clone(),
-                        speaker: actor.clone(),
-                        last_heard: WorldClock {
-                            total_minutes: self.cursor,
-                        },
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn walk_back(&mut self, events: &[GameEvent], state: &GameState) -> bool {
-        for (index, event) in events.iter().enumerate().rev() {
-            if self.cursor < self.oldest {
-                return false;
-            }
-            match event {
-                GameEvent::SceneEntered { from, to } => {
-                    if *to != self.scene {
-                        return false;
-                    }
-                    self.scene = from.clone();
-                    self.record();
-                }
-                GameEvent::ClockAdvanced { minutes } => {
-                    let Some(previous) = self.cursor.checked_sub(u64::from(*minutes)) else {
-                        return false;
-                    };
-                    self.cursor = previous;
-                }
-                GameEvent::QuestSchool(event) => {
-                    self.record_quest(event, state);
-                    if !self.record_class(event, state) {
-                        return false;
-                    }
-                }
-                GameEvent::MagicAuraInspected { .. } => self.record_aura(events, index),
-                GameEvent::PuzzleChanged(transition) => self.record_puzzle_hint(transition, state),
-                GameEvent::ExamChanged(transition) => self.record_exam(transition, state),
-                GameEvent::TravelEventTriggered { event, .. } => self.record_travel_event(event),
-                GameEvent::MagicItemIdentified {
-                    item, definition, ..
-                } => {
-                    self.record_magic_item(*item, definition.as_ref(), state);
-                }
-                GameEvent::RitualCastingTimeElapsed {
-                    previous_minute,
-                    current_minute,
-                    clock_events,
-                    ..
-                } => {
-                    if self.cursor != *current_minute
-                        || !self.walk_back(clock_events, state)
-                        || self.cursor != *previous_minute
-                    {
-                        return false;
-                    }
-                }
-                // A newly installed world starts a separate timeline.
-                GameEvent::WorldInstalled { .. } => return false,
-                _ => self.record_received(
-                    event,
-                    state,
-                    index.checked_sub(1).and_then(|i| events.get(i)),
-                ),
-            }
-        }
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,6 +240,48 @@ mod tests {
             from: id(from),
             to: id(to),
         }
+    }
+
+    fn deconstruction(recipe: Option<&str>) -> GameEvent {
+        GameEvent::PotionDeconstructed(Box::new(crate::PotionDeconstructionResolution {
+            item: crate::ItemInstance {
+                instance_id: crate::ItemInstanceId(1),
+                definition_id: id("test.item.finished-potion"),
+                charges: None,
+                quality: crate::ItemQuality::Standard,
+                custom_name: None,
+            },
+            slot_level: 1,
+            check: crate::CraftingCheckResult {
+                ability: crate::Ability::Intelligence,
+                skill: None,
+                dc: 10,
+                dice: crate::DiceRoll {
+                    request: crate::DiceRollRequest {
+                        label: "Potion analysis".to_owned(),
+                        dice: vec![crate::DiceGroup {
+                            count: 1,
+                            sides: 20,
+                        }],
+                        modifier: 0,
+                        mode: crate::RollMode::Normal,
+                        drop_lowest: 0,
+                        drop_highest: 0,
+                        d20_floor: None,
+                    },
+                    dice: vec![crate::RolledDie {
+                        sides: 20,
+                        value: 12,
+                        kept: true,
+                    }],
+                    total: 12,
+                },
+                foresight_index: None,
+                modifier: 0,
+                total: 12,
+            },
+            learned_recipe: recipe.map(id),
+        }))
     }
 
     #[test]
@@ -1503,6 +967,42 @@ mod tests {
                 .recipes
                 .is_empty()
         );
+        state.world.as_mut().unwrap().clock.total_minutes += 1;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 1 });
+        assert!(recent_memories(&state, &catalog).recipes.is_empty());
+    }
+
+    #[test]
+    fn recall_includes_only_known_recipes_learned_from_deconstruction() {
+        let (mut state, catalog) = fixture();
+        let recipe = id("test.recipe.tonic");
+        state.known_recipes = BTreeSet::from([id("test.recipe.old"), recipe.clone()]);
+        state.world.as_mut().unwrap().clock.total_minutes = 30 * 1_440 + 10;
+        state.event_log = vec![
+            deconstruction(Some("test.recipe.old")),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            deconstruction(Some("test.recipe.tonic")),
+            GameEvent::RecipeLearned {
+                recipe: recipe.clone(),
+            },
+            deconstruction(Some("test.recipe.tonic")),
+            deconstruction(Some("test.recipe.unverified")),
+            deconstruction(None),
+            GameEvent::ClockAdvanced {
+                minutes: 30 * 1_440,
+            },
+        ];
+        let expected = vec![RecipeMemory {
+            recipe,
+            learned_at: WorldClock { total_minutes: 10 },
+        }];
+
+        assert_eq!(recent_memories(&state, &catalog).recipes, expected);
+        let restored: GameState = ron::from_str(&ron::ser::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).recipes, expected);
+
         state.world.as_mut().unwrap().clock.total_minutes += 1;
         state
             .event_log

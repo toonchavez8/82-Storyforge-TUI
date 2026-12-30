@@ -605,6 +605,16 @@ Recall of information delivered outside scene narratives remains open.
     Keep unseen subjects out of the journal and retain the latest visible detail.
   - [x] Include the name and school of a personally inspected visible magic
     aura. Ended senses and hidden sources must not disclose new information.
+  - [x] Include a recipe learned from successful potion deconstruction when the
+    saved character still knows it. Deduplicate it against other recipe events;
+    verify failed or unknown recipes, the recall boundary, serialization, and
+    the Memories journal.
+
+Manual playtest: deconstruct a potion successfully with a Keen Mind character,
+then open Journal → Memories and confirm the recipe and learning time appear.
+Save and resume to confirm it remains available. A failed analysis should not
+add a recipe. Other recorded information delivered outside scenes and
+conversations remains open.
 
 ## Linguist cipher writing — 2026-12-20
 

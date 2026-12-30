@@ -1324,3 +1324,20 @@ suite pass (2,032 passed, three ignored; 632 TUI unit tests and 107 terminal
 transcripts). The one-opponent fixture does not resolve Opportunity Attacks,
 so the feature's exception cannot yet be observed in play. Phase 5.2 remains
 active for its other open requirements.
+
+## Phase 5.3 Keen Mind potion deconstruction recall — 2026-12-30
+
+Keen Mind Memories now includes recipes learned through successful potion
+deconstruction, provided the saved character knows the recipe. Recall
+deduplicates this with ordinary recipe-learning events and excludes missing,
+failed, or unverified results. The core timeline split places reconstruction in
+`memory/trace.rs`, event-derived knowledge in `memory/trace/knowledge.rs`, and
+keeps aura reconstruction isolated. There is no save schema change.
+
+Formatting, locked workspace check, strict Clippy, and the full all-feature
+workspace suite pass (2,034 passed, three ignored; 633 TUI unit tests and 107
+terminal transcripts). Strict Academy validation passes with zero diagnostics.
+The tasklist records a manual terminal route; it was not run interactively for
+this slice. The broad Phase 5.3 recall requirement remains open for other
+recorded information delivered outside scenes and conversations. No external
+D&D rules material was used for this slice.

@@ -462,3 +462,12 @@ keeps the existing call sites unchanged. The migration data remains exact and
 edition-specific. The split stays covered by the full workspace suite and
 strict Clippy; the new Tactical Shift ruleset and campaign predecessor mappings
 also pass the focused migration regression and strict content validation.
+
+## Core memory timeline split — 2026-12-30
+
+Moved timeline reconstruction out of the core `memory.rs` API and type module
+into `memory/trace.rs`. Event-specific remembered knowledge now lives in
+`memory/trace/knowledge.rs`, while visible aura reconstruction remains isolated
+in `memory/aura.rs`. This separates the growing event walk from public memory
+types and keeps each event recorder near its related logic. Tests remain in the
+existing core module. No serialized state or save schema changed.
