@@ -693,7 +693,7 @@ it. All 1,699 workspace tests and strict verification gates passed.
   Pending Choices. Include spells learned during the same level-up.
 - [x] Exchange one mastered spell for a same-level eligible spell after a
   long rest. Stage the exchange alongside a cantrip exchange when permitted.
-- [ ] Expand the bundled spell catalog to support natural progression to level 18.
+- [x] Expand the bundled spell catalog to support natural progression to level 18.
 
 The terminal fixture uses a synthetic level-18 character with a reduced
 spellbook. The level-up regression supplies test-only spells to exercise the
@@ -834,7 +834,8 @@ Standalone ruleset `.1.53`, embedded ruleset `.1.49`, and Wizard campaign
 area rounds remaining after the Echo's response. The new area resolver covers
 the initial save and terrain state. Formatting, locked workspace check, strict
 Clippy, the all-feature workspace suite, strict standalone/campaign validation,
-and Wizard doctor pass. The natural spellbook gate remains open.
+and Wizard doctor pass. At this Grease milestone, natural spellbook acceptance
+was still open; the later sequential acceptance appears below.
 
 ## 2024 Wizard Freezing Sphere — 2026-12-29
 
@@ -874,8 +875,9 @@ strict content checks pass, including the Windows accessibility snapshot.
   dispelling of overlapping magical light.
 
 Standalone SRD is 0.1.50; the embedded Wizard ruleset and campaign are 0.1.46
-and 0.1.16. The remaining Darkness interactions and the full natural-level-20
-spell catalog are still open.
+and 0.1.16. Object-centered Darkness, opaque coverings, and dispelling
+overlapping magical light remain open. Natural level-20 progression is covered
+in the acceptance section above.
 
 ## 2024 Wizard Longstrider - 2026-12-29
 
@@ -1125,10 +1127,10 @@ Sources: [SRD 5.2.1, Wizard spell list (page 81)](https://media.dndbeyond.com/co
 and [Stunned condition (page 189)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=189).
 
 Standalone ruleset `.1.59`, embedded Wizard ruleset `.1.55`, and campaign
-`.1.25` accept exact `.1.58`, `.1.54`, and `.1.24` predecessors. The Wizard
-grant now has 36 leveled spells: 32 are eligible at level 12, 33 at levels 13
-and 14, 35 at levels 15 and 16, and 36 at level 17. Natural progression still
-needs four choices at level 18 and eight at level 20.
+`.1.25` accept exact `.1.58`, `.1.54`, and `.1.24` predecessors. At this
+milestone, the Wizard grant had 36 leveled spells: 32 were eligible at level
+12, 33 at levels 13 and 14, 35 at levels 15 and 16, and 36 at level 17. Later
+spell releases closed the natural progression gate recorded below.
 
 Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
 Clippy, and `cargo test --workspace --all-features --locked` pass. The TUI
@@ -1306,10 +1308,10 @@ targets also remain unsupported by this instant-death effect.
   validation reports zero diagnostics for all 12 campaigns and all three
   rulesets; Academy and Wizard doctor report `ok`.
 
-The grant now has five cantrips and 40 leveled spells. Tier-eligible totals at
-levels 12–17 are 33, 34, 34, 37, 37, and 40. The level-18 spell count now has
-40 eligible choices; level 20 remains four choices short. Natural progression
-through level 20 remains open.
+At this Mind Blank milestone, the grant had five cantrips and 40 leveled
+spells. Tier-eligible totals at levels 12–17 were 33, 34, 34, 37, 37, and 40.
+The later Charm and Phantasmal Killer release completes the level-20 pool, and
+the sequential level 1–20 acceptance is recorded below.
 
 Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
 and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).

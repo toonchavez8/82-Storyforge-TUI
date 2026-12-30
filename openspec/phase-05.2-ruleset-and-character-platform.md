@@ -644,8 +644,10 @@ The source is the [2014 SRD weapon properties and equipment rules, page
 Level 18 grants one level-one and one level-two action spell from the
 spellbook. Both remain prepared and can be cast at their base levels without
 spending slots. Older characters can select missing choices in Pending Choices.
-The long-rest exchange and the spell catalog needed for natural level-18
-progression remain open. The source is
+After the catalog expansion, the natural level-by-level Wizard chooser reaches
+level 18 with 40 known spells and completes save/resume acceptance. The
+long-rest exchange is available. See the [Phase 5.2 tasklist](tasklists/phase-05.2.md)
+for focused coverage and remaining source-model limits. The source is
 [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 
 ## Wizard Spell Mastery exchanges
@@ -657,7 +659,8 @@ independently authorized cantrip exchange. Both are validated before events
 are applied. Ruleset 0.1.31 accepts exact 0.1.30 saves.
 
 The terminal offers the exchange from the long-rest screen and in transcript
-mode. Natural level-18 progression still needs additional spell content.
+mode. The natural level-18 spellbook total is verified by the sequential
+chooser regression recorded in the Phase 5.2 tasklist.
 
 ## 2024 Wizard Signature Spells
 
@@ -672,7 +675,9 @@ The same level-up can add the chosen spells to the spellbook. Exact 0.1.31
 saves migrate to 0.1.32 and can recover missing choices in Pending Choices.
 
 The [2024 SRD](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf)
-defines the feature. Natural level-20 progression still needs a larger catalog.
+defines the feature. The authored catalog now supports natural level-20
+progression; the sequential chooser regression verifies both selected spells
+and their prepared state after save reload.
 
 ## 2024 Wizard Dispel Magic
 
