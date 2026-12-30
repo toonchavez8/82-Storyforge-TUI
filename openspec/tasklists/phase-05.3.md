@@ -617,6 +617,10 @@ Recall of information delivered outside scene narratives remains open.
   - [x] Recall the latest accepted residence invitation per residence. Keep
     the authorized occupant and received time, and verify invalid inviters,
     feature gating, expiry, serialization, and the Memories rendering.
+  - [x] Recall the latest authored disguise inspection per condition and
+    observer. Preserve its DC, Investigation roll, outcome, and time without
+    adding save fields; verify latest-per-pair ordering, expiry, gating,
+    journal rendering, save resume, and the terminal route.
 
 Manual playtest: deconstruct a potion successfully with a Keen Mind character,
 then open Journal → Memories and confirm the recipe and learning time appear.
