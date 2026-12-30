@@ -3906,6 +3906,9 @@ third remains unseen. Dismiss the light and repeat the first observation.
   controls. Preserve old saves with an optional field.
 - [x] Resolve an authored observer's Investigation action against the caster's
   spell DC for a described, drastic change. Replay the observer's roll.
+- [x] Keep the latest validated authored inspection per disguise and observer
+  in Keen Mind Memories, with the saved DC, roll, outcome, and time. The event
+  log supplies the memory without new save fields; Phase 5.3 records its tests.
 - [ ] Extend recognition to autonomous combatants and persistent observer memory.
 
 In the Academy, use the Crinus Muto playtest, describe a drastic change with
