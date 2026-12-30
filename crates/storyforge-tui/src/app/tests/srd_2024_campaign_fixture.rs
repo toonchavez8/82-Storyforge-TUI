@@ -82,13 +82,13 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.25");
+    assert_eq!(envelope.campaign_version, "0.1.26");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
 #[test]
-fn exact_hideous_laughter_campaign_save_migrates_to_power_word_stun_release() {
+fn exact_power_word_stun_campaign_save_migrates_to_web_release() {
     let campaign = wizard_campaign();
     let ruleset = &campaign.ruleset;
     let (version, fingerprint) =
@@ -96,15 +96,15 @@ fn exact_hideous_laughter_campaign_save_migrates_to_power_word_stun_release() {
             .expect("the current SRD has exact predecessor history")
             .last()
             .expect("the latest predecessor is recorded");
-    assert_eq!(*version, "0.1.54");
+    assert_eq!(*version, "0.1.55");
     assert_eq!(
         *fingerprint,
-        "a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd"
+        "0987f467324ee671435e9649a1b791575ab5b659b50a170191742657460e04fd"
     );
     let previous_campaign = super::super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
     assert_eq!(
         previous_campaign,
-        "ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39"
+        "d5b5a3f21928c32b83a13cad1942ba0bb80702c25e4b68089afb881ecfbbf99a"
     );
 
     let mut envelope = save_envelope(
@@ -112,7 +112,7 @@ fn exact_hideous_laughter_campaign_save_migrates_to_power_word_stun_release() {
         &previous_campaign,
     );
     envelope.campaign_id.clone_from(&campaign.manifest.id);
-    envelope.campaign_version = "0.1.24".into();
+    envelope.campaign_version = "0.1.25".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).to_owned();
     envelope.ruleset_fingerprint = (*fingerprint).to_owned();
@@ -135,8 +135,8 @@ fn exact_hideous_laughter_campaign_save_migrates_to_power_word_stun_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.25");
+    assert_eq!(envelope.campaign_version, "0.1.26");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.55");
+    assert_eq!(envelope.ruleset_version, "0.1.56");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }

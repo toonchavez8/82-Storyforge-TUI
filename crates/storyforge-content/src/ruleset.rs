@@ -48,6 +48,9 @@ mod spell_inspection;
 mod spells;
 mod weapon_mastery;
 #[cfg(test)]
+#[path = "ruleset/web_tests.rs"]
+mod web_tests;
+#[cfg(test)]
 #[path = "ruleset/wizard_spellbook_progression_tests.rs"]
 mod wizard_spellbook_progression_tests;
 use effects::validate_effects;

@@ -12,22 +12,22 @@ const SPELL_ID: &str = "srd2024.spell.power-word-stun";
 const SOURCE_SPELL_ID: &str = "srd2024.spell.sunburst";
 
 #[test]
-fn standalone_power_word_stun_release_accepts_exact_predecessor() {
+fn standalone_2024_srd_release_accepts_exact_predecessor() {
     let ruleset_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let ruleset =
         storyforge_content::load_ruleset(&ruleset_path).expect("the standalone 2024 SRD loads");
-    assert_eq!(ruleset.manifest.version, "0.1.59");
+    assert_eq!(ruleset.manifest.version, "0.1.60");
     assert_eq!(
         ruleset.fingerprint,
-        "b04d65264bc5114c2aa39b833038721de4c09abad69a1975f42967129eb480d5"
+        "e12e24aa8f197470e1c8c70aaa4d17c34137ddc31e503f5e8b6c093111328f34"
     );
     let previous = super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), &ruleset)
         .expect("the standalone release has exact migration history");
     assert_eq!(
         previous.last(),
         Some(&(
-            "0.1.58",
-            "53679eda1f8da3b794a91cb283bd5500816fdc78e7f31d2f8d1a8c2597e5093f"
+            "0.1.59",
+            "b04d65264bc5114c2aa39b833038721de4c09abad69a1975f42967129eb480d5"
         ))
     );
 }

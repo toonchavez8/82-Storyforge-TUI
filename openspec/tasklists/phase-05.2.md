@@ -1137,3 +1137,54 @@ suite passes 612 unit tests and all 107 terminal transcripts, including the
 Windows accessibility snapshot. Strict Academy, Wands & Wizards, D&D 2014/2024,
 and Wizard campaign validation report zero warnings or errors; Academy and
 Wizard doctor report `ok`.
+
+## 2024 Wizard Web — 2026-12-29
+
+- [x] Add the SRD 5.2.1 level-two Conjuration spell to both 2024 SRD catalogs
+  and the Wizard spell grant. Keep it out of level-one creation choices and
+  offer it as a level-two Spell Mastery choice.
+- [x] Model its 60-foot point range, concentration, initial Dexterity save,
+  Restrained condition, start-of-turn repeat save, Strength escape check, and
+  one-minute difficult-terrain area through typed effects and condition data.
+- [x] Cover both catalogs, source tier, Restrained attack/save/movement modes,
+  and level-12–17 eligible spell counts. Terminal integration verifies the
+  cast, failed repeat save, failed Strength escape, spent slot, replay, and
+  save/resume for the condition and area.
+- [x] Run the prepared level-fifteen Web route in the terminal and record the
+  manual playthrough result below.
+
+Source: [SRD 5.2.1, Wizard spell list (page 80) and Web (page 173)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=173).
+
+The duel tracks one target and persistent difficult terrain. It does not model
+the Web's cube geometry, additional creatures, re-entry, anchoring, light
+obscurement, fire interactions, or Athletics proficiency on the escape check.
+The Strength escape roll uses the existing generic ability-check path.
+
+Standalone ruleset `.1.60` fingerprint
+`e12e24aa8f197470e1c8c70aaa4d17c34137ddc31e503f5e8b6c093111328f34`, embedded
+Wizard ruleset `.1.56` fingerprint
+`d637a5db7071b7801d806246aa592b23bd8de2ffe6a51d48bf82f257412f40e4`, and
+campaign `.1.26` fingerprint
+`f7189af3d051b6497f442dcd8b75e69a435288fddf90a435e88a24fe7706e496` accept
+their exact `.1.59`, `.1.55`, and `.1.25` predecessors. Save schema 12 is
+unchanged.
+
+Terminal check: `scripts/prepare-wizard-spellbook-progression-playtest.ps1
+-Spell Web -Destination target/2024-wizard-web-2026-12-29`, then
+`cargo run --target-dir target/web-playtest-build -p storyforge-tui -- play
+--pack target/2024-wizard-web-2026-12-29`. Open the spellbook with `p`, cast
+Web with `z` and Enter, then leave the spellbook with Esc. The Practice Echo
+failed its start-of-turn Dexterity save, remained Restrained, and the level-two
+slot decreased from three to two. The save retained Web's condition and area
+with nine rounds remaining at round two. The deterministic integration test
+also checks the failed Strength escape response and reloads the saved duel.
+
+The grant now has 37 leveled spells. Eligible choices are 33 at level 12, 34 at
+levels 13 and 14, 36 at levels 15 and 16, and 37 at level 17. Natural
+progression still lacks three choices at level 18 and seven at level 20.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the full workspace test suite pass: 365 content tests, 869 core tests, 613 TUI
+unit tests, and 107 terminal transcripts. Strict Academy, Wands & Wizards,
+D&D 2014/2024, embedded Wizard ruleset, and Wizard campaign validation report
+zero warnings or errors; Academy and Wizard doctor report `ok`.

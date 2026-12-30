@@ -8,7 +8,8 @@ param(
         "GreaterInvisibility",
         "BlindnessDeafness",
         "HideousLaughter",
-        "PowerWordStun"
+        "PowerWordStun",
+        "Web"
     )]
     [string]$Spell = "FingerOfDeath",
     [ValidateRange(1, 10000)]
@@ -30,6 +31,7 @@ $spellId = switch ($Spell) {
     "BlindnessDeafness" { "srd2024.spell.blindness-deafness" }
     "HideousLaughter" { "srd2024.spell.hideous-laughter" }
     "PowerWordStun" { "srd2024.spell.power-word-stun" }
+    "Web" { "srd2024.spell.web" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -83,6 +85,13 @@ if ($Spell -eq "HideousLaughter") {
         throw "The Practice Echo should have two zero-modifier Wisdom save snapshots. Review the fixture before changing it."
     }
     $fixtureText = [regex]::Replace($fixtureText, $wisdomPattern, '${1}-128,')
+}
+if ($Spell -eq "Web") {
+    $strengthPattern = '(?m)^([ \t]*"core\.ability\.strength":\s*)0,\r?$'
+    if ([regex]::Matches($fixtureText, $strengthPattern).Count -ne 1) {
+        throw "The Practice Echo should have one zero-modifier Strength check. Review the fixture before changing it."
+    }
+    $fixtureText = [regex]::Replace($fixtureText, $strengthPattern, '${1}-128,')
 }
 if ($Spell -eq "ChillTouch") {
     if ([regex]::Matches($fixtureText, "distance_feet: 30").Count -ne 2) {

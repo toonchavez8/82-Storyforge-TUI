@@ -72,6 +72,9 @@
                                 "core.ability.dexterity": 1,
                                 "core.ability.wisdom": 0,
                             },
+                            enemy_ability_check_modifiers: {
+                                "core.ability.strength": 0,
+                            },
                             enemy_damage: (
                                 label: "Practice echo",
                                 dice: [

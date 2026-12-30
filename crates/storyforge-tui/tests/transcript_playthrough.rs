@@ -45,7 +45,15 @@ fn copy_pack(source: &Path, destination: &Path) {
     fs::create_dir(destination).unwrap();
     for entry in fs::read_dir(source).unwrap() {
         let entry = entry.unwrap();
-        let target = destination.join(entry.file_name());
+        let name = entry.file_name();
+        // Runtime saves belong to the local playthrough and must not seed a test pack.
+        if matches!(
+            name.to_str(),
+            Some(".storyforge-save.ron" | ".storyforge-save.ron.bak")
+        ) {
+            continue;
+        }
+        let target = destination.join(name);
         let kind = entry.file_type().unwrap();
         if kind.is_dir() {
             copy_pack(&entry.path(), &target);

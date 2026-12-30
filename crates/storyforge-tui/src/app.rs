@@ -1380,6 +1380,7 @@ mod tests {
     mod srd_2024_power_word_stun;
     mod srd_2024_spellbook_progression;
     mod srd_2024_weapon_mastery;
+    mod srd_2024_web;
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
     mod two_weapon_fighting;
@@ -4707,6 +4708,7 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.blindness-deafness"
                     && spell.id.as_str() != "srd2024.spell.hideous-laughter"
                     && spell.id.as_str() != "srd2024.spell.power-word-stun"
+                    && spell.id.as_str() != "srd2024.spell.web"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25294,7 +25296,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                60
+                61
             } else {
                 43
             };

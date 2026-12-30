@@ -274,7 +274,8 @@ fn prepare_level_twelve_wizard(app: &mut App, campaign: LoadedCampaign) {
                     && spell.id.as_str() != "srd2024.spell.circle-of-death"
                     && spell.id.as_str() != "srd2024.spell.greater-invisibility"
                     && spell.id.as_str() != "srd2024.spell.blindness-deafness"
-                    && spell.id.as_str() != "srd2024.spell.hideous-laughter")
+                    && spell.id.as_str() != "srd2024.spell.hideous-laughter"
+                    && spell.id.as_str() != "srd2024.spell.web")
         })
         .map(|spell| spell.id.clone())
         .collect::<Vec<_>>();
@@ -361,7 +362,8 @@ fn level_thirteen_chooser_offers_all_choices_for_two_distinct_spells() {
             "srd2024.spell.circle-of-death".to_owned(),
             "srd2024.spell.finger-of-death".to_owned(),
             "srd2024.spell.greater-invisibility".to_owned(),
-            "srd2024.spell.hideous-laughter".to_owned()
+            "srd2024.spell.hideous-laughter".to_owned(),
+            "srd2024.spell.web".to_owned()
         ]
     );
     for spell_id in [

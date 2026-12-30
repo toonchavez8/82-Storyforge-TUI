@@ -296,9 +296,10 @@ fn update_srd_campaign_version(
                     | "0.1.22"
                     | "0.1.23"
                     | "0.1.24"
+                    | "0.1.25"
             ))
     {
-        "0.1.25".clone_into(&mut envelope.campaign_version);
+        "0.1.26".clone_into(&mut envelope.campaign_version);
     }
 }
 
