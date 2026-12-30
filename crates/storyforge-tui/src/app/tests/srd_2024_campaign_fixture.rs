@@ -82,7 +82,7 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.34");
+    assert_eq!(envelope.campaign_version, "0.1.35");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
@@ -136,9 +136,9 @@ fn exact_previous_mind_blank_campaign_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.34");
+    assert_eq!(envelope.campaign_version, "0.1.35");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.64");
+    assert_eq!(envelope.ruleset_version, "0.1.65");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -186,9 +186,9 @@ fn exact_previous_disguise_self_campaign_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.34");
+    assert_eq!(envelope.campaign_version, "0.1.35");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.64");
+    assert_eq!(envelope.ruleset_version, "0.1.65");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -241,9 +241,9 @@ fn exact_previous_wizard_release_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.34");
+    assert_eq!(envelope.campaign_version, "0.1.35");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.64");
+    assert_eq!(envelope.ruleset_version, "0.1.65");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -296,9 +296,9 @@ fn exact_previous_2024_wizard_release_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.34");
+    assert_eq!(envelope.campaign_version, "0.1.35");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.64");
+    assert_eq!(envelope.ruleset_version, "0.1.65");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -307,10 +307,10 @@ fn standalone_2024_ruleset_tracks_exact_latest_predecessor() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let ruleset = storyforge_content::load_ruleset(&path).expect("standalone SRD loads");
 
-    assert_eq!(ruleset.manifest.version, "0.1.68");
+    assert_eq!(ruleset.manifest.version, "0.1.69");
     assert_eq!(
         ruleset.fingerprint,
-        "968c7734438442c61bac3cd1ec2367ea445d1ced9eb0b7837492b80e23f97147"
+        "5538331e7c12909161b2bc7f1edeacb28162179277055a359cc64a8efa93e96b"
     );
     let predecessor =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), &ruleset)
@@ -321,8 +321,8 @@ fn standalone_2024_ruleset_tracks_exact_latest_predecessor() {
     assert_eq!(
         predecessor,
         (
-            "0.1.67",
-            "f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d"
+            "0.1.68",
+            "968c7734438442c61bac3cd1ec2367ea445d1ced9eb0b7837492b80e23f97147"
         )
     );
 }

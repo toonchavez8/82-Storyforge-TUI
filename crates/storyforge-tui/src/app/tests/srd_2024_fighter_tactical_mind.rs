@@ -1,7 +1,7 @@
 use super::{ContentId, GameState, Path, SaveCompatibility, load_campaign, save_envelope};
 
 #[test]
-fn exact_srd_2024_predecessor_saves_migrate_to_action_surge_ruleset() {
+fn exact_srd_2024_predecessor_saves_migrate_to_tactical_shift_ruleset() {
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-fighter");
     let campaign = load_campaign(&pack).expect("the Fighter campaign should load");
     let ruleset = &campaign.ruleset;
@@ -9,7 +9,7 @@ fn exact_srd_2024_predecessor_saves_migrate_to_action_surge_ruleset() {
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset)
             .expect("the published SRD ruleset should expose its exact predecessors");
     let (version, fingerprint) = predecessors.last().unwrap();
-    assert_eq!(*version, "0.1.46");
+    assert_eq!(*version, "0.1.47");
     let previous = [super::super::PreviousSrdFingerprint {
         ruleset_version: version,
         ruleset_fingerprint: fingerprint,
@@ -26,7 +26,7 @@ fn exact_srd_2024_predecessor_saves_migrate_to_action_surge_ruleset() {
     ));
     let mut envelope = save_envelope(game.clone(), &previous[0].campaign_fingerprint);
     envelope.campaign_id = campaign.manifest.id.clone();
-    envelope.campaign_version = campaign.manifest.version.clone();
+    envelope.campaign_version = "0.1.0".to_owned();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).to_owned();
     envelope.ruleset_fingerprint = (*fingerprint).to_owned();
@@ -43,7 +43,8 @@ fn exact_srd_2024_predecessor_saves_migrate_to_action_surge_ruleset() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.ruleset_version, "0.1.47");
+    assert_eq!(envelope.ruleset_version, "0.1.48");
+    assert_eq!(envelope.campaign_version, "0.1.1");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(

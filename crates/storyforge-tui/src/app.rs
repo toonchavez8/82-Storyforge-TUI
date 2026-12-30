@@ -17,8 +17,8 @@ mod save_fingerprints;
 #[cfg(test)]
 use save_fingerprints::SRD_2024;
 use save_fingerprints::{
-    SRD_2014_WIZARD_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN, is_compatible_academy_release,
-    previous_srd_campaign_fingerprint, previous_srd_fingerprints,
+    SRD_2014_WIZARD_CAMPAIGN, SRD_2024_FIGHTER_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN,
+    is_compatible_academy_release, previous_srd_campaign_fingerprint, previous_srd_fingerprints,
 };
 mod academy_upgrades;
 use academy_upgrades::{
@@ -25321,7 +25321,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                69
+                70
             } else {
                 43
             };

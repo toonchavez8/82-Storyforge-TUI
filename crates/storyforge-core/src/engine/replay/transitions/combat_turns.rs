@@ -5,7 +5,7 @@ use super::super::super::{
     can_observe_duel_opponent, clear_sustaining_effects, condition_can_live_in_world,
     condition_has_tag, decrement_timed_conditions, duel_observation_seconds, duel_stand_cost,
     enemy_duel_move, enemy_zone_move, opening_surprise_skipped, player_duel_move,
-    player_duel_speed, reconcile_temporary_exhaustion,
+    player_duel_speed, reconcile_temporary_exhaustion, tactical_shift_movement_spent,
 };
 use super::{ReplayContext, ReplayStep, combat_movement::refresh_additional_opponent_distances};
 
@@ -161,8 +161,13 @@ pub(super) fn apply(
                         }
                     }
                     let spent = movement_spent_feet.or(legacy_spent).unwrap_or_default();
+                    let speed = legacy_spent.unwrap_or_default();
+                    let tactical_shift_spent = tactical_shift_movement_spent(combat, speed, spent);
                     combat.player_movement_spent_feet =
                         combat.player_movement_spent_feet.saturating_add(spent);
+                    combat.tactical_shift_movement_remaining_feet = combat
+                        .tactical_shift_movement_remaining_feet
+                        .saturating_sub(tactical_shift_spent);
                     combat.player_movement_used = movement_spent_feet.is_none()
                         || legacy_spent
                             .is_some_and(|speed| combat.player_movement_spent_feet >= speed);
@@ -190,6 +195,13 @@ pub(super) fn apply(
                 .combat
                 .as_ref()
                 .and_then(|combat| player_duel_speed(state, combat, ruleset_catalog).ok());
+            let tactical_shift_spent = state.combat.as_ref().map_or(0, |combat| {
+                tactical_shift_movement_spent(
+                    combat,
+                    speed.unwrap_or_default(),
+                    *movement_spent_feet,
+                )
+            });
             if expected_cost == Some(*movement_spent_feet)
                 && let Some(combat) = state.combat.as_mut()
             {
@@ -204,6 +216,9 @@ pub(super) fn apply(
                 combat.player_movement_spent_feet = combat
                     .player_movement_spent_feet
                     .saturating_add(*movement_spent_feet);
+                combat.tactical_shift_movement_remaining_feet = combat
+                    .tactical_shift_movement_remaining_feet
+                    .saturating_sub(tactical_shift_spent);
                 combat.player_movement_used =
                     speed.is_some_and(|speed| combat.player_movement_spent_feet >= speed);
             }
@@ -302,6 +317,7 @@ pub(super) fn apply(
                 combat.player_reaction_used = false;
                 combat.player_movement_used = false;
                 combat.player_movement_spent_feet = 0;
+                combat.tactical_shift_movement_remaining_feet = 0;
                 if let Some(world) = state.world.as_mut() {
                     decrement_timed_conditions(
                         &mut world.timed_conditions,

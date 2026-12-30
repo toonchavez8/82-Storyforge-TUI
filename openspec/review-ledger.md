@@ -79,6 +79,30 @@ workspace check, and strict Clippy passed. Academy and the isolated fixture's
 Source: [SRD 5.2.1, Darkness (page
 122)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).
 
+## Phase 5.2 2024 Fighter Tactical Shift — 2026-12-30
+
+Added the typed Fighter Tactical Shift feature at class level 5 to the
+standalone 2024 SRD and both embedded 2024 catalogs. Using the same class's
+Second Wind grants half of effective Speed as a separate saved movement pool.
+Ordinary movement is spent first; replay validates the bonus movement and turn
+advance clears its remainder. Old saves default to zero and schema 12 remains
+unchanged. Feature and resource references are content-validated.
+
+Exact standalone `.1.68` → `.1.69`, Wizard embedded `.1.64` → `.1.65`, Wizard
+campaign `.1.34` → `.1.35`, Fighter ruleset `.1.47` → `.1.48`, and Fighter
+campaign `.1.0` → `.1.1` mappings are covered by migration tests. The long SRD
+fingerprint ledger was split by edition into focused modules.
+
+The focused core/content regressions pass. The isolated terminal playthrough
+moved 30 feet, used Second Wind, saved and reopened with 15 extra feet, and
+spent the remaining movement. `cargo fmt --all --check`, locked workspace
+check, strict Clippy, and the full all-feature suite pass (2,032 passed, three
+ignored; 632 TUI unit tests and 107 terminal transcripts). All 12 campaigns and
+three rulesets pass strict validation with zero diagnostics; Academy, Wizard,
+Fighter, and the isolated fixture pass doctor. Opportunity Attack resolution
+is not implemented in the one-opponent fixture, so Tactical Shift's exception
+remains unobservable there.
+
 ## 2024 Wizard spellbook terminal playthroughs — 2026-12-29
 
 The five level-13 spell fixtures were played through the public line-oriented

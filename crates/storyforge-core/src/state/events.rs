@@ -1166,6 +1166,9 @@ pub enum GameEvent {
         previous_hp: i32,
         /// Hit points after healing.
         current_hp: i32,
+        /// Additional movement granted by Tactical Shift, when active.
+        #[serde(default)]
+        tactical_shift_movement_feet: u16,
     },
     /// An escape check resolved.
     CombatEscapeResolved {

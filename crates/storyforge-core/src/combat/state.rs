@@ -158,6 +158,13 @@ pub struct CombatState {
     /// Movement already spent this turn, including any cost to stand or crawl.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub player_movement_spent_feet: u16,
+    /// Additional movement granted by the current turn's Tactical Shift use.
+    ///
+    /// The pool is separate from ordinary speed so using Second Wind after
+    /// moving can still grant its full half-speed allowance. It resets when
+    /// the combat turn advances; older saves default to no additional movement.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tactical_shift_movement_remaining_feet: u16,
     /// Whether an active dedicated spell must be maintained with this turn's action.
     ///
     /// Older saves default to due so a previously active dedication is never
@@ -516,6 +523,7 @@ impl CombatState {
             bonus_spell_limits_action: false,
             player_movement_used: false,
             player_movement_spent_feet: 0,
+            tactical_shift_movement_remaining_feet: 0,
             dedication_upkeep_due: false,
             outcome: None,
         }

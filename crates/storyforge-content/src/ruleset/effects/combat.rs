@@ -135,6 +135,22 @@ pub(super) fn validate(
                 missing_reference("Tactical Mind resource", resource, diagnostics);
             }
         }
+        AtomicEffect::TacticalShift { class, resource } => {
+            if !allow_feature_passives {
+                diagnostics.push(Diagnostic {
+                    severity: Severity::Error,
+                    code: "ruleset.invalid-tactical-shift",
+                    message: "Tactical Shift must be granted by an atomic feature".to_owned(),
+                    path: None,
+                });
+            }
+            if !classes.contains(class.as_str()) {
+                missing_reference("Tactical Shift class", class, diagnostics);
+            }
+            if !resources.contains(resource.as_str()) {
+                missing_reference("Tactical Shift resource", resource, diagnostics);
+            }
+        }
         AtomicEffect::ActionSurge { class, resource } => {
             if !allow_feature_passives {
                 diagnostics.push(Diagnostic {

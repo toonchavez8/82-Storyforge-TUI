@@ -65,3 +65,26 @@ resolve an action or choose `End turn` to let the Practice Echo respond once.
 The shortcut and phase hint are also available in the interactive terminal.
 
 Action Surge follows the [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48): one use before a Short or Long Rest through Fighter level 16, two uses from level 17, and no Magic action as the extra action.
+
+## Tactical Shift terminal check
+
+Prepare a disposable level-five Fighter save with Tactical Shift:
+
+```powershell
+./scripts/prepare-2024-action-surge-playtest.ps1 `
+  -TacticalShift `
+  -Destination target/2024-tactical-shift-playtest
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-tactical-shift-playtest --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-tactical-shift-playtest
+cargo run --locked -p storyforge-tui -- play --pack target/2024-tactical-shift-playtest --transcript
+```
+
+Enter the practice circle. End a turn until the Practice Echo damages the
+Fighter, then on the next turn move the full 30 feet and use Second Wind. The
+combat update should report 15 feet of Tactical Shift movement. Quit and reopen
+the same pack, then spend that remaining 15 feet with another Move Away action.
+The core tests also cover the order with 30 feet of movement spent before
+Second Wind and replay the extra movement after save round-trip.
+
+Combat does not resolve Opportunity Attacks. This fixture has one opponent, so
+Tactical Shift's exception has no modeled attack to suppress yet.

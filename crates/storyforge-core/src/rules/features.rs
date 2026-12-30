@@ -363,6 +363,13 @@ pub enum AtomicEffect {
         /// Resource spent only when the check succeeds after the added die.
         resource: ContentId,
     },
+    /// Grant extra movement when the character uses the class's healing feature.
+    TacticalShift {
+        /// Class whose movement feature is active.
+        class: ContentId,
+        /// Bonus-action healing resource that activates the movement.
+        resource: ContentId,
+    },
     /// Grant the Fighter's once-per-turn extra action, excluding the Magic action.
     ActionSurge {
         /// Class that grants this feature.

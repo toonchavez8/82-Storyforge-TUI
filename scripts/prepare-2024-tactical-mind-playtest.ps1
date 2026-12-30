@@ -5,6 +5,11 @@ param(
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $source = (Resolve-Path -LiteralPath (Join-Path $root "campaigns/srd-2024-fighter")).Path
+$campaignText = [System.IO.File]::ReadAllText((Join-Path $source "campaign.toml"))
+$campaignVersion = [regex]::Match($campaignText, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+if (-not $campaignVersion) {
+    throw "Could not read the Fighter campaign version."
+}
 $destinationPath = [System.IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $destinationPath) {
     throw "The destination already exists. Choose a new directory to preserve its saves."
@@ -70,7 +75,7 @@ try {
         $save,
         '(campaign_version: )"[^"]+"',
         [System.Text.RegularExpressions.MatchEvaluator]{
-            param($match) $match.Groups[1].Value + '"0.1.0"'
+            param($match) $match.Groups[1].Value + '"' + $campaignVersion + '"'
         },
         1
     )

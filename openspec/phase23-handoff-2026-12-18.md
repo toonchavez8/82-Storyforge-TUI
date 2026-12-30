@@ -1296,3 +1296,31 @@ passes 2,009 tests with three ignored, including 627 TUI tests, the Windows
 accessibility snapshot, and 107 terminal transcripts. All 12 campaigns and
 three rulesets validate with zero diagnostics; Academy and Wizard doctor report
 `ok`.
+
+## Phase 5.2 2024 Fighter Tactical Shift — 2026-12-30
+
+Tactical Shift is modeled as a typed level-five Fighter feature in the
+standalone 2024 SRD and both embedded catalogs. Using that Fighter's Second
+Wind grants half of effective Speed as a separately saved movement pool. The
+engine spends ordinary movement first, replays both pools deterministically,
+and clears the extra pool at turn advance. Saves default the new pool to zero;
+schema 12 is unchanged. Feature validation checks the Fighter and Second Wind
+references.
+
+Exact migrations register standalone `.1.68` to `.1.69`, Wizard embedded
+`.1.64` to `.1.65` and campaign `.1.34` to `.1.35`, plus Fighter ruleset `.1.47`
+to `.1.48` and campaign `.1.0` to `.1.1`. The SRD fingerprint ledger was split
+into edition-specific modules to keep the migration histories readable.
+
+Focused core and content tests cover level eligibility, the full-speed move
+before Second Wind, the extra movement, serialization, replay, and all three
+catalog grants. The isolated terminal route moved 30 feet, used Second Wind,
+saved and reopened with 15 feet available, then spent those 15 feet. Fixture
+validation and doctor pass. All 12 campaigns and three rulesets pass strict
+validation with zero warnings or errors; Academy, Wizard, Fighter, and the
+isolated fixture pass doctor. `cargo fmt --all --check`, locked workspace
+check, strict all-target/all-feature Clippy, and the full all-feature workspace
+suite pass (2,032 passed, three ignored; 632 TUI unit tests and 107 terminal
+transcripts). The one-opponent fixture does not resolve Opportunity Attacks,
+so the feature's exception cannot yet be observed in play. Phase 5.2 remains
+active for its other open requirements.

@@ -13,6 +13,7 @@ struct HealingContext {
     uses: crate::CharacterResource,
     die_sides: u8,
     class_level: u8,
+    tactical_shift_movement_feet: u16,
     current_hp: i32,
     maximum_hp: i32,
 }
@@ -63,6 +64,14 @@ fn context(
         .map(|entry| entry.level)
         .filter(|level| *level > 0)
         .ok_or("the character does not have the granting class")?;
+    let tactical_shift_movement_feet = if class_level >= 5
+        && combat.setup.movement.is_some()
+        && character_has_tactical_shift(character, ruleset, class, resource)
+    {
+        super::duel_equipment::player_duel_speed(state, combat, ruleset)? / 2
+    } else {
+        0
+    };
     let derived =
         derive_current_character(state, ruleset)?.ok_or("character resources are unavailable")?;
     let uses = *derived
@@ -83,8 +92,29 @@ fn context(
         uses,
         die_sides,
         class_level,
+        tactical_shift_movement_feet,
         current_hp,
         maximum_hp,
+    })
+}
+
+/// Checks for the same-class passive that makes Second Wind grant movement.
+fn character_has_tactical_shift(
+    character: &crate::CharacterAggregate,
+    ruleset: &RulesetCatalog,
+    healing_class: &ContentId,
+    healing_resource: &ContentId,
+) -> bool {
+    character.features.iter().any(|feature_id| {
+        ruleset
+            .features
+            .iter()
+            .find(|feature| &feature.id == feature_id)
+            .is_some_and(|feature| {
+                feature.effects.iter().any(|effect| {
+                    matches!(effect, AtomicEffect::TacticalShift { class, resource } if class == healing_class && resource == healing_resource)
+                })
+            })
     })
 }
 
@@ -149,6 +179,7 @@ pub(super) fn resolve(
             current_resource,
             previous_hp: context.current_hp,
             current_hp,
+            tactical_shift_movement_feet: context.tactical_shift_movement_feet,
         },
     ]
 }
@@ -162,6 +193,7 @@ pub(super) fn apply(state: &mut GameState, ruleset: &RulesetCatalog, event: &Gam
         current_resource,
         previous_hp,
         current_hp,
+        tactical_shift_movement_feet,
     } = event
     else {
         return;
@@ -200,6 +232,7 @@ pub(super) fn apply(state: &mut GameState, ruleset: &RulesetCatalog, event: &Gam
         || *current_resource != expected_resource
         || *previous_hp != context.current_hp
         || *current_hp != expected_hp
+        || *tactical_shift_movement_feet != context.tactical_shift_movement_feet
     {
         return;
     }
@@ -212,5 +245,6 @@ pub(super) fn apply(state: &mut GameState, ruleset: &RulesetCatalog, event: &Gam
     set_player_hit_points(state, *current_hp);
     if let Some(combat) = state.combat.as_mut() {
         combat.bonus_action_used = true;
+        combat.tactical_shift_movement_remaining_feet = *tactical_shift_movement_feet;
     }
 }

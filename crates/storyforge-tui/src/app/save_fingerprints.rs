@@ -20,8 +20,9 @@ mod srd;
 #[cfg(test)]
 pub(super) use srd::SRD_2024;
 pub(super) use srd::{
-    SRD_2014_WIZARD_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN, SRD_2024_WIZARD_PREVIOUS_CAMPAIGN,
-    previous_srd_campaign_fingerprint, previous_srd_fingerprints,
+    SRD_2014_WIZARD_CAMPAIGN, SRD_2024_FIGHTER_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN,
+    SRD_2024_WIZARD_PREVIOUS_CAMPAIGN, previous_srd_campaign_fingerprint,
+    previous_srd_fingerprints,
 };
 
 pub(super) fn is_compatible_academy_release(

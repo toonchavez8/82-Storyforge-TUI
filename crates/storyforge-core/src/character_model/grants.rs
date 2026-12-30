@@ -313,6 +313,7 @@ fn apply_effects(
             | AtomicEffect::AttackActionAttackCount { .. }
             | AtomicEffect::ClassHealing { .. }
             | AtomicEffect::TacticalMind { .. }
+            | AtomicEffect::TacticalShift { .. }
             | AtomicEffect::ActionSurge { .. }
             | AtomicEffect::AllowHealingSpellsOnBeasts
             | AtomicEffect::IncreaseTaggedSpellLevel { .. }

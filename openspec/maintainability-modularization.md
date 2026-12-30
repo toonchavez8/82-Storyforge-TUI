@@ -452,3 +452,13 @@ responsibility and the one-axis object-position limit.
 The TUI save/resume test and isolated line-oriented terminal playthrough cover
 the new object target. Final workspace checks and content validation are
 recorded in the Phase 5.2 Darkness review entry.
+
+## Edition-specific SRD save history — 2026-12-30
+
+Split the long SRD fingerprint ledger into `save_fingerprints/srd/dnd_2014.rs`
+and `save_fingerprints/srd/dnd_2024.rs`. Each file owns its edition's published
+ruleset and campaign history; `save_fingerprints/srd.rs` routes lookups and
+keeps the existing call sites unchanged. The migration data remains exact and
+edition-specific. The split stays covered by the full workspace suite and
+strict Clippy; the new Tactical Shift ruleset and campaign predecessor mappings
+also pass the focused migration regression and strict content validation.

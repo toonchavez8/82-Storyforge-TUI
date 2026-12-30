@@ -2,9 +2,9 @@
 
 use super::{
     AtomicEffect, CharacterResource, ContentId, CreationStage, GameEvent, GameState,
-    ProficiencyDomain, RulesetCatalog, SRD_2014_WIZARD_CAMPAIGN, SRD_2024_WIZARD_CAMPAIGN,
-    SaveCompatibility, SaveEnvelope, SavePayload, apply_option, eligible_bonus_spells,
-    is_compatible_academy_release, is_compatible_embedded_ruleset,
+    ProficiencyDomain, RulesetCatalog, SRD_2014_WIZARD_CAMPAIGN, SRD_2024_FIGHTER_CAMPAIGN,
+    SRD_2024_WIZARD_CAMPAIGN, SaveCompatibility, SaveEnvelope, SavePayload, apply_option,
+    eligible_bonus_spells, is_compatible_academy_release, is_compatible_embedded_ruleset,
     is_compatible_observatory_release, is_compatible_social_release,
     is_compatible_srd_2024_wizard_campaign_release, is_compatible_tactical_release,
     is_compatible_wands_wizards_patch, update_save_ruleset_origin,
@@ -305,9 +305,18 @@ fn update_srd_campaign_version(
                     | "0.1.31"
                     | "0.1.32"
                     | "0.1.33"
+                    | "0.1.34"
             ))
     {
-        "0.1.34".clone_into(&mut envelope.campaign_version);
+        "0.1.35".clone_into(&mut envelope.campaign_version);
+        return;
+    }
+    if exact_migration_accepted
+        && campaign_id == "srd-2024-fighter"
+        && content_fingerprint == SRD_2024_FIGHTER_CAMPAIGN
+        && envelope.campaign_version == "0.1.0"
+    {
+        "0.1.1".clone_into(&mut envelope.campaign_version);
     }
 }
 

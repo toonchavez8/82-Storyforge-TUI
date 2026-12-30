@@ -372,12 +372,22 @@ pub(in crate::ui) fn combat_event_line(event: &GameEvent) -> String {
             previous_hp,
             current_hp,
             roll,
+            tactical_shift_movement_feet,
             ..
-        } => format!(
-            "{feature_title} healed {} HP ({})",
-            current_hp.saturating_sub(*previous_hp),
-            roll.summary()
-        ),
+        } => {
+            let healing = format!(
+                "{feature_title} healed {} HP ({})",
+                current_hp.saturating_sub(*previous_hp),
+                roll.summary()
+            );
+            if *tactical_shift_movement_feet > 0 {
+                format!(
+                    "{healing}; Tactical Shift grants up to {tactical_shift_movement_feet} feet of extra movement"
+                )
+            } else {
+                healing
+            }
+        }
         GameEvent::CombatEscapeResolved { total, dc, success } => format!(
             "Escape {} vs DC {} ({})",
             total,

@@ -1455,3 +1455,35 @@ and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/
   snapshot, and 107 terminal transcripts. All 12 campaigns and three rulesets
   validate with zero diagnostics; Academy, Wizard, and all three isolated spell
   fixture doctors report `ok`.
+
+## 2024 Fighter Tactical Shift — 2026-12-30
+
+- [x] Add Tactical Shift as a typed Fighter feature granted at class level 5
+  in the standalone SRD and both embedded 2024 catalogs. Validate its class and
+  Second Wind resource references.
+- [x] Record half of the effective movement speed when the same-class Second
+  Wind feature is used. Save the remaining movement separately from ordinary
+  speed, spend normal movement first, replay both movement sources, and clear
+  the extra pool at turn advance. Old saves default to no extra movement; save
+  schema 12 is unchanged.
+- [x] Cover level-five eligibility, a full-speed move before Second Wind,
+  extra movement after that move, combat serialization, deterministic replay,
+  and all three 2024 catalog grants with focused core and content tests.
+- [x] Register exact standalone `.1.68` to `.1.69`, Wizard embedded `.1.64`
+  to `.1.65`, Wizard campaign `.1.34` to `.1.35`, and Fighter ruleset `.1.47`
+  to `.1.48` plus campaign `.1.0` to `.1.1` migrations. The Fighter test
+  verifies its published predecessor pair and campaign-version update.
+- [x] Prepare an isolated level-five Fighter save. In the terminal, move 30
+  feet, use Second Wind, save and reopen the encounter with 15 feet remaining,
+  then spend those 15 feet. The save reports the expected 30-foot and 15-foot
+  movement events; fixture validation and doctor pass.
+- [x] Finish `cargo fmt --all --check`, `cargo check --workspace --locked`,
+  strict all-target/all-feature Clippy, and the full locked all-feature
+  workspace suite. The suite passes 2,032 tests with three ignored, including
+  632 TUI unit tests and all 107 terminal transcripts. All 12 campaigns and
+  three rulesets pass strict validation with zero warnings or errors; Academy,
+  Wizard, Fighter, and the isolated Tactical Shift fixture pass doctor.
+
+The current one-opponent fixture has no Opportunity Attack resolution. Tactical
+Shift's extra movement is playable and persisted; its exception from
+Opportunity Attacks remains unmodeled until combat implements those attacks.

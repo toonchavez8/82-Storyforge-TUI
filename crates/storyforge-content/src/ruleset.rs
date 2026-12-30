@@ -1038,6 +1038,7 @@ mod tests {
     mod darkness_objects_tests;
     mod protego_totalum_tests;
     mod starting_equipment_tests;
+    mod tactical_shift_tests;
     mod thrown_weapon_tests;
     mod weapon_mastery_tests;
 

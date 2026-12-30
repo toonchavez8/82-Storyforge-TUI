@@ -77,12 +77,14 @@ pub(super) fn duel_stand_cost(
                 .min()
         })
         .unwrap_or_else(|| speed.div_ceil(2));
-    let movement_remaining =
+    let ordinary_movement_remaining =
         if combat.player_movement_used && combat.player_movement_spent_feet == 0 {
             0
         } else {
             speed.saturating_sub(combat.player_movement_spent_feet)
         };
+    let movement_remaining =
+        ordinary_movement_remaining.saturating_add(combat.tactical_shift_movement_remaining_feet);
     if movement_remaining < cost {
         return Err("not enough movement remains to stand".to_owned());
     }

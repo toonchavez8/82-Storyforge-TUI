@@ -347,7 +347,7 @@ mod duel_movement;
 use duel_movement::duel_movement_cost;
 use duel_movement::{
     duel_distance_with_budget, enemy_duel_move, enemy_zone_move, player_duel_move,
-    restricted_movement_speed,
+    restricted_movement_speed, tactical_shift_movement_spent,
 };
 mod duel_attack_modes;
 #[cfg(test)]
@@ -986,6 +986,7 @@ mod tests {
     mod protego_totalum_tests;
     mod spell_save_advantage_tests;
     mod starting_money_tests;
+    mod tactical_shift_tests;
     mod thrown_weapon_tests;
     mod two_weapon_prompt_tests;
     mod weapon_damage_floor_tests;

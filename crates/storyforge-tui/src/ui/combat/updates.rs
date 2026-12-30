@@ -188,28 +188,42 @@ pub(in crate::ui) fn recent_combat_updates(
 }
 
 pub(in crate::ui) fn healing_combat_update(event: &GameEvent) -> Option<String> {
-    let (title, previous_hp, current_hp, roll) = match event {
+    let (title, previous_hp, current_hp, roll, tactical_shift_movement_feet) = match event {
         GameEvent::MagicalAdrenalineUsed {
             previous_hp,
             current_hp,
             roll,
             ..
-        } => ("Magical Adrenaline", previous_hp, current_hp, roll),
+        } => ("Magical Adrenaline", previous_hp, current_hp, roll, 0),
         GameEvent::ClassHealingUsed {
             feature_title,
             previous_hp,
             current_hp,
             roll,
+            tactical_shift_movement_feet,
             ..
-        } => (feature_title.as_str(), previous_hp, current_hp, roll),
+        } => (
+            feature_title.as_str(),
+            previous_hp,
+            current_hp,
+            roll,
+            *tactical_shift_movement_feet,
+        ),
         _ => return None,
     };
-    Some(format!(
+    let healing = format!(
         "{title} restores {} HP ({} HP total; {}).",
         current_hp.saturating_sub(*previous_hp),
         current_hp,
         roll.summary()
-    ))
+    );
+    Some(if tactical_shift_movement_feet > 0 {
+        format!(
+            "{healing} Tactical Shift grants up to {tactical_shift_movement_feet} feet of extra movement."
+        )
+    } else {
+        healing
+    })
 }
 
 pub(in crate::ui) fn grapple_combat_update(event: &GameEvent, enemy_name: &str) -> Option<String> {

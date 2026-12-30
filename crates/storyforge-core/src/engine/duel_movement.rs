@@ -194,16 +194,39 @@ pub(super) fn player_duel_movement_budget(
     if speed == 0 {
         return Err("the player cannot move at their current speed".to_owned());
     }
-    let movement_remaining =
+    let ordinary_movement_remaining =
         if combat.player_movement_used && combat.player_movement_spent_feet == 0 {
             0
         } else {
             speed.saturating_sub(combat.player_movement_spent_feet)
         };
+    let movement_remaining =
+        ordinary_movement_remaining.saturating_add(combat.tactical_shift_movement_remaining_feet);
     if movement_remaining == 0 {
         return Err("no movement remains this turn".to_owned());
     }
     Ok((speed, movement_remaining))
+}
+
+/// Returns how much of a move must come from Tactical Shift's extra pool.
+///
+/// Ordinary movement is consumed first; any movement cost beyond the normal
+/// speed allowance reduces the saved bonus pool. This keeps the extra movement
+/// independent when Second Wind is used after the character has already moved.
+pub(super) fn tactical_shift_movement_spent(
+    combat: &CombatState,
+    speed: u16,
+    movement_cost: u16,
+) -> u16 {
+    let ordinary_remaining =
+        if combat.player_movement_used && combat.player_movement_spent_feet == 0 {
+            0
+        } else {
+            speed.saturating_sub(combat.player_movement_spent_feet)
+        };
+    movement_cost
+        .saturating_sub(ordinary_remaining)
+        .min(combat.tactical_shift_movement_remaining_feet)
 }
 
 pub(super) fn player_duel_move(
