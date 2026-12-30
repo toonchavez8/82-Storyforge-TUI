@@ -471,3 +471,15 @@ into `memory/trace.rs`. Event-specific remembered knowledge now lives in
 in `memory/aura.rs`. This separates the growing event walk from public memory
 types and keeps each event recorder near its related logic. Tests remain in the
 existing core module. No serialized state or save schema changed.
+
+## Monster Hunting memory modules — 2026-12-30
+
+Added `memory/trace/hunting.rs` for track-study and sensed-location
+reconstruction from the event log; `memory/trace/school.rs` owns the quest and
+class recorders. `ui/journal/memories.rs` coordinates entry ordering, while
+`memories/world.rs` owns scene, travel, and tracking formats and
+`memories/character.rs` owns progress and learned-content formats. `journal.rs`
+keeps journal tab routing and shared screen rendering. The split keeps
+deterministic recall in core and campaign-title resolution in the TUI, with no
+persistent-state or save-schema changes. Module docs and comments explain
+study timing and why an out-of-range result cannot provide a location.

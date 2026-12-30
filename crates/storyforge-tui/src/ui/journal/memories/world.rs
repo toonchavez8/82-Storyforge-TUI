@@ -1,0 +1,157 @@
+//! Formats scene, travel, and creature-tracking memories.
+
+use super::super::App;
+
+pub(super) fn track_study_memory_entry(
+    memory: &storyforge_core::TrackStudyMemory,
+) -> (u64, String) {
+    let tracks = &memory.tracks;
+    (
+        memory.learned_at.total_minutes,
+        format!(
+            "Studied tracks · {} [{}]\n{:?} · {:?} · {} ft",
+            tracks.name,
+            memory.learned_at.display(),
+            tracks.kind,
+            tracks.size,
+            tracks.speed_feet
+        ),
+    )
+}
+
+pub(super) fn hunted_tracking_memory_entry(
+    app: &App,
+    memory: &storyforge_core::HuntedTrackingMemory,
+    track_studies: &[storyforge_core::TrackStudyMemory],
+) -> Option<(u64, String)> {
+    let location = memory.tracking.sensed?;
+    let scene = app.campaign.as_ref()?.scene(&memory.tracking.scene)?;
+    let name = track_studies
+        .iter()
+        .find(|study| study.tracks.creature == memory.tracking.creature)
+        .map_or("Hunted creature", |study| study.tracks.name.as_str());
+    Some((
+        memory.observed_at.total_minutes,
+        format!(
+            "{name} sensed {} · {} ft at {} [{}]",
+            location.direction,
+            location.distance_feet,
+            scene.title,
+            memory.observed_at.display()
+        ),
+    ))
+}
+
+pub(super) fn observation_memory_entry(
+    app: &App,
+    memory: &storyforge_core::ObservationMemory,
+) -> Option<(u64, String)> {
+    let scene = app.campaign.as_ref()?.scene(&memory.observation.scene)?;
+    if app.settings.preference(&scene.content_tags) == crate::accessibility::ContentPreference::Skip
+        && scene.skip_choice.is_some()
+    {
+        return None;
+    }
+    Some((
+        memory.observed_at.total_minutes,
+        format!(
+            "Observation · {} [{}]\n{}",
+            scene.title,
+            memory.observed_at.display(),
+            super::super::super::visual_observation_text(&memory.observation)
+        ),
+    ))
+}
+
+pub(super) fn scene_memory_entry(
+    app: &App,
+    memory: &storyforge_core::SceneMemory,
+) -> Option<(u64, String)> {
+    let scene = app.campaign.as_ref()?.scene(&memory.scene)?;
+    if app.settings.preference(&scene.content_tags) == crate::accessibility::ContentPreference::Skip
+        && scene.skip_choice.is_some()
+    {
+        return None;
+    }
+    Some((
+        memory.last_seen.total_minutes,
+        format!(
+            "{} [{}]\n{}",
+            scene.title,
+            memory.last_seen.display(),
+            app.scene_body(scene)
+        ),
+    ))
+}
+
+pub(super) fn class_memory_entry(
+    app: &App,
+    memory: &storyforge_core::ClassMemory,
+) -> Option<(u64, String)> {
+    let session = app
+        .engine
+        .class_schedule()
+        .find(|session| session.id == memory.session)?;
+    let attendance = if memory.status == storyforge_core::ClassStatus::Late {
+        "Attended late"
+    } else {
+        "Attended"
+    };
+    let mut lines = vec![format!(
+        "{attendance} {} [{}]",
+        session.title,
+        memory.completed_at.display()
+    )];
+    let campaign = app.campaign.as_ref()?;
+    let standings = app.engine.cohort_standings();
+    for point in &memory.points {
+        let Some(cohort) = standings
+            .iter()
+            .find(|standing| standing.cohort == point.cohort)
+        else {
+            continue;
+        };
+        lines.push(format!(
+            "{} {:+} points · {}",
+            cohort.title, point.amount, point.reason
+        ));
+    }
+    for change in &memory.training {
+        let Some(subject) = app.engine.training_subject(&change.subject) else {
+            continue;
+        };
+        if change.current.learned {
+            if change.learned_feature.as_ref() != Some(&subject.feature) {
+                continue;
+            }
+            let Some(feature) = campaign
+                .ruleset
+                .catalog
+                .features
+                .iter()
+                .find(|feature| feature.id == subject.feature)
+            else {
+                continue;
+            };
+            lines.push(format!("{} · Learned {}", subject.title, feature.title));
+        } else {
+            lines.push(format!(
+                "{} · {}/{} points",
+                subject.title, change.current.points, subject.threshold
+            ));
+        }
+    }
+    Some((memory.completed_at.total_minutes, lines.join("\n")))
+}
+
+pub(super) fn travel_memory_entry(memory: &storyforge_core::TravelEventMemory) -> (u64, String) {
+    (
+        memory.observed_at.total_minutes,
+        format!(
+            "Travel event {} [{}]\n{}",
+            memory.title,
+            memory.observed_at.display(),
+            memory.description
+        ),
+    )
+}

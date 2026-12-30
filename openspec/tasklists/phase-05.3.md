@@ -609,12 +609,25 @@ Recall of information delivered outside scene narratives remains open.
     saved character still knows it. Deduplicate it against other recipe events;
     verify failed or unknown recipes, the recall boundary, serialization, and
     the Memories journal.
+  - [x] Recall Monster Hunting track facts and in-range sensed locations in
+    Memories. Preserve the exact revealed facts and learning times, prefer the
+    latest result for each creature, and exclude out-of-range observations.
+    Verify study completion timing, the recall boundary, serialization, and the
+    journal's terminal rendering.
 
 Manual playtest: deconstruct a potion successfully with a Keen Mind character,
 then open Journal → Memories and confirm the recipe and learning time appear.
 Save and resume to confirm it remains available. A failed analysis should not
-add a recipe. Other recorded information delivered outside scenes and
-conversations remains open.
+add a recipe.
+
+For Monster Hunting, prepare a fresh pack with
+`scripts/prepare-monster-hunting-playtest.ps1`, play the copy, take the service
+stair, study and mark the mooncalf, then follow its tracks. Open `l` and switch
+to Memories. Confirm the revealed facts use the study completion time and the
+latest in-range location shows its scene, direction, distance, and time. Quit
+and resume to confirm both memories remain after the live tracking hint clears.
+Other recorded information delivered outside scenes and conversations remains
+open.
 
 ## Linguist cipher writing — 2026-12-20
 

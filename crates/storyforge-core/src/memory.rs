@@ -162,6 +162,24 @@ pub struct MagicItemMemory {
     pub identified_at: WorldClock,
 }
 
+/// Creature facts the character learned by studying tracks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackStudyMemory {
+    /// Facts recorded when the track study completed.
+    pub tracks: crate::CreatureTracks,
+    /// Time at which the ten-minute study revealed the facts.
+    pub learned_at: WorldClock,
+}
+
+/// An in-range location the character sensed while tracking a Hunted creature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HuntedTrackingMemory {
+    /// Creature and scene associated with the recorded observation.
+    pub tracking: crate::HuntedTracking,
+    /// Time the location was sensed.
+    pub observed_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -191,6 +209,10 @@ pub struct RecentMemories {
     pub travel_events: Vec<TravelEventMemory>,
     /// Magic items personally identified, newest first.
     pub magic_items: Vec<MagicItemMemory>,
+    /// Facts revealed by studying creature tracks, newest first.
+    pub track_studies: Vec<TrackStudyMemory>,
+    /// In-range locations sensed while tracking, newest first.
+    pub hunted_tracking: Vec<HuntedTrackingMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -1009,6 +1031,121 @@ mod tests {
             .push(GameEvent::ClockAdvanced { minutes: 1 });
         assert!(recent_memories(&state, &catalog).recipes.is_empty());
     }
+
+    fn mooncalf_tracks(speed_feet: u16) -> crate::CreatureTracks {
+        crate::CreatureTracks {
+            creature: id("test.creature.mooncalf"),
+            name: "Mooncalf".to_owned(),
+            kind: crate::CreatureTrackKind::Beast,
+            size: crate::CreatureSize::Medium,
+            speed_feet,
+        }
+    }
+
+    fn track_study_event(
+        tracks: crate::CreatureTracks,
+        previous_hunted: Option<ContentId>,
+    ) -> GameEvent {
+        GameEvent::CreatureTracksStudied {
+            tracks: Box::new(tracks),
+            previous_hunted,
+            mark_hunted: true,
+        }
+    }
+
+    fn tracking_event(sensed: Option<crate::CreatureLocation>) -> GameEvent {
+        GameEvent::HuntedCreatureTrackingStarted {
+            tracking: Box::new(crate::HuntedTracking {
+                creature: id("test.creature.mooncalf"),
+                scene: id("test.scene.c"),
+                sensed,
+            }),
+        }
+    }
+
+    #[test]
+    fn recall_keeps_the_latest_studied_facts_and_sensed_location() {
+        let (mut state, catalog) = fixture();
+        let creature = id("test.creature.mooncalf");
+        let scene = id("test.scene.c");
+        let tracks = mooncalf_tracks(20);
+        state.world.as_mut().unwrap().clock.total_minutes = 25;
+        state.hunted_creature = Some(tracks.clone());
+        state.hunted_tracking = Some(crate::HuntedTracking {
+            creature: creature.clone(),
+            scene: scene.clone(),
+            sensed: None,
+        });
+        state.event_log = vec![
+            GameEvent::SceneChoiceResolved {
+                choice_id: "study-mooncalf-tracks".to_owned(),
+            },
+            track_study_event(mooncalf_tracks(15), None),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            GameEvent::SceneChoiceResolved {
+                choice_id: "repeat-mooncalf-track-study".to_owned(),
+            },
+            track_study_event(tracks.clone(), Some(creature.clone())),
+            GameEvent::ClockAdvanced { minutes: 10 },
+            tracking_event(Some(crate::CreatureLocation {
+                direction: crate::CreatureDirection::East,
+                distance_feet: 15,
+            })),
+            GameEvent::ClockAdvanced { minutes: 5 },
+            tracking_event(Some(crate::CreatureLocation {
+                direction: crate::CreatureDirection::North,
+                distance_feet: 20,
+            })),
+            tracking_event(None),
+        ];
+
+        let memories = recent_memories(&state, &catalog);
+        assert_eq!(
+            memories.track_studies,
+            vec![TrackStudyMemory {
+                tracks,
+                learned_at: WorldClock { total_minutes: 20 },
+            }]
+        );
+        assert_eq!(
+            memories.hunted_tracking,
+            vec![HuntedTrackingMemory {
+                tracking: crate::HuntedTracking {
+                    creature,
+                    scene,
+                    sensed: Some(crate::CreatureLocation {
+                        direction: crate::CreatureDirection::North,
+                        distance_feet: 20,
+                    }),
+                },
+                observed_at: WorldClock { total_minutes: 25 },
+            }]
+        );
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog), memories);
+
+        let mut without_recall = state.clone();
+        without_recall.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_recall, &catalog)
+                .track_studies
+                .is_empty()
+        );
+        assert!(
+            recent_memories(&without_recall, &catalog)
+                .hunted_tracking
+                .is_empty()
+        );
+
+        state.world.as_mut().unwrap().clock.total_minutes += 43_201;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 43_201 });
+        let expired = recent_memories(&state, &catalog);
+        assert!(expired.track_studies.is_empty());
+        assert!(expired.hunted_tracking.is_empty());
+    }
+
     #[test]
     fn recall_includes_only_revealed_puzzle_hints_within_the_window() {
         let (mut state, catalog) = fixture();

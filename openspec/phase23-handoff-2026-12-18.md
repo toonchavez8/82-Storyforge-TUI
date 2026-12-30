@@ -1341,3 +1341,20 @@ The tasklist records a manual terminal route; it was not run interactively for
 this slice. The broad Phase 5.3 recall requirement remains open for other
 recorded information delivered outside scenes and conversations. No external
 D&D rules material was used for this slice.
+
+## Phase 5.3 Keen Mind Monster Hunting recall — 2026-12-30
+
+The Memories journal now recalls the latest validated creature track study and
+latest in-range sensed location per creature. Study facts are dated at the end
+of the ten-minute study; sensed locations retain their scene, direction,
+distance, and observed time. Out-of-range or invalid locations are omitted.
+Event-derived reconstruction adds no save fields. `memory/trace/hunting.rs`
+owns tracking recall and `memory/trace/school.rs` owns quest/class recorders;
+`ui/journal/memories.rs` orders the entries, and its `memories/world.rs` and
+`memories/character.rs` modules format their respective entry groups.
+Formatting, locked check, strict Clippy, and the all-feature
+workspace suite pass (2,036 passed, three ignored; 634 TUI unit tests and 107
+terminal transcripts). Strict Academy validation has zero diagnostics. The
+manual route is recorded in the Phase 5.3 tasklist but was not run
+interactively. Phase 5.3 remains open for other recorded information outside
+scenes and conversations.

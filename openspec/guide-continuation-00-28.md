@@ -1668,3 +1668,14 @@ deconstruction when the saved character knows that recipe. It deduplicates
 the result with ordinary recipe learning and excludes failed, missing, or
 unverified recipe results. The parent recall item remains open for other
 recorded information delivered outside scenes and conversations.
+
+## Keen Mind Monster Hunting recall — 2026-12-30
+
+Memories now includes the latest validated track study and latest in-range
+sensed location for each creature within the recall window. Track facts use
+the ten-minute study completion time; sensed locations retain the scene,
+direction, distance, and observation time. Invalid, out-of-range, and
+scene-mismatched tracking results are omitted. The event timeline supplies
+these entries without new saved fields. The manual route is documented in the
+Phase 5.3 tasklist but was not run interactively for this slice. Other
+recorded information delivered outside scenes and conversations remains open.

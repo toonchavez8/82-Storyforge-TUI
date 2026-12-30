@@ -1,9 +1,12 @@
 use std::path::Path;
 
+use ratatui::{Terminal, backend::TestBackend};
 use storyforge_core::{
-    Ability, CharacterAggregate, ContentId, CraftingCheckResult, DiceGroup, DiceRoll,
-    DiceRollRequest, GameEngine, GameEvent, GameState, ItemInstance, ItemInstanceId, ItemQuality,
-    MagicRules, PotionDeconstructionResolution, RollMode, RolledDie, WorldState,
+    Ability, CharacterAggregate, ContentId, CraftingCheckResult, CreatureDirection,
+    CreatureLocation, CreatureSize, CreatureTrackKind, CreatureTracks, DiceGroup, DiceRoll,
+    DiceRollRequest, GameEngine, GameEvent, GameState, HuntedTracking, ItemInstance,
+    ItemInstanceId, ItemQuality, MagicRules, PotionDeconstructionResolution, RollMode, RolledDie,
+    WorldState,
 };
 
 use crate::app::{App, JournalTab};
@@ -12,6 +15,23 @@ use super::memory_journal;
 
 fn id(value: &str) -> ContentId {
     ContentId::new(value).expect("valid content ID")
+}
+
+fn rendered_journal_text(app: &App) -> String {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = Terminal::new(backend).expect("the test terminal initializes");
+    terminal
+        .draw(|frame| super::render_journal_screen(frame, frame.area(), app))
+        .expect("the journal renders");
+    let buffer = terminal.backend().buffer();
+    (0..buffer.area.height)
+        .map(|row| {
+            (0..buffer.area.width)
+                .map(|column| buffer[(column, row)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn deconstruction_event(recipe: ContentId) -> GameEvent {
@@ -104,4 +124,99 @@ fn memories_journal_displays_a_recipe_learned_by_potion_deconstruction() {
     assert!(journal.contains("Learned recipe · Memory Potion"));
     assert!(journal.contains("Requires"));
     assert!(journal.contains("Galanthus Nivalis"));
+}
+
+#[test]
+fn memories_journal_displays_studied_tracks_and_sensed_locations() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+    let campaign = storyforge_content::load_campaign(&pack).expect("the Academy campaign loads");
+    let creature = id("ww.creature.mooncalf");
+    let scene = campaign.manifest.entry_scene.clone();
+    let scene_title = campaign
+        .scene(&scene)
+        .expect("the entry scene exists")
+        .title
+        .clone();
+    let tracks = CreatureTracks {
+        creature: creature.clone(),
+        name: "Mooncalf".to_owned(),
+        kind: CreatureTrackKind::Beast,
+        size: CreatureSize::Medium,
+        speed_feet: 20,
+    };
+    let mut state = GameState::new(scene.clone());
+    let mut world = WorldState::new(
+        campaign.world.locations[0].id.clone(),
+        campaign.world.locations[0].can_rest,
+        Vec::new(),
+    );
+    world.clock.total_minutes = 10;
+    state.world = Some(world);
+    state.hunted_creature = Some(tracks.clone());
+    state.hunted_tracking = Some(HuntedTracking {
+        creature: creature.clone(),
+        scene: scene.clone(),
+        sensed: Some(CreatureLocation {
+            direction: CreatureDirection::North,
+            distance_feet: 20,
+        }),
+    });
+    state.event_log = vec![
+        GameEvent::SceneChoiceResolved {
+            choice_id: "study-mooncalf-tracks".to_owned(),
+        },
+        GameEvent::CreatureTracksStudied {
+            tracks: Box::new(tracks),
+            previous_hunted: None,
+            mark_hunted: true,
+        },
+        GameEvent::ClockAdvanced { minutes: 10 },
+        GameEvent::HuntedCreatureTrackingStarted {
+            tracking: Box::new(HuntedTracking {
+                creature,
+                scene,
+                sensed: Some(CreatureLocation {
+                    direction: CreatureDirection::North,
+                    distance_feet: 20,
+                }),
+            }),
+        },
+    ];
+    let mut character = CharacterAggregate::new(
+        campaign.ruleset.manifest.id.clone(),
+        campaign.ruleset.fingerprint.clone(),
+    );
+    character.features.insert(id("ww.feature.feat.keen-mind"));
+    state.character = Some(character);
+
+    let engine = GameEngine::new_with_crafting_rules(
+        state,
+        42,
+        campaign
+            .ruleset
+            .inventory_rules()
+            .expect("the campaign inventory rules load"),
+        campaign.ruleset.catalog.clone(),
+        campaign.loot_rules().expect("the campaign loot rules load"),
+        MagicRules::default(),
+        campaign
+            .crafting_rules()
+            .expect("the campaign crafting rules load"),
+    );
+    let app = App {
+        engine,
+        campaign: Some(campaign),
+        journal_tab: JournalTab::Memories,
+        ..App::default()
+    };
+    let journal = memory_journal(&app);
+
+    assert!(journal.contains("Studied tracks · Mooncalf [Day 1 00:10]"));
+    assert!(journal.contains("Beast · Medium · 20 ft"));
+    assert!(journal.contains(&format!(
+        "Mooncalf sensed north · 20 ft at {scene_title} [Day 1 00:10]"
+    )));
+    let screen = rendered_journal_text(&app);
+    assert!(screen.contains("Studied tracks · Mooncalf"), "{screen}");
+    assert!(screen.contains("Mooncalf sensed north"), "{screen}");
 }

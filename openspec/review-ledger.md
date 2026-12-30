@@ -4648,3 +4648,23 @@ and three ignored, including 633 TUI unit tests and all 107 terminal
 transcripts. Strict Academy validation reports zero warnings and errors. A
 manual terminal route is documented in `tasklists/phase-05.3.md`; it has not
 been run interactively in this review.
+
+## Phase 5.3 Keen Mind Monster Hunting recall — 2026-12-30
+
+Memories now reconstructs the latest validated track study and latest in-range
+sensed location per creature. The study is timestamped at completion of its
+ten-minute clock event; a location is recorded only when the tracking event
+contains a valid sensed result for the active scene. Recall expiry and Keen
+Mind gating use the existing event-derived timeline. No save fields or content
+versions changed.
+
+Focused core coverage checks latest-per-creature recall, study completion time,
+out-of-range omission, expiry, feature gating, and serialization/resume. The
+TUI test checks the entry text and TestBackend rendering. `cargo fmt --all
+--check`, locked workspace check, strict all-target/all-feature Clippy, and the
+locked all-feature workspace suite pass: 2,036 passed, three ignored, including
+634 passing TUI unit tests and all 107 terminal transcripts. Strict Academy
+validation reports zero warnings and errors. The interactive Monster Hunting
+route is documented in `tasklists/phase-05.3.md`, but was not run for this
+review. The parent recall requirement remains open for other recorded
+information delivered outside scenes and conversations.
