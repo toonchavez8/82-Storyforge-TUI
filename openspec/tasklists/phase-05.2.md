@@ -1272,3 +1272,44 @@ The spell's instant-death typed effect is supported for the primary duel
 opponent. The current life model has no permanent player-death state, so a
 player target is rejected without spending the slot. Additional encounter
 targets also remain unsupported by this instant-death effect.
+
+## 2024 Wizard Mind Blank — 2026-12-30
+
+- [x] Add the SRD 5.2.1 level-eight Abjuration spell to both 2024 SRD
+  catalogs and the Wizard grant. Its typed condition lasts 14,400 rounds,
+  grants Psychic-damage immunity, and carries an `immune_to_charmed` tag.
+- [x] Apply Charmed immunity from active conditions in world and duel timelines.
+  Spell planning and event replay share the same previous-snapshot check, so an
+  immune application records a deterministic no-op and still spends the cast
+  slot as expected.
+- [x] Add core tests for blocked and unblocked Charmed effects and replay; add
+  cross-pack source, duration, grant, condition-tag, and damage-immunity tests.
+- [x] Add level-17 spellbook cast and save/resume coverage for the 24-hour
+  condition. Mental detection, thought or emotion reading, remote observation,
+  and control protections remain unmodeled and are stated in the pack data.
+- [x] Register exact standalone `.1.62`, embedded `.1.58`, and campaign `.1.28`
+  predecessors, migrating to `.1.63`, `.1.59`, and `.1.29`. The predecessor
+  fingerprints are `b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42`,
+  `fb8591188c6037582272a79e0e057e9be5431fbce5aba15b2b136e1135fd2a83`, and
+  `a2ca6a57d39944a774104a59add2bd144ab1613d08c0ab1d2cc4c6db5cf0412c`.
+  Current fingerprints are `63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86`,
+  `621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe`, and
+  `a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca`.
+  Save schema 12 remains unchanged.
+- [x] Prepare the isolated level-17 terminal fixture. Strict validation reports
+  zero warnings or errors and doctor reports `ok`; Mind Blank spends the
+  eighth-level slot and saves 14,400 rounds. Resuming in round 2 shows 14,399
+  rounds active. Focused core, content, and TUI tests pass.
+- [x] Finish `cargo fmt --all`, locked workspace check, strict all-target and
+  all-feature Clippy, and the full all-feature workspace suite. The TUI suite
+  passes 619 tests with one ignored; all 107 terminal transcripts pass. Strict
+  validation reports zero diagnostics for all 12 campaigns and all three
+  rulesets; Academy and Wizard doctor report `ok`.
+
+The grant now has five cantrips and 40 leveled spells. Tier-eligible totals at
+levels 12–17 are 33, 34, 34, 37, 37, and 40. The level-18 spell count now has
+40 eligible choices; level 20 remains four choices short. Natural progression
+through level 20 remains open.
+
+Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
+and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).

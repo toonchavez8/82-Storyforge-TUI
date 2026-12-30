@@ -582,3 +582,33 @@ cargo test -p storyforge-tui srd_2024_power_word_kill --locked
 ```
 
 Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153).
+
+## 2024 Wizard Mind Blank terminal route (2026-12-30)
+
+Prepare an isolated level-seventeen Wizard fixture. The level-eight slot is
+restored by the script and the Practice Echo is prevented from interrupting
+the cast:
+
+```powershell
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell MindBlank -Destination target/2024-wizard-mind-blank
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-mind-blank --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-wizard-mind-blank
+cargo run --locked -p storyforge-tui -- play --pack target/2024-wizard-mind-blank --transcript
+```
+
+Open the spellbook with `:keys p`, cast Mind Blank with `:keys z Enter`, and
+confirm the player receives a 14,400-round condition and the eighth-level slot
+is spent. Save with `:quit`, reopen the same fixture, and confirm the condition
+and remaining duration resume. The active condition grants Psychic-damage
+immunity and blocks modeled effects that apply a Charmed-tagged condition.
+Mental detection, thought and emotion reading, remote observation, and control
+effects are not resolved by this engine.
+
+```powershell
+cargo test -p storyforge-content mind_blank --locked
+cargo test -p storyforge-core mind_blank --locked
+cargo test -p storyforge-tui srd_2024_mind_blank --locked
+```
+
+Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
+and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).

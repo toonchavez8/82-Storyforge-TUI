@@ -3,10 +3,10 @@
 use super::super::{
     CombatCondition, CombatTarget, ConditionSpellSource, ContentId, GameState, RulesetCatalog,
     SpellCastSource, attach_pending_damage, capture_sustained_cast, clear_player_harmed_conditions,
-    clear_sustaining_effects, concentration_slot_level_override, condition_can_live_in_world,
-    condition_has_tag, condition_prevents_actions, expected_temporary_exhaustion_state,
-    is_concentration_spell, is_dedicated_spell, reconcile_temporary_exhaustion,
-    spell_save_dc_for_resolution, target_saving_throw_state,
+    clear_sustaining_effects, concentration_slot_level_override, condition_application_is_immune,
+    condition_can_live_in_world, condition_has_tag, condition_prevents_actions,
+    expected_temporary_exhaustion_state, is_concentration_spell, is_dedicated_spell,
+    reconcile_temporary_exhaustion, spell_save_dc_for_resolution, target_saving_throw_state,
 };
 
 #[expect(
@@ -85,24 +85,30 @@ pub(in crate::engine) fn apply_condition_spell_effect(
     let Some(combat) = state.combat.as_mut() else {
         return Err("condition effects require an active duel".to_owned());
     };
-    let mut expected = project_condition_change_with_duration_policy(
-        previous,
-        target,
-        condition,
-        rounds,
-        ends_on_save,
-        save_timing,
-        save_dc,
-        source_spell
-            .zip(source_spell_level)
-            .map(|(spell, level)| ConditionSpellSource {
-                spell,
-                level,
-                concentration_slot_level,
-                sustained_cast,
-            }),
-        replace_existing_duration,
-    );
+    let mut expected = if rounds.is_some_and(|duration| duration > 0)
+        && condition_application_is_immune(ruleset_catalog, previous, target, condition)
+    {
+        previous.to_vec()
+    } else {
+        project_condition_change_with_duration_policy(
+            previous,
+            target,
+            condition,
+            rounds,
+            ends_on_save,
+            save_timing,
+            save_dc,
+            source_spell
+                .zip(source_spell_level)
+                .map(|(spell, level)| ConditionSpellSource {
+                    spell,
+                    level,
+                    concentration_slot_level,
+                    sustained_cast,
+                }),
+            replace_existing_duration,
+        )
+    };
     attach_pending_damage(
         &mut expected,
         target,
@@ -255,17 +261,23 @@ pub(in crate::engine) fn apply_world_condition_spell_effect(
     } else {
         None
     };
-    let expected = project_condition_change_with_duration_policy(
-        previous,
-        target,
-        condition,
-        rounds,
-        None,
-        save_timing,
-        save_dc,
-        source,
-        replace_existing_duration,
-    );
+    let expected = if rounds.is_some_and(|duration| duration > 0)
+        && condition_application_is_immune(ruleset_catalog, previous, target, condition)
+    {
+        previous.to_vec()
+    } else {
+        project_condition_change_with_duration_policy(
+            previous,
+            target,
+            condition,
+            rounds,
+            None,
+            save_timing,
+            save_dc,
+            source,
+            replace_existing_duration,
+        )
+    };
     let Some(world) = state.world.as_mut() else {
         return Err("timed world conditions require an initialized world clock".to_owned());
     };

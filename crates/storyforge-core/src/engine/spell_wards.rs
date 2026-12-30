@@ -18,6 +18,35 @@ pub(super) fn condition_has_tag(
         .is_some_and(|condition| condition.tags.contains(&tag))
 }
 
+/// Check whether an active condition prevents an incoming Charmed condition.
+///
+/// Immunity is evaluated from the event's previous condition snapshot so live
+/// spell planning and replay use the same deterministic rule.
+pub(super) fn condition_application_is_immune(
+    ruleset_catalog: &RulesetCatalog,
+    active_conditions: &[CombatCondition],
+    target: CombatTarget,
+    incoming_condition: &crate::ContentId,
+) -> bool {
+    if !condition_has_tag(
+        ruleset_catalog,
+        incoming_condition,
+        crate::ConditionTag::Charmed,
+    ) {
+        return false;
+    }
+
+    active_conditions.iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && condition_has_tag(
+                ruleset_catalog,
+                &active.condition,
+                crate::ConditionTag::ImmuneToCharmed,
+            )
+    })
+}
+
 pub(super) fn active_spell_attack_ward(
     state: &GameState,
     ruleset_catalog: &RulesetCatalog,

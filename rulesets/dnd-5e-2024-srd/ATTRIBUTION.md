@@ -56,3 +56,8 @@ the threshold it kills the primary duel opponent; above it, the opponent takes
 12d12 Psychic damage. The current life model does not represent permanent
 player death, so this spell's instant-death effect currently supports the
 primary duel opponent only. Page 81 lists the spell for Wizards.
+
+Mind Blank on page 149 models 24-hour immunity to Psychic damage and the
+Charmed condition. The engine does not resolve mental detection, emotion or
+thought reading, remote observation, or control protections. Page 81 lists the
+spell for Wizards.

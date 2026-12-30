@@ -304,6 +304,8 @@ pub enum ConditionTag {
     Frightened,
     /// The condition represents being charmed.
     Charmed,
+    /// The affected creature is immune to effects that apply a Charmed condition.
+    ImmuneToCharmed,
     /// The frightened condition was caused by a Dementor.
     DementorFear,
     /// An active spell condition that represents defensive magic.

@@ -11,7 +11,8 @@ param(
         "PowerWordStun",
         "PowerWordKill",
         "Web",
-        "Foresight"
+        "Foresight",
+        "MindBlank"
     )]
     [string]$Spell = "FingerOfDeath",
     [ValidateRange(1, 10000)]
@@ -36,6 +37,7 @@ $spellId = switch ($Spell) {
     "PowerWordKill" { "srd2024.spell.power-word-kill" }
     "Web" { "srd2024.spell.web" }
     "Foresight" { "srd2024.spell.foresight" }
+    "MindBlank" { "srd2024.spell.mind-blank" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -61,7 +63,7 @@ if ($sourceCount -ne $sourceSpellReferences) {
 $fixtureText = $fixtureText.Replace($sourceSpellId, $spellId)
 
 $playtestLevel = 15
-if ($Spell -in @("Foresight", "PowerWordKill")) {
+if ($Spell -in @("Foresight", "PowerWordKill", "MindBlank")) {
     $levelPattern = '(?m)^([ \t]*level:\s*)15,\r?$'
     if ([regex]::Matches($fixtureText, $levelPattern).Count -ne 2) {
         throw "Expected the player and Wizard class level to be 15 before preparing a level-seventeen route."
@@ -77,7 +79,7 @@ if ($Spell -in @("Foresight", "PowerWordKill")) {
 
 # Restore the level-six and level-seven slots omitted from the older synthetic
 # fixture so the cast can use its source-level slot in a real terminal run.
-if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun", "Foresight", "PowerWordKill")) {
+if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun", "Foresight", "PowerWordKill", "MindBlank")) {
     $slotMarker = "                        8: (current: 1, maximum: 1),"
     if ([regex]::Matches($fixtureText, [regex]::Escape($slotMarker)).Count -ne 1) {
         throw "The level-fifteen fixture slot map changed; review it before preparing this playtest."

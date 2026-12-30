@@ -4385,3 +4385,33 @@ suite pass. The TUI suite passes 618 tests with one ignored; all 107 terminal
 transcripts pass, including the Windows accessibility snapshot. Strict
 Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
 zero warnings or errors; Academy and Wizard doctor report `ok`.
+
+## 2024 Wizard Mind Blank — 2026-12-30
+
+Added SRD 5.2.1 Mind Blank to the standalone and embedded 2024 catalogs and
+Wizard grant. Its 14,400-round condition grants Psychic-damage immunity and a
+typed `ImmuneToCharmed` condition tag. Planning and replay share an active
+condition snapshot check so Charmed effects cannot apply while Mind Blank is
+active. The core suite covers prevented and ordinary Charmed effects and
+replays the no-op event. The TUI suite casts Mind Blank with a level-eight slot
+and saves/resumes the timed condition. Mental detection, thought or emotion
+reading, remote observation, and control effects remain outside the current
+engine and are documented in the pack descriptions.
+
+Standalone `.1.63`, embedded Wizard `.1.59`, and campaign `.1.29` register exact
+`.1.62`, `.1.58`, and `.1.28` predecessors. Current fingerprints are standalone
+`63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86`, embedded
+`621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe`, and
+campaign `a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca`.
+Save schema 12 is unchanged. Spellbook eligibility now reaches 40 choices at
+level 18, matching 40 known spells; level 20 remains four choices short.
+
+The isolated terminal playtest validated with zero diagnostics, spent slot 8,
+and resumed in round 2 with the Mind Blank condition active. `cargo fmt --all`,
+locked workspace check, strict all-target/all-feature Clippy, and the complete
+all-feature workspace suite pass. The TUI suite passes 619 tests with one
+ignored, and all 107 terminal transcripts pass. Every bundled campaign and
+ruleset passes strict validation; Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
+and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).

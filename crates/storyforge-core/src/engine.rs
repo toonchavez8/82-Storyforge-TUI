@@ -372,7 +372,8 @@ use spell_effect_resolution::{
 };
 mod spell_wards;
 use spell_wards::{
-    active_spell_attack_ward, condition_has_tag, has_active_feature, select_dispel_candidate,
+    active_spell_attack_ward, condition_application_is_immune, condition_has_tag,
+    has_active_feature, select_dispel_candidate,
 };
 mod hit_points;
 use hit_points::{set_player_hit_points, validate_character_resource};
@@ -973,6 +974,7 @@ mod tests {
     mod draught_of_peace_tests;
     mod level_up_style_replacement_tests;
     mod longstrider_tests;
+    mod mind_blank_tests;
     mod power_word_kill_tests;
     mod power_word_stun_tests;
     mod protection_reaction_tests;

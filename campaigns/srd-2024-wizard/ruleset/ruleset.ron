@@ -2,7 +2,7 @@
     schema_version: 1,
     id: "storyforge.dnd5e-2024-srd",
     name: "D&D 5e 2024 SRD",
-    version: "0.1.58",
+    version: "0.1.59",
     edition: Dnd5e2024,
     extends: None,
     capabilities: (multiclass: true, maximum_level: 20, maximum_spell_level: 9),
@@ -13,5 +13,5 @@
         "background": "Background",
     },
     files: (catalog: "catalog.ron", sheet: "sheet.ron"),
-    source_reference: Some("SRD 5.2.1, Blindness/Deafness (pp. 80, 113), Hideous Laughter (pp. 80, 140), Web (pp. 80, 173), Chill Touch and Circle of Death (p. 115), Sunbeam (p. 166), Disintegrate (p. 124), Finger of Death (p. 131), Acid Arrow (p. 107), Darkness (p. 122), Freezing Sphere (p. 134), Greater Invisibility (p. 137), Longstrider (p. 145), Grease (p. 137), Fighter weapon mastery, and weapon properties; see ATTRIBUTION.md"),
+    source_reference: Some("SRD 5.2.1, Blindness/Deafness (pp. 80, 113), Hideous Laughter (pp. 80, 140), Web (pp. 80, 173), Mind Blank (pp. 81, 149), Chill Touch and Circle of Death (p. 115), Sunbeam (p. 166), Disintegrate (p. 124), Finger of Death (p. 131), Acid Arrow (p. 107), Darkness (p. 122), Freezing Sphere (p. 134), Greater Invisibility (p. 137), Longstrider (p. 145), Grease (p. 137), Fighter weapon mastery, and weapon properties; see ATTRIBUTION.md"),
 )

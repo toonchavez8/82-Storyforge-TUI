@@ -4,8 +4,9 @@ use super::{
     ChaCha8Rng, CombatState, CombatTarget, ConditionSpellSource, ContentId, DiceRoll, GameState,
     SpellEffectApplication, SpellEffectResolutionContext, attach_pending_damage,
     capture_sustained_cast, casting_check_parameters, clear_player_harmed_conditions,
-    concentration_slot_level_override, condition_can_live_in_world, condition_has_tag,
-    condition_spell_save_dc, is_concentration_spell, is_dedicated_spell, project_condition_change,
+    concentration_slot_level_override, condition_application_is_immune,
+    condition_can_live_in_world, condition_has_tag, condition_spell_save_dc,
+    is_concentration_spell, is_dedicated_spell, project_condition_change,
     project_condition_change_with_duration_policy, roll_casting_check,
     stabilization_only_condition,
 };
@@ -71,17 +72,27 @@ pub(super) fn resolve_condition_spell_effect(
             } else {
                 None
             };
-            let current = project_condition_change_with_duration_policy(
-                &previous,
-                context.target,
-                condition,
-                rounds,
-                None,
-                save_timing,
-                save_dc,
-                source,
-                replace_existing_duration,
-            );
+            let current = if rounds.is_some_and(|duration| duration > 0)
+                && condition_application_is_immune(
+                    context.ruleset_catalog,
+                    &previous,
+                    context.target,
+                    condition,
+                ) {
+                previous.clone()
+            } else {
+                project_condition_change_with_duration_policy(
+                    &previous,
+                    context.target,
+                    condition,
+                    rounds,
+                    None,
+                    save_timing,
+                    save_dc,
+                    source,
+                    replace_existing_duration,
+                )
+            };
             return Ok((
                 SpellEffectApplication::WorldConditionsChanged {
                     target: context.target,
@@ -141,30 +152,40 @@ pub(super) fn resolve_condition_spell_effect(
         &context.resolution.spell,
         rounds.map(|_| context.resolution.effective_spell_level()),
     )?;
-    let mut current = project_condition_change_with_duration_policy(
-        &previous,
-        context.target,
-        condition,
-        rounds,
-        ends_on_save,
-        save_timing,
-        save_dc,
-        source_spell
-            .as_ref()
-            .zip(source_spell_level)
-            .map(|(spell, level)| ConditionSpellSource {
-                spell,
-                level,
-                concentration_slot_level: concentration_slot_level_override(
-                    context.ruleset_catalog,
+    let mut current = if rounds.is_some_and(|duration| duration > 0)
+        && condition_application_is_immune(
+            context.ruleset_catalog,
+            &previous,
+            context.target,
+            condition,
+        ) {
+        previous.clone()
+    } else {
+        project_condition_change_with_duration_policy(
+            &previous,
+            context.target,
+            condition,
+            rounds,
+            ends_on_save,
+            save_timing,
+            save_dc,
+            source_spell
+                .as_ref()
+                .zip(source_spell_level)
+                .map(|(spell, level)| ConditionSpellSource {
                     spell,
                     level,
-                    context.resolution.slot_level,
-                ),
-                sustained_cast,
-            }),
-        replace_existing_duration,
-    );
+                    concentration_slot_level: concentration_slot_level_override(
+                        context.ruleset_catalog,
+                        spell,
+                        level,
+                        context.resolution.slot_level,
+                    ),
+                    sustained_cast,
+                }),
+            replace_existing_duration,
+        )
+    };
     attach_pending_damage(
         &mut current,
         context.target,

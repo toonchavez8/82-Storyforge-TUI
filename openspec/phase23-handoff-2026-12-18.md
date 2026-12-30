@@ -1145,4 +1145,37 @@ one ignored test, and all 107 terminal transcripts pass, including the
 Windows accessibility snapshot. Academy, Wands & Wizards, both D&D SRDs, and
 the Wizard campaign pass strict validation with zero diagnostics. Academy and
 Wizard doctor report `ok`.
+
+## Phase 5.2 Wizard Mind Blank — 2026-12-30
+
+Mind Blank is now a level-eight Abjuration spell in both 2024 Wizard catalogs
+and grants the 24-hour Psychic-damage and Charmed-condition immunities through
+the active Mind Blank condition. Condition spell planning and event replay use
+the same previous-snapshot immunity check; core tests verify both prevented and
+unprevented Charmed applications and replay of the prevented no-op. Active
+conditions already persist, so save schema 12 remains unchanged. Mental
+detection, emotion and thought reading, remote observation, and control
+protections are documented as unsupported by the current engine.
+
+The standalone ruleset `.1.63`, embedded ruleset `.1.59`, and Wizard campaign
+`.1.29` register exact `.1.62`, `.1.58`, and `.1.28` predecessors. Current
+fingerprints are standalone
+`63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86`, embedded
+`621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe`, and
+campaign `a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca`.
+The Wizard spell grant has 40 leveled spells. Tier eligibility at levels 12–17
+is 33, 34, 34, 37, 37, and 40. Level 18 has 40 choices for 40 known spells;
+level 20 still lacks four eligible spells.
+
+Focused core, content, exact-migration, and terminal save/resume tests pass. An
+isolated level-17 transcript cast Mind Blank, spent the eighth-level slot,
+saved 14,400 rounds, and resumed at round 2 with 14,399 rounds remaining.
+Strict validation reports zero diagnostics for all bundled campaigns and
+rulesets. Academy and Wizard doctor report `ok`. `cargo fmt --all`, locked
+workspace check, strict Clippy, and the full all-feature workspace suite pass;
+the TUI suite passes 619 tests with one ignored, and all 107 terminal
+transcripts pass.
+
+Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
+and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).
 Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153).

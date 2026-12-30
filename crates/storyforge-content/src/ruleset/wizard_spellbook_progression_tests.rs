@@ -284,7 +284,7 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 39);
+        assert_eq!(leveled, 40);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
@@ -317,11 +317,69 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         assert_eq!(eligible_through(max_level(level_twelve)), 33);
         assert_eq!(eligible_through(max_level(level_thirteen)), 34);
         assert_eq!(eligible_through(max_level(level_fourteen)), 34);
-        assert_eq!(eligible_through(max_level(level_fifteen)), 36);
-        assert_eq!(eligible_through(max_level(level_sixteen)), 36);
-        assert_eq!(eligible_through(max_level(level_seventeen)), 39);
-        assert_eq!(eligible_through(max_level(level_eighteen)), 39);
-        assert_eq!(eligible_through(max_level(level_twenty)), 39);
+        assert_eq!(eligible_through(max_level(level_fifteen)), 37);
+        assert_eq!(eligible_through(max_level(level_sixteen)), 37);
+        assert_eq!(eligible_through(max_level(level_seventeen)), 40);
+        assert_eq!(eligible_through(max_level(level_eighteen)), 40);
+        assert_eq!(eligible_through(max_level(level_twenty)), 40);
+    }
+}
+
+#[test]
+fn mind_blank_is_a_granted_level_eight_wizard_spell_with_modeled_immunities() {
+    for path in PACKS {
+        let catalog = load_pack(path);
+        let spell = catalog
+            .spells
+            .iter()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.mind-blank")
+            .expect("Mind Blank is present in both catalogs");
+
+        assert_eq!(spell.level, 8);
+        assert_eq!(spell.school, "Abjuration");
+        assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+        assert!(spell.casting.touch_range);
+        assert!(matches!(
+            spell.effects.as_slice(),
+            [SpellEffect::ApplyCondition {
+                condition,
+                rounds: 14400,
+                ends_on_save: None,
+                ..
+            }] if condition.as_str() == "srd2024.condition.mind-blank"
+        ));
+
+        let condition = catalog
+            .conditions
+            .iter()
+            .find(|condition| condition.id.as_str() == "srd2024.condition.mind-blank")
+            .expect("Mind Blank's timed condition is present");
+        assert!(
+            condition
+                .tags
+                .contains(&storyforge_core::ConditionTag::ImmuneToCharmed)
+        );
+        assert!(catalog.condition_damage_immunities.iter().any(|immunity| {
+            immunity.condition == condition.id
+                && immunity.damage_type.as_str() == "srd2024.damage.psychic"
+                && immunity.spell.is_none()
+        }));
+
+        let wizard = catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .expect("the Wizard profile exists");
+        assert!(
+            wizard.spell_grants.iter().any(|grant| {
+                grant.source == wizard.class_id && grant.spells.contains(&spell.id)
+            })
+        );
+        assert!(
+            spell
+                .description
+                .contains("not resolved by the current engine")
+        );
     }
 }
 
