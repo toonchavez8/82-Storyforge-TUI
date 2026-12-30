@@ -26,3 +26,8 @@ Zombie is not represented by the duel. Circle of Death on page 115 models its
 the costly material component is not tracked. Sunbeam on page 166 models the
 line's damage, Constitution save, concentration, and one-round blindness;
 line geometry, sunlight-specific traits, and repeated beams are not represented.
+
+Greater Invisibility on page 137 models its one-minute concentration and its
+Advantage on the target's attacks and Disadvantage on attacks against it. The
+Wizard duel targets only the caster; visibility checks, detection senses, and
+other effects of the Invisible condition are not modeled.

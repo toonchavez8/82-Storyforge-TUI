@@ -27,6 +27,9 @@ mod freezing_sphere_tests;
 #[path = "ruleset/grease_tests.rs"]
 mod grease_tests;
 #[cfg(test)]
+#[path = "ruleset/greater_invisibility_tests.rs"]
+mod greater_invisibility_tests;
+#[cfg(test)]
 #[path = "ruleset/longstrider_tests.rs"]
 mod longstrider_tests;
 mod magic_profiles;

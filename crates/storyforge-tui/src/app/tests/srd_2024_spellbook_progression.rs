@@ -253,7 +253,9 @@ fn prepare_level_twelve_wizard(app: &mut App, campaign: LoadedCampaign) {
         })
         .filter(|spell| {
             spell.level == 0
-                || (spell.level <= 6 && spell.id.as_str() != "srd2024.spell.circle-of-death")
+                || (spell.level <= 6
+                    && spell.id.as_str() != "srd2024.spell.circle-of-death"
+                    && spell.id.as_str() != "srd2024.spell.greater-invisibility")
         })
         .map(|spell| spell.id.clone())
         .collect::<Vec<_>>();
@@ -310,7 +312,7 @@ fn choose_level_up_spell(app: &mut App, spell_id: &str) {
 }
 
 #[test]
-fn level_thirteen_chooser_offers_the_two_new_distinct_spell_choices() {
+fn level_thirteen_chooser_offers_all_choices_for_two_distinct_spells() {
     let (mut app, save_dir) = super::scholar_fixture();
     let campaign = app
         .campaign
@@ -337,7 +339,8 @@ fn level_thirteen_chooser_offers_the_two_new_distinct_spell_choices() {
         available,
         [
             "srd2024.spell.circle-of-death".to_owned(),
-            "srd2024.spell.finger-of-death".to_owned()
+            "srd2024.spell.finger-of-death".to_owned(),
+            "srd2024.spell.greater-invisibility".to_owned()
         ]
     );
     for spell_id in [
@@ -356,7 +359,13 @@ fn level_thirteen_chooser_offers_the_two_new_distinct_spell_choices() {
         .map(|id| id.as_str().to_owned())
         .collect::<Vec<_>>();
     selected.sort_unstable();
-    assert_eq!(selected, available);
+    assert_eq!(
+        selected,
+        [
+            "srd2024.spell.circle-of-death".to_owned(),
+            "srd2024.spell.finger-of-death".to_owned()
+        ]
+    );
     fs::remove_dir_all(save_dir).expect("the temporary campaign is removed");
 }
 

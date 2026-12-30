@@ -4224,3 +4224,25 @@ the missing seventh-level catalog also blocks level-twelve tier eligibility.
 Formatting, locked workspace check, strict Clippy, and the all-feature
 workspace suite pass, including the Windows accessibility snapshot and all 107
 terminal transcripts.
+
+## 2024 Wizard Greater Invisibility — 2026-12-29
+
+Both 2024 SRD catalogs now grant Greater Invisibility to the Wizard. The duel
+models the one-minute concentration, Advantage on the caster's attacks, and
+Disadvantage on attacks against the caster. The current condition cannot model
+sight-based detection or the other visibility interactions of the Invisible
+condition. Content coverage validates both catalogs; a TUI integration test
+checks casting, slot spending, save, and resume. The isolated terminal run
+spent a fourth-level slot, retained 9 rounds after the Practice Echo response,
+and resumed in round 2 with the condition active.
+
+Standalone ruleset `.1.56`, embedded Wizard ruleset `.1.52`, and campaign
+`.1.22` accept exact `.1.55`, `.1.51`, and `.1.21` predecessors. Save schema 12
+is unchanged. The grant now has five cantrips and 33 leveled spells: 30 are
+tier-eligible at level 12, 31 at level 13, and level 14 remains one short.
+Natural level-18 and level-20 progression remains short by seven and eleven
+spells. Formatting, the locked workspace check, strict Clippy, and the all-
+feature workspace suite pass: 1,963 tests passed and 3 were ignored, including
+the Windows accessibility snapshot and all 107 terminal transcripts. Strict
+Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
+zero diagnostics; Academy and Wizard doctor report `ok`.

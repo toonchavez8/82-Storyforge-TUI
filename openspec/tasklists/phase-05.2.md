@@ -725,14 +725,15 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog now contains 37 spells: five cantrips and 32
+The embedded 2024 Wizard catalog now contains 38 spells: five cantrips and 33
 leveled spells. The earlier count that treated all 28 leveled spells as
 eligible at level 12 was incorrect: Sunburst and Meteor Swarm are level 8 and
 9, above the level-12 Wizard's available slots. Level 12 requires 28 known
-leveled spells and has 29 tier-eligible choices. Level 13 requires 30 and has
-exactly 30 eligible choices through level 7, including Finger of Death as its
-level-7 option. The full catalog still falls short of level 18's 40 spells by
-8 and level 20's 44 spells by 12.
+leveled spells and has 30 tier-eligible choices. Level 13 requires 30 and has
+31 eligible choices through level 7, including Finger of Death as its level-7
+option. Level 14 requires 32 but has 31 choices through level 7. The current
+catalog has 33 eligible spells through level 9, leaving gaps of 7 at level 18
+and 11 at level 20.
 
 #### 2024 Wizard level 13 spellbook choices — 2026-12-29
 
@@ -759,11 +760,42 @@ level-7 option. The full catalog still falls short of level 18's 40 spells by
   slot; Chill Touch hit at 5 feet for three d10 damage at character level 15.
   Each fixture resumed in round 2 with the spellbook available.
 
+## 2024 Wizard Greater Invisibility — 2026-12-29
+
+- [x] Add Greater Invisibility to the standalone and embedded 2024 SRD catalogs
+  and Wizard spell grant. Model its one-minute concentration, self-targeted
+  duel condition, Advantage on the caster's attacks, and Disadvantage on
+  attacks against the caster. Record that sight-based detection and other
+  Invisible-condition interactions are not represented.
+- [x] Add exact `.55` standalone, `.51` embedded, and `.21` Wizard campaign
+  predecessor fingerprints. Keep save schema 12 unchanged and update natural
+  spellbook eligibility checks to 33 authored leveled spells.
+- [x] Cast through the isolated terminal route and resume the same save:
+
+  ```powershell
+  .\scripts\prepare-wizard-spellbook-progression-playtest.ps1 -Spell GreaterInvisibility
+  cargo run -p storyforge-tui -- play --pack target/2024-wizard-greater-invisibility-playtest
+  ```
+
+  The level-15 fixture cast at level 4, spent one fourth-level slot, and
+  resumed at round 2 with Greater Invisibility active for 9 rounds after the
+  Practice Echo's response.
+
+Source: [SRD 5.2.1, Greater Invisibility (page 137)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=137).
+
+Standalone ruleset `.1.56`, embedded Wizard ruleset `.1.52`, and campaign
+`.1.22` accept those exact predecessors. Level 14 still lacks one tier-eligible
+choice, and level 18/20 natural progression remains open. Formatting, locked
+workspace check, strict Clippy, and the all-feature workspace suite pass.
+Strict Academy, standalone Wands & Wizards, D&D 2014/2024, and Wizard campaign
+validation report zero diagnostics; Academy and Wizard doctor report `ok`.
+
 Formatting, `cargo check --workspace --locked`, strict Clippy, and
-`cargo test --workspace --all-features --locked` pass. Strict Academy, Wands &
-Wizards, D&D 2014, D&D 2024, and Wizard campaign validation report zero
-diagnostics; Academy and Wizard doctor report `ok`. The full suite includes
-the accessibility snapshot and 107 terminal transcript playthroughs.
+`cargo test --workspace --all-features --locked` pass with 1,963 tests passed
+and 3 ignored. Strict Academy, Wands & Wizards, D&D 2014, D&D 2024, and Wizard
+campaign validation report zero diagnostics; Academy and Wizard doctor report
+`ok`. The full suite includes the accessibility snapshot and 107 terminal
+transcript playthroughs.
 
 - [ ] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level

@@ -971,3 +971,24 @@ and resumed at round 2 with the spellbook available. Finger of Death's
 seventh-level cast and resume were recorded in the previous entry. All five
 manual routes for this spell slice are now covered. The level-14 through
 level-20 natural progression and capstone save/resume gate remain open.
+
+## Phase 5.2 Greater Invisibility — 2026-12-29
+
+The 2024 Wizard catalogs now include Greater Invisibility, a level-four spell
+that applies a one-minute concentration condition to the caster. Attacks by
+the caster have Advantage, and attacks against the caster have Disadvantage.
+The duel targets only the caster and does not represent sight-based detection
+or other visibility interactions. The isolated terminal route cast the spell,
+spent a fourth-level slot, and resumed at round 2 with 9 condition rounds
+remaining after the Practice Echo response.
+
+Standalone ruleset `.1.56`, embedded Wizard ruleset `.1.52`, and campaign
+`.1.22` register exact `.1.55`, `.1.51`, and `.1.21` migrations. Save schema 12
+is unchanged. The Wizard grant has five cantrips and 33 leveled spells, with 30
+choices through level 6 and 31 through level 7. Level 14 remains one choice
+short; levels 18 and 20 remain seven and eleven short. Formatting, locked
+workspace check, strict Clippy, and the all-feature workspace suite pass with
+1,963 tests passed and 3 ignored, including the Windows accessibility snapshot
+and 107 terminal transcripts. Strict content validation reports zero
+diagnostics; Academy and Wizard doctor report `ok`. Continue Phase 5.2 natural
+progression and the active Guide 14–28 gates after this slice.

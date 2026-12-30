@@ -228,7 +228,7 @@ fn sunbeam_models_concentration_damage_save_and_blindness() {
 }
 
 #[test]
-fn wizard_catalog_meets_level_ten_cantrip_and_level_thirteen_spell_counts() {
+fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
     for path in PACKS {
         let catalog = load_pack(path);
         let wizard = catalog
@@ -266,7 +266,7 @@ fn wizard_catalog_meets_level_ten_cantrip_and_level_thirteen_spell_counts() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 32);
+        assert_eq!(leveled, 33);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
@@ -280,19 +280,15 @@ fn wizard_catalog_meets_level_ten_cantrip_and_level_thirteen_spell_counts() {
                 .collect::<Vec<_>>(),
             ["srd2024.spell.finger-of-death"]
         );
-        assert_eq!(
+        let eligible_through = |level| {
             granted
                 .iter()
-                .filter(|spell| spell.level > 0 && spell.level <= max_level(level_thirteen))
-                .count(),
-            usize::from(level_thirteen.spells_known)
-        );
-        assert_eq!(
-            granted
-                .iter()
-                .filter(|spell| spell.level > 0 && spell.level <= max_level(level_twelve))
-                .count(),
-            29
-        );
+                .filter(|spell| spell.level > 0 && spell.level <= level)
+                .count()
+        };
+        assert_eq!(eligible_through(max_level(level_twelve)), 30);
+        assert_eq!(eligible_through(max_level(level_thirteen)), 31);
+        assert_eq!(eligible_through(8), 32);
+        assert_eq!(eligible_through(9), 33);
     }
 }

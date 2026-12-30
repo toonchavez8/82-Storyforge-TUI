@@ -33,7 +33,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow now has typed hit/miss outcomes, raw initial miss damage halved after rolling, delayed target-turn damage, upcasting, replay checks, exact save migration, and playable 2014/2024 Wizard terminal routes. The 2024 Wizard ruleset is `.1.55`, embedded Wizard ruleset `.1.51`, and campaign `.1.21`; the grant has five cantrips and 32 leveled spells. Level 12 and 13 have enough tier-eligible choices, and all five recent spells have manual terminal cast/resume evidence. Level 14–20 natural spellbook progression, full baseline adapters, and remaining class/school rules remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow now has typed hit/miss outcomes, raw initial miss damage halved after rolling, delayed target-turn damage, upcasting, replay checks, exact save migration, and playable 2014/2024 Wizard terminal routes. The 2024 Wizard ruleset is `.1.56`, embedded Wizard ruleset `.1.52`, and campaign `.1.22`; the grant has five cantrips and 33 leveled spells. Levels 12 and 13 have 30 and 31 tier-eligible choices, and six recent spells have manual terminal cast/resume evidence. Level 14 remains one choice short; levels 18 and 20 remain seven and eleven short. Full baseline adapters, natural level-14–20 progression, and remaining class/school rules remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield now reacts to a hit or a direct Magic Missile target in both SRD profiles. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, and Shield's typed reaction are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1577,3 +1577,23 @@ four isolated copies saved and resumed at round 2 with the spellbook available.
 Together with the earlier Finger of Death route, all five manual spell
 fixtures are now covered. Natural level-14 through level-20 spellbook
 progression and the level-18/20 capstone resume path remain open.
+
+## 2024 Wizard Greater Invisibility — 2026-12-29
+
+The standalone and embedded 2024 SRD catalogs add Greater Invisibility as a
+level-four Wizard spell. Its source is the [SRD 5.2.1 entry, page 137](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=137).
+Its one-minute concentration applies the Invisible combat condition to the
+caster, granting Advantage on the caster's attacks and
+Disadvantage on attacks against the caster. The duel targets only the caster;
+sight-based detection and other visibility interactions are not represented.
+
+Standalone ruleset `.1.56`, embedded ruleset `.1.52`, and Wizard campaign `.1.22`
+register exact `.1.55`, `.1.51`, and `.1.21` predecessors. The terminal fixture
+spent a fourth-level slot, left 9 rounds after the Practice Echo responded,
+and resumed in round 2 with the condition active. Level 14 remains one eligible
+spell short; the level-18 and level-20 catalog gaps are seven and eleven.
+Formatting, the locked workspace check, strict Clippy, and the all-feature
+workspace suite pass with 1,963 tests passed and 3 ignored. This includes the
+Windows accessibility snapshot and all 107 terminal transcripts. Strict
+Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
+zero diagnostics; Academy and Wizard doctor report `ok`.

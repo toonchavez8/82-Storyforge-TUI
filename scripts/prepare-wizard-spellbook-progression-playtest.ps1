@@ -1,5 +1,12 @@
 param(
-    [ValidateSet("ChillTouch", "Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam")]
+    [ValidateSet(
+        "ChillTouch",
+        "Disintegrate",
+        "FingerOfDeath",
+        "CircleOfDeath",
+        "Sunbeam",
+        "GreaterInvisibility"
+    )]
     [string]$Spell = "FingerOfDeath",
     [string]$Destination
 )
@@ -14,6 +21,7 @@ $spellId = switch ($Spell) {
     "FingerOfDeath" { "srd2024.spell.finger-of-death" }
     "CircleOfDeath" { "srd2024.spell.circle-of-death" }
     "Sunbeam" { "srd2024.spell.sunbeam" }
+    "GreaterInvisibility" { "srd2024.spell.greater-invisibility" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
