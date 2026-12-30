@@ -1233,6 +1233,84 @@ mod tests {
     }
 
     #[test]
+    fn duel_unattended_objects_require_nonblank_titles_and_unique_ids() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        let id = ContentId::new("test.object.unattended-lantern").unwrap();
+        let object = storyforge_core::HeldDuelObject {
+            inventory_item: None,
+            id: id.clone(),
+            title: "  ".to_owned(),
+            disarm_advantage_expires_after_round: None,
+        };
+        duel.initial_dropped_objects = vec![storyforge_core::DroppedDuelObject {
+            object,
+            distance_from_enemy_feet: 0,
+            direction: storyforge_core::DuelObjectDirection::AtFeet,
+            blocked_by_opaque_covering: false,
+            player_item: None,
+        }];
+        assert!(!duel.has_valid_initial_dropped_objects());
+
+        duel.initial_dropped_objects[0].object.title = "Practice Lantern".to_owned();
+        duel.initial_dropped_objects
+            .push(storyforge_core::DroppedDuelObject {
+                object: storyforge_core::HeldDuelObject {
+                    inventory_item: None,
+                    id,
+                    title: "Duplicate lantern".to_owned(),
+                    disarm_advantage_expires_after_round: None,
+                },
+                distance_from_enemy_feet: 5,
+                direction: storyforge_core::DuelObjectDirection::AwayFromPlayer,
+                blocked_by_opaque_covering: false,
+                player_item: None,
+            });
+
+        assert!(!duel.has_valid_initial_dropped_objects());
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "combat.invalid-setup"
+                && diagnostic.message.contains("invalid duel setup")
+        }));
+    }
+
+    #[test]
+    fn duel_initial_unattended_objects_accept_a_valid_axis_position() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        let duel = campaign
+            .scenes
+            .iter_mut()
+            .flat_map(|scene| &mut scene.choices)
+            .find_map(|choice| choice.combat.as_mut())
+            .unwrap();
+        duel.initial_dropped_objects = vec![storyforge_core::DroppedDuelObject {
+            object: storyforge_core::HeldDuelObject {
+                inventory_item: None,
+                id: ContentId::new("test.object.unattended-lantern").unwrap(),
+                title: "Practice Lantern".to_owned(),
+                disarm_advantage_expires_after_round: None,
+            },
+            distance_from_enemy_feet: 5,
+            direction: storyforge_core::DuelObjectDirection::AwayFromPlayer,
+            blocked_by_opaque_covering: false,
+            player_item: None,
+        }];
+
+        assert!(duel.has_valid_initial_dropped_objects());
+        assert!(!validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "combat.invalid-setup"
+                && diagnostic.message.contains("invalid duel setup")
+        }));
+    }
+
+    #[test]
     fn duel_damage_resistances_must_not_repeat_a_damage_type() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
         let mut campaign = load_campaign(&root).unwrap();

@@ -5,4 +5,5 @@ mod feedback;
 mod flexible_casting;
 mod metamagic;
 mod multi_target;
+mod object_targets;
 mod options;

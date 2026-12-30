@@ -24,7 +24,8 @@ sit inside the new area. It now checks overlap between the area radius and the
 emitter's authored bright-plus-dim reach, so a source outside can still be
 dispelled. Light conditions above the authored level-two threshold remain
 active. The duel uses its one-dimensional encounter axis and treats cone reach
-symmetrically; persistent facing and object-centered Darkness remain open.
+symmetrically because it does not persist facing. Object-centered targeting and
+opaque coverings are implemented in the follow-up recorded below.
 
 Core tests cover overlap from a 40-foot source, the 50-foot non-overlap edge,
 the level-three exception, event replay, and state serialization. The TUI
@@ -4565,3 +4566,42 @@ all-feature suite passes 2,009 tests with three ignored, including 627 TUI
 tests, the Windows accessibility snapshot, and all 107 terminal transcripts.
 All 12 campaigns and three rulesets validate with zero diagnostics. Academy and
 Wizard doctor report `ok`.
+
+## Phase 5.2 Darkness unattended object sources — 2026-12-30
+
+Darkness can now center on an authored unattended object in the duel. The
+Practice Lantern is seeded at the Practice Echo's feet; `AtFeet` and
+`AwayFromPlayer` project onto the current one-dimensional axis. Objects with a
+covering or positions off that axis cannot be selected. Core validation also
+checks stable object IDs and readable titles. The cast preflight verifies that
+the selected object is still present, uncovered, in range, and at the chosen
+center before slot spending. The event records the selected ID so deterministic
+replay checks the same source.
+
+The spellbook offers `[ / ]` to cycle between a point and uncovered object and
+keeps `o` for point centers. A focused app test casts on the lantern, saves, and
+resumes with the 30-foot area and slot spend intact. Core tests cover replay and
+rejecting an opaque covering without spending the slot. Content tests validate
+both checked-in 2024 catalogs and reject invalid authored unattended-object
+setups. An isolated transcript playthrough entered the practice duel, selected
+Darkness and the lantern, spent a second-level slot, and saved; resume reopened
+the same duel. The app-level save/resume test confirms the area remains active.
+
+Standalone SRD `.1.68`, embedded Wizard ruleset `.1.64`, and campaign `.1.34`
+accept exact `.1.67` / `f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d`,
+`.1.63` / `0b36225a798237b3c89853396f9551784cea1a1da2d243899fc5fa09b4c627cb`,
+and `.1.33` / `672cc3a966128b8cfe1485768749f718228c8e968f2a8f0eaaff7bf8059795b7`
+predecessors. Current fingerprints are standalone
+`968c7734438442c61bac3cd1ec2367ea445d1ced9eb0b7837492b80e23f97147`,
+embedded `b2a231a9c89c5e724840f80c1f47836c337c6c2b9b553e124638fca9b9f58af7`,
+and campaign `990ffece0a1c296343caecbe59354020288dbf70de0afd57a390db76724bbd46`.
+Save schema 12 is unchanged. Off-axis positions and post-cast object movement
+remain unsupported. `cargo fmt --all --check`, `cargo check --workspace --locked`,
+strict all-target/all-feature Clippy, and the full locked all-feature
+workspace suite pass. The TUI suite has 632 passing tests and one ignored test;
+all 107 terminal transcripts pass, including the accessibility snapshot. Strict
+Academy, Wands & Wizards, 2014 SRD, 2024 SRD, and Wizard campaign validation
+report zero diagnostics. Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1, Darkness (page
+122)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).

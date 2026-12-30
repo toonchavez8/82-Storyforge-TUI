@@ -201,6 +201,12 @@ pub enum SpellEffect {
         disperses_at_wind_speed_mph: Option<u16>,
         /// Maximum distance from the caster for the selected point.
         range_feet: u16,
+        /// Permit the selected area center to be an unattended duel object.
+        ///
+        /// Only objects whose position projects onto the duel's one-dimensional
+        /// axis can be selected. An opaque covering blocks the effect.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_unattended_object_target: bool,
         /// Dispel spell-created light at or below this source level when its
         /// emitting combatant is inside the new area.
         ///

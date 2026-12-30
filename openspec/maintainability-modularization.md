@@ -438,3 +438,17 @@ snapshot, save migration and backup recovery tests, and all 107 terminal
 transcripts. Strict Academy, Wands & Wizards, D&D 2014, D&D 2024, and Wizard
 campaign validation reported zero diagnostics. Academy and Wizard doctor
 reported `ok`. No save schema, content version, or serialized field changed.
+
+## Spellbook object-target workflow split — 2026-12-30
+
+Unattended and opponent-held object selection, preview summaries, and
+object-centered Darkness positioning now live in
+`storyforge-tui/src/app/spellbook/object_targets.rs`. The general cast setup,
+slot, target, and confirmation flow stays in `casting.rs`; `spellbook.rs` owns
+the module wiring. The split keeps the UI behavior cohesive while preserving
+the existing spellbook state and input actions. The new module documents its
+responsibility and the one-axis object-position limit.
+
+The TUI save/resume test and isolated line-oriented terminal playthrough cover
+the new object target. Final workspace checks and content validation are
+recorded in the Phase 5.2 Darkness review entry.

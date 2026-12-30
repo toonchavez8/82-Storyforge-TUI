@@ -1035,6 +1035,7 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 
 #[cfg(test)]
 mod tests {
+    mod darkness_objects_tests;
     mod protego_totalum_tests;
     mod starting_equipment_tests;
     mod thrown_weapon_tests;

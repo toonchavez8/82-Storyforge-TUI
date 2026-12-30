@@ -84,6 +84,10 @@ pub(super) fn effect_contains_held_object_target(effect: &SpellEffect) -> bool {
         | SpellEffect::Knockback {
             allow_held_object_target: true,
             ..
+        }
+        | SpellEffect::CreateCombatArea {
+            allow_unattended_object_target: true,
+            ..
         } => true,
         SpellEffect::RangedSpellAttack { on_hit, .. } => {
             on_hit.iter().any(effect_contains_held_object_target)

@@ -874,20 +874,34 @@ strict content checks pass, including the Windows accessibility snapshot.
 - [x] Remove spell-created light through level two when its bright or dim
   emission overlaps the Darkness area, including an emitter outside it; record
   removed conditions and verify replay, non-overlap, and save restoration.
-- [ ] Model Darkness centered on unattended objects and opaque coverings.
+- [x] Model Darkness centered on unattended objects and opaque coverings.
 
-Standalone SRD is 0.1.67; the embedded Wizard ruleset and campaign are 0.1.63
-and 0.1.33. Exact predecessor fingerprints cover .66/.62/.32, and save schema
-12 is unchanged. The duel locates light-emitting conditions at their affected
-combatant and checks their authored bright-plus-dim reach against the Darkness
-area on the shared encounter axis. It does not persist cone facing or separate
-object locations and coverings.
+Standalone SRD is 0.1.68, embedded Wizard ruleset is 0.1.64, and campaign is
+0.1.34. Exact predecessor fingerprints cover standalone .1.67
+`f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d`, embedded
+.1.63 `0b36225a798237b3c89853396f9551784cea1a1da2d243899fc5fa09b4c627cb`, and
+campaign .1.33 `672cc3a966128b8cfe1485768749f718228c8e968f2a8f0eaaff7bf8059795b7`.
+Current fingerprints are standalone
+`968c7734438442c61bac3cd1ec2367ea445d1ced9eb0b7837492b80e23f97147`, embedded
+`b2a231a9c89c5e724840f80c1f47836c337c6c2b9b553e124638fca9b9f58af7`, and
+campaign `990ffece0a1c296343caecbe59354020288dbf70de0afd57a390db76724bbd46`.
+Save schema 12 is unchanged. Authored unattended objects can center Darkness
+when their positions project onto the duel axis; initial scene objects persist
+through saves. An opaque covering rejects the cast before its slot is spent.
+Cardinal positions outside the duel axis and object movement remain unmodeled.
+The duel locates light-emitting conditions at their affected combatant and
+checks their authored bright-plus-dim reach against the Darkness area on the
+shared encounter axis; cone facing is not persisted.
 Natural level-20 progression is covered in the acceptance section above.
-Formatting, locked workspace check, strict all-target/all-feature Clippy, and
-the full all-feature workspace test suite pass. All 107 terminal transcripts
-pass, including the Windows accessibility snapshot. Strict Academy, Wands &
-Wizards, 2024 SRD, and Wizard campaign validation report zero diagnostics;
-Academy and Wizard doctor report `ok`.
+Focused core replay and no-slot-spend tests, content profile and setup
+validation, terminal spellbook target selection, and exact .1.63/.1.33 save
+migration pass. The isolated transcript casts at the 30-foot Practice Lantern,
+spends one level-two slot, and resumes the saved duel. Formatting, locked
+workspace check, strict all-target/all-feature Clippy, and the full all-feature
+workspace test suite pass. All terminal transcripts pass, including the
+Windows accessibility snapshot. Strict Academy, Wands & Wizards, 2014 and 2024
+SRD, and Wizard campaign validation report zero diagnostics; Academy and
+Wizard doctor report `ok`.
 
 ## 2024 Wizard Longstrider - 2026-12-29
 

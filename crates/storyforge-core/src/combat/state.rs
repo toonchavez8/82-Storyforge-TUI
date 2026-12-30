@@ -396,6 +396,35 @@ pub struct ConcentrationSave {
 }
 
 impl CombatState {
+    /// Returns the player-relative axis position for an authored unattended
+    /// object in the one-opponent duel.
+    ///
+    /// The model has no north/south coordinate. Objects at the opponent's feet
+    /// and objects directly away from the player have an unambiguous position.
+    #[must_use]
+    pub fn unattended_object_position_feet(&self, object_id: &crate::ContentId) -> Option<i32> {
+        let opponent_distance = self.setup.opponent?.distance_feet;
+        let object = self
+            .dropped_objects
+            .iter()
+            .find(|object| object.object.id == *object_id)?;
+        let offset = match object.direction {
+            crate::DuelObjectDirection::AtFeet => 0,
+            crate::DuelObjectDirection::AwayFromPlayer => {
+                i32::from(object.distance_from_enemy_feet)
+            }
+            crate::DuelObjectDirection::North
+            | crate::DuelObjectDirection::NorthEast
+            | crate::DuelObjectDirection::East
+            | crate::DuelObjectDirection::SouthEast
+            | crate::DuelObjectDirection::South
+            | crate::DuelObjectDirection::SouthWest
+            | crate::DuelObjectDirection::West
+            | crate::DuelObjectDirection::NorthWest => return None,
+        };
+        Some(i32::from(opponent_distance).saturating_add(offset))
+    }
+
     /// Returns the authored target for the primary opponent's basic attack.
     ///
     /// A configured ally target remains stable across saves, then falls back
@@ -418,6 +447,7 @@ impl CombatState {
     #[must_use]
     pub fn from_setup(setup: DuelSetup) -> Self {
         let enemy_held_objects = setup.enemy_held_objects.clone();
+        let dropped_objects = setup.initial_dropped_objects.clone();
         let additional_opponents = setup
             .additional_opponents
             .iter()
@@ -450,9 +480,9 @@ impl CombatState {
             prepared_counter: None,
             battlefield,
             enemy_held_objects,
+            dropped_objects,
             additional_opponents,
             allies,
-            dropped_objects: Vec::new(),
             enemy_hp: setup.enemy_hp,
             player_life_state: Some(CombatLifeState::Conscious),
             enemy_life_state: Some(CombatLifeState::Conscious),

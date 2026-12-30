@@ -78,6 +78,10 @@ pub(in crate::app) fn spell_effect_allows_optional_held_object_target(
         SpellEffect::Knockback {
             allow_held_object_target: true,
             ..
+        }
+        | SpellEffect::CreateCombatArea {
+            allow_unattended_object_target: true,
+            ..
         } => true,
         SpellEffect::RangedSpellAttack { on_hit, .. } => on_hit
             .iter()

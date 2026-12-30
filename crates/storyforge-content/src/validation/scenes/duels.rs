@@ -153,6 +153,7 @@ pub(super) fn validate_routes(
             || combat.item_name.trim().is_empty()
             || !combat.enemy_damage.is_valid()
             || !combat.has_valid_additional_opponents()
+            || !combat.has_valid_initial_dropped_objects()
             || invalid_held_object
         {
             diagnostics.push(Diagnostic {

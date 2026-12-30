@@ -41,6 +41,7 @@ fn darkness_catalog(
         duration_rounds: 100,
         disperses_at_wind_speed_mph: None,
         range_feet: 60,
+        allow_unattended_object_target: true,
         dispel_light_up_to_spell_level: Some(2),
         blocks_spell_levels_through: None,
         blocks_spell_levels_per_slot_above_base: None,
@@ -172,6 +173,124 @@ fn darkness_engine_at_distance(enemy_distance_feet: u16) -> GameEngine {
         crate::MagicRules::new(9, SpellPreparation::KnownSpells)
             .expect("fixture magic rules are valid"),
     )
+}
+
+fn darkness_engine_with_unattended_object(covered: bool) -> GameEngine {
+    let darkness = ContentId::new("test.spell.darkness").unwrap();
+    let low_light = ContentId::new("test.spell.low-light").unwrap();
+    let high_light = ContentId::new("test.spell.high-light").unwrap();
+    let mut state = darkness_state(darkness.clone(), &low_light, &high_light, 40);
+    state
+        .combat
+        .as_mut()
+        .expect("the fixture has a duel")
+        .dropped_objects
+        .push(crate::DroppedDuelObject {
+            object: crate::HeldDuelObject {
+                id: ContentId::new("test.object.unattended-lantern").unwrap(),
+                title: "Unattended lantern".to_owned(),
+                inventory_item: None,
+                disarm_advantage_expires_after_round: None,
+            },
+            distance_from_enemy_feet: 0,
+            direction: crate::DuelObjectDirection::AtFeet,
+            blocked_by_opaque_covering: covered,
+            player_item: None,
+        });
+    GameEngine::new_with_magic_rules(
+        state,
+        913,
+        InventoryRules::default(),
+        darkness_catalog(&darkness, &low_light, &high_light),
+        LootRules::default(),
+        crate::MagicRules::new(9, SpellPreparation::KnownSpells)
+            .expect("fixture magic rules are valid"),
+    )
+}
+
+fn cast_darkness_on_unattended_object() -> GameCommand {
+    GameCommand::CastSpellAtAreaPoint {
+        spell: ContentId::new("test.spell.darkness").unwrap(),
+        slot_level: Some(2),
+        free_cast_resource: None,
+        character_level: 1,
+        target: CombatTarget::Player,
+        center_feet_from_player: 40,
+        metamagic_options: Vec::new(),
+        fierce_spell_level_increase: 0,
+        resistant_spell_level_increase: 0,
+        condition_to_remove: None,
+        held_object_target: Some(ContentId::new("test.object.unattended-lantern").unwrap()),
+        object_drop_direction: None,
+    }
+}
+
+#[test]
+fn darkness_centers_on_an_uncovered_unattended_object_and_replays() {
+    let mut engine = darkness_engine_with_unattended_object(false);
+    let before = engine.state().clone();
+    let events = engine.dispatch(cast_darkness_on_unattended_object());
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+    );
+    let cast = events
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::TargetedSpellCast(cast) => Some(cast),
+            _ => None,
+        })
+        .expect("object-centered Darkness records a cast");
+    assert_eq!(
+        cast.held_object_target.as_ref().map(ContentId::as_str),
+        Some("test.object.unattended-lantern")
+    );
+    assert!(matches!(
+        cast.applications.as_slice(),
+        [SpellEffectApplication::CombatAreaCreated { area, .. }]
+            if area.center_feet_from_player == 40
+    ));
+
+    let mut replayed = before;
+    super::apply_events_with_magic_rules(
+        &mut replayed,
+        &events,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        &engine.ruleset_catalog,
+        &engine.magic_rules,
+    );
+    assert_eq!(replayed.combat, engine.state().combat);
+}
+
+#[test]
+fn opaque_covering_blocks_object_centered_darkness_before_spending_a_slot() {
+    let mut engine = darkness_engine_with_unattended_object(true);
+    let events = engine.dispatch(cast_darkness_on_unattended_object());
+
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CommandRejected { reason }
+            if reason.contains("opaque covering")
+    )));
+    assert!(
+        engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.areas.is_empty())
+    );
+    assert_eq!(
+        engine
+            .state()
+            .character
+            .as_ref()
+            .and_then(|character| character.spellcasting.slots.get(&2))
+            .map(|slot| slot.current),
+        Some(1)
+    );
 }
 
 #[test]

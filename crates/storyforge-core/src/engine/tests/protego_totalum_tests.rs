@@ -31,6 +31,7 @@ fn protego_spell() -> SpellDefinition {
             duration_rounds: 10,
             disperses_at_wind_speed_mph: None,
             range_feet: 0,
+            allow_unattended_object_target: false,
             dispel_light_up_to_spell_level: None,
             blocks_spell_levels_through: Some(5),
             blocks_spell_levels_per_slot_above_base: Some(1),

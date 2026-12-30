@@ -1372,6 +1372,7 @@ mod tests {
     mod srd_2024_campaign_fixture;
     mod srd_2024_charm_phantasmal_killer;
     mod srd_2024_darkness;
+    mod srd_2024_darkness_objects;
     mod srd_2024_disguise_self;
     mod srd_2024_fighter_action_surge;
     mod srd_2024_fighter_creation;
@@ -1477,6 +1478,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -2304,6 +2306,7 @@ mod tests {
                     wearing_shoes: None,
                 }),
                 enemy_held_objects: held_objects,
+                initial_dropped_objects: Vec::new(),
                 movement: None,
                 enemy_spell_action: None,
                 escape_dc: 13,
@@ -2553,6 +2556,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -2839,6 +2843,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -4467,6 +4472,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -4879,6 +4885,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -10846,6 +10853,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -11094,6 +11102,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -25312,7 +25321,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                68
+                69
             } else {
                 43
             };
@@ -26007,6 +26016,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),
@@ -27256,6 +27266,7 @@ mod tests {
             enemy_damage_immunities: Vec::new(),
             enemy_damage_vulnerabilities: Vec::new(),
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             enemy_basic_attack_damage_type: None,
             enemy_basic_attack_magical: false,
             enemy_ability_check_modifiers: std::collections::BTreeMap::new(),

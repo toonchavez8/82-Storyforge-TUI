@@ -13480,6 +13480,7 @@ mod tests {
                 object: crate::HeldDuelObject { title, .. },
                 distance_from_enemy_feet: 5,
                 direction: crate::DuelObjectDirection::AwayFromPlayer,
+                blocked_by_opaque_covering: false,
                 player_item: None,
             }] if title == "Practice Wand"
         ));
@@ -22103,6 +22104,7 @@ mod tests {
             additional_opponents: Vec::new(),
             opponent: None,
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             item_heal: 4,
         }
     }
@@ -30251,6 +30253,7 @@ mod tests {
                 object: crate::HeldDuelObject { id, .. },
                 distance_from_enemy_feet: 0,
                 direction: crate::DuelObjectDirection::AtFeet,
+                blocked_by_opaque_covering: false,
                 player_item: None,
             }] if id.as_str() == "test.object.field-guide"
         ));
@@ -33612,6 +33615,7 @@ mod tests {
             duration_rounds: 600,
             disperses_at_wind_speed_mph: Some(10),
             range_feet: 120,
+            allow_unattended_object_target: false,
             dispel_light_up_to_spell_level: None,
             blocks_spell_levels_through: None,
             blocks_spell_levels_per_slot_above_base: None,

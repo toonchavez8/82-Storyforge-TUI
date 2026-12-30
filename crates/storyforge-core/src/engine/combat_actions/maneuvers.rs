@@ -179,6 +179,7 @@ pub(super) fn resolve(context: AttackContext<'_>) -> Vec<crate::GameEvent> {
                     object: object.clone(),
                     distance_from_enemy_feet: 0,
                     direction: crate::DuelObjectDirection::AtFeet,
+                    blocked_by_opaque_covering: false,
                     player_item: None,
                 });
             }

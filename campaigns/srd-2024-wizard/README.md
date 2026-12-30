@@ -106,14 +106,16 @@ For a focused Darkness playtest, prepare an isolated level-three Wizard save.
 cargo run -p storyforge-tui -- play --pack target/darkness-playtest
 ```
 
-Enter the practice circle, press `p`, select **Darkness**, press `z`, then
-press `o` to choose a point within 60 feet and confirm. The 15-foot area blocks
-sight while concentration lasts. It dispels level-two-or-lower spell-created
-light when any part of the light's bright or dim reach overlaps Darkness, even
-if its emitting combatant is outside the area. The current combat axis treats
-light reach symmetrically because facing is not persisted. Quit and relaunch
-the same copy to verify the saved area. Object-centered Darkness and opaque
-coverings remain unmodeled.
+Enter the practice circle, press `p`, select **Darkness**, and press `z`.
+Press `o` to cycle point centers, or `]` to select the uncovered Practice
+Lantern on the duel axis. Confirm the cast. The 15-foot area blocks sight while
+concentration lasts. It dispels level-two-or-lower spell-created light when any
+part of the light's bright or dim reach overlaps Darkness, even if its emitting
+combatant is outside the area. The current combat axis treats light reach
+symmetrically because facing is not persisted. Quit and relaunch the same copy
+to verify the saved object-centered area. Opaque coverings prevent selecting an
+object as the source; locations outside the duel's one-dimensional axis remain
+unsupported.
 
 For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
 

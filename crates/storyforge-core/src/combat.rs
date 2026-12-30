@@ -87,6 +87,32 @@ mod tests {
     }
 
     #[test]
+    fn old_dropped_object_save_defaults_to_no_opaque_covering() {
+        let object = DroppedDuelObject {
+            object: HeldDuelObject {
+                id: ContentId::new("test.object.covered-lantern").expect("valid object ID"),
+                title: "Covered lantern".to_owned(),
+                inventory_item: None,
+                disarm_advantage_expires_after_round: None,
+            },
+            distance_from_enemy_feet: 0,
+            direction: DuelObjectDirection::AtFeet,
+            blocked_by_opaque_covering: true,
+            player_item: None,
+        };
+        let current = ron::ser::to_string(&object).expect("dropped object should serialize");
+        let legacy = current.replace(",blocked_by_opaque_covering:true", "");
+        assert_ne!(
+            legacy, current,
+            "the new field is omitted from the legacy save"
+        );
+        let restored: DroppedDuelObject =
+            ron::from_str(&legacy).expect("older dropped-object saves remain readable");
+
+        assert!(!restored.blocked_by_opaque_covering);
+    }
+
+    #[test]
     fn persistent_area_tracks_player_motion_and_checks_obscured_segments() {
         let mut area = CombatArea {
             kind: CombatAreaKind::HeavyObscurement,
@@ -249,6 +275,7 @@ mod tests {
             additional_opponents: Vec::new(),
             opponent: None,
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             item_heal: 4,
         };
         let mut current = CombatState::from_setup(setup);
@@ -429,6 +456,7 @@ mod tests {
             }),
             additional_opponents: vec![additional_opponent(9, 10), additional_opponent(2, 20)],
             enemy_held_objects: Vec::new(),
+            initial_dropped_objects: Vec::new(),
             movement: None,
             enemy_spell_action: None,
             escape_dc: 12,

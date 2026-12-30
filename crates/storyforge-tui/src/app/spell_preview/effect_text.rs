@@ -57,6 +57,7 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
             radius_feet,
             duration_rounds,
             range_feet,
+            allow_unattended_object_target,
             disperses_at_wind_speed_mph,
             dispel_light_up_to_spell_level,
             blocks_spell_levels_through,
@@ -66,13 +67,18 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
                 format!("; disperses at {speed} mph wind")
             });
             let light_dispel = dispel_light_up_to_spell_level.map_or_else(String::new, |level| {
-                format!("; dispels spell light through level {level} from sources in the area")
+                format!("; dispels spell light through level {level} when its emitted area overlaps")
             });
+            let object_target = if *allow_unattended_object_target {
+                "; may center on an uncovered unattended object on the duel axis; opaque coverings block it"
+            } else {
+                ""
+            };
             let barrier = blocks_spell_levels_through.map_or_else(String::new, |level| {
                 format!("; blocks attacks and spells through level {level} from outside")
             });
             format!(
-                "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft; lasts {duration_rounds} combat rounds{wind}{light_dispel}{barrier}"
+                "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft{object_target}; lasts {duration_rounds} combat rounds{wind}{light_dispel}{barrier}"
             )
         }
         SpellEffect::HitPointBudgetAreaCondition {

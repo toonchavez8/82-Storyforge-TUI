@@ -33,6 +33,18 @@
                     size: Some(Medium),
                     on_ground: Some(true),
                 )),
+                initial_dropped_objects: [(
+                    object: (
+                        id: "glass.object.practice-lantern",
+                        title: "Practice Lantern",
+                        inventory_item: None,
+                        disarm_advantage_expires_after_round: None,
+                    ),
+                    distance_from_enemy_feet: 0,
+                    direction: AtFeet,
+                    blocked_by_opaque_covering: false,
+                    player_item: None,
+                )],
                 enemy_damage: (
                     label: "Practice echo",
                     dice: [(count: 1, sides: 4)],

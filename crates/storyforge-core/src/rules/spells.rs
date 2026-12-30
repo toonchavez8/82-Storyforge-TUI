@@ -226,6 +226,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             duration_rounds,
             disperses_at_wind_speed_mph,
             range_feet,
+            allow_unattended_object_target,
             dispel_light_up_to_spell_level,
             blocks_spell_levels_through,
             blocks_spell_levels_per_slot_above_base,
@@ -239,6 +240,8 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
                 && maximum_radius.is_some()
                 && *duration_rounds > 0
                 && (*range_feet > 0 || *kind == crate::CombatAreaKind::SpellBarrier)
+                && (!*allow_unattended_object_target
+                    || *kind == crate::CombatAreaKind::HeavyObscurement)
                 && disperses_at_wind_speed_mph.is_none_or(|speed| speed > 0)
                 && (*dispel_light_up_to_spell_level).is_none_or(|level| level <= 9)
                 && match (

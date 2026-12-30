@@ -315,6 +315,7 @@ impl App {
                     .position(|option| *option == current)
                     .and_then(|index| options.get(index + 1).copied()),
             };
+        self.spellbook_cast_held_object = None;
         self.creation_message = None;
     }
 
@@ -369,59 +370,6 @@ impl App {
                     .iter()
                     .any(spell_effect_contains_held_object_drop)
             })
-    }
-
-    pub(in crate::app) fn spellbook_has_held_object_target(&self) -> bool {
-        self.spellbook_cast_pending
-            && self.spellbook_cast_preview().is_ok_and(|resolution| {
-                resolution
-                    .effects
-                    .iter()
-                    .any(spell_effect_requires_held_object_target)
-            })
-    }
-
-    pub(in crate::app) fn cycle_spellbook_drop_object(&mut self, direction: isize) {
-        let objects = self
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .map_or(&[][..], |combat| combat.enemy_held_objects.as_slice());
-        if objects.is_empty() {
-            self.creation_message = Some(
-                if self.spellbook_cast_preview().is_ok_and(|resolution| {
-                    resolution
-                        .effects
-                        .iter()
-                        .any(spell_effect_allows_optional_held_object_target)
-                }) {
-                    "The opponent holds no object to target; Depulso can still target the creature."
-                        .to_owned()
-                } else {
-                    "The opponent is not holding an object to drop.".to_owned()
-                },
-            );
-            return;
-        }
-        let mut choices = vec![None];
-        choices.extend(objects.iter().map(|object| Some(object.id.clone())));
-        let current = self
-            .spellbook_cast_held_object
-            .as_ref()
-            .and_then(|selected| {
-                choices
-                    .iter()
-                    .position(|choice| choice.as_ref() == Some(selected))
-            })
-            .unwrap_or_default();
-        let next = if direction < 0 {
-            current.checked_sub(1).unwrap_or(choices.len() - 1)
-        } else {
-            (current + 1) % choices.len()
-        };
-        self.spellbook_cast_held_object = choices[next].clone();
-        self.creation_message = None;
     }
 
     pub(in crate::app) fn cycle_spellbook_drop_direction(&mut self) {
@@ -513,11 +461,10 @@ impl App {
             return None;
         }
         let resolution = self.spellbook_cast_preview().ok()?;
-        if resolution
-            .effects
-            .iter()
-            .any(spell_effect_requires_held_object_target)
-        {
+        if resolution.effects.iter().any(|effect| {
+            spell_effect_requires_held_object_target(effect)
+                || spell_effect_allows_optional_held_object_target(effect)
+        }) {
             return Some(self.spellbook_held_object_target_summary(&resolution));
         }
         let has_condition_cure = resolution
@@ -563,76 +510,6 @@ impl App {
         } else {
             format!("Cure selected: {title}. Use [ or ] to change.")
         })
-    }
-
-    pub(in crate::app) fn spellbook_held_object_target_summary(
-        &self,
-        resolution: &SpellCastResolution,
-    ) -> String {
-        let objects = self
-            .engine
-            .state()
-            .combat
-            .as_ref()
-            .map_or(&[][..], |combat| combat.enemy_held_objects.as_slice());
-        let is_drop = resolution
-            .effects
-            .iter()
-            .any(spell_effect_contains_held_object_drop);
-        let is_optional_knockback = resolution
-            .effects
-            .iter()
-            .any(spell_effect_allows_optional_held_object_target);
-        if objects.is_empty() {
-            return if is_drop {
-                "The opponent is not holding an object to drop.".to_owned()
-            } else if is_optional_knockback {
-                "Depulso target: creature (no held object is available).".to_owned()
-            } else {
-                "The opponent is not holding an object to protect.".to_owned()
-            };
-        }
-        let selected = self
-            .spellbook_cast_held_object
-            .as_ref()
-            .and_then(|id| objects.iter().find(|object| object.id == *id));
-        let object_text = selected.map_or_else(
-            || {
-                if is_optional_knockback {
-                    "creature (default); use [ / ] to choose an object".to_owned()
-                } else if objects.len() == 1 {
-                    objects[0].title.clone()
-                } else {
-                    "Choose a held object with [ or ]".to_owned()
-                }
-            },
-            |object| object.title.clone(),
-        );
-        if !is_drop {
-            if is_optional_knockback {
-                return if selected.is_some() {
-                    format!(
-                        "Depulso target: {object_text}; Strength +8 vs. holder Strength (Athletics), with Advantage if Medium or smaller. Use [ / ] to choose creature or held object."
-                    )
-                } else {
-                    format!("Depulso target: {object_text}.")
-                };
-            }
-            return format!(
-                "Protect: {object_text}; Advantage against nonmagical Disarm for 100 duel rounds. Use [ / ] to choose the object."
-            );
-        }
-        let direction_text = self.spellbook_cast_drop_direction.map_or_else(
-            || "random direction (d8)".to_owned(),
-            |direction| format!("{direction:?}"),
-        );
-        if self.spellbook_cast_slot.is_some_and(|level| level >= 3) {
-            format!(
-                "Drop: {object_text}; {direction_text}. Use [ / ] to choose the object and Tab to change direction."
-            )
-        } else {
-            format!("Drop: {object_text}; {direction_text}.")
-        }
     }
 
     pub(in crate::app) fn spellbook_can_target_opponent(&self, spell_id: &ContentId) -> bool {

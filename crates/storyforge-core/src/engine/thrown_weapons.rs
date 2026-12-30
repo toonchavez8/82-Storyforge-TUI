@@ -102,6 +102,7 @@ pub(super) fn dropped_thrown_weapon(
         },
         distance_from_enemy_feet: 0,
         direction: DuelObjectDirection::AtFeet,
+        blocked_by_opaque_covering: false,
         player_item: Some(instance),
     })
 }

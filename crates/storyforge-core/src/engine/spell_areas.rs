@@ -243,6 +243,7 @@ pub(super) fn resolve_combat_area_creation(
         duration_rounds,
         disperses_at_wind_speed_mph,
         range_feet,
+        allow_unattended_object_target,
         dispel_light_up_to_spell_level,
         blocks_spell_levels_through,
         ..
@@ -259,6 +260,27 @@ pub(super) fn resolve_combat_area_creation(
         .map(i32::from)
         .or_else(|| combat.combatant_position_feet(context.target))
         .ok_or_else(|| "the selected area center has no encounter position".to_owned())?;
+    if let Some(object_id) = context.held_object_target {
+        if !allow_unattended_object_target {
+            return Err("this area spell cannot target an unattended object".to_owned());
+        }
+        let object = combat
+            .dropped_objects
+            .iter()
+            .find(|object| object.object.id == *object_id)
+            .ok_or_else(|| "the selected unattended object is no longer in the duel".to_owned())?;
+        if object.blocked_by_opaque_covering {
+            return Err("an opaque covering blocks Darkness from the unattended object".to_owned());
+        }
+        let object_center = combat
+            .unattended_object_position_feet(object_id)
+            .ok_or_else(|| {
+                "the unattended object's position is not modeled on this duel axis".to_owned()
+            })?;
+        if object_center != center_position {
+            return Err("the selected area center does not match the unattended object".to_owned());
+        }
+    }
     if center_position.unsigned_abs() > u32::from(*range_feet) {
         return Err(format!(
             "the selected area point must be within {range_feet} feet"

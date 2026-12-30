@@ -271,6 +271,7 @@ pub(super) fn resolve_held_object_knockback_spell_effect(
             object: object.clone(),
             distance_from_enemy_feet: distance_feet,
             direction: crate::DuelObjectDirection::AwayFromPlayer,
+            blocked_by_opaque_covering: false,
             player_item: None,
         });
     }
@@ -376,6 +377,7 @@ pub(super) fn resolve_held_object_drop(
         object: object.clone(),
         distance_from_enemy_feet: distance_feet,
         direction,
+        blocked_by_opaque_covering: false,
         player_item: None,
     });
     Ok((

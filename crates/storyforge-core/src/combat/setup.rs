@@ -185,6 +185,10 @@ pub struct DroppedDuelObject {
     pub distance_from_enemy_feet: u16,
     /// Direction from the opponent to the object.
     pub direction: DuelObjectDirection,
+    /// Whether an encounter-authored opaque covering blocks magic emitted
+    /// from this unattended object.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked_by_opaque_covering: bool,
     /// Exact player-owned item instance when a thrown weapon is on the ground.
     ///
     /// Older saves and objects dropped by opponents omit this field.
@@ -263,6 +267,12 @@ pub struct DuelSetup {
     /// Objects the opponent holds when the duel begins.
     #[serde(default)]
     pub enemy_held_objects: Vec<HeldDuelObject>,
+    /// Unattended objects already on the duel axis when combat begins.
+    ///
+    /// Their direction can be projected onto the one-dimensional duel axis;
+    /// `AtFeet` and `AwayFromPlayer` are the supported Darkness positions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub initial_dropped_objects: Vec<DroppedDuelObject>,
     /// Opt-in movement and basic attack ranges for this encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement: Option<DuelMovement>,
@@ -413,6 +423,21 @@ impl DuelMovementEnvironment {
 }
 
 impl DuelSetup {
+    /// Checks that unattended object IDs are unique and have a readable title.
+    #[must_use]
+    pub fn has_valid_initial_dropped_objects(&self) -> bool {
+        let mut ids = std::collections::BTreeSet::new();
+        self.initial_dropped_objects.iter().all(|dropped| {
+            let object = &dropped.object;
+            !object.title.trim().is_empty()
+                && !self
+                    .enemy_held_objects
+                    .iter()
+                    .any(|held| held.id == object.id)
+                && ids.insert(object.id.clone())
+        })
+    }
+
     /// Checks additional opponent identity, profile, and initial position data.
     #[must_use]
     pub fn has_valid_additional_opponents(&self) -> bool {
