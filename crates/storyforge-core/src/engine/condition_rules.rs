@@ -195,23 +195,34 @@ pub(super) fn duel_armor_class_with_cover(
         .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())
 }
 
-pub(super) fn condition_save_roll_mode(
+pub(super) fn condition_save_roll_factors(
     conditions: &[CombatCondition],
     ruleset: &RulesetCatalog,
     target: CombatTarget,
     ability: &crate::ContentId,
-) -> crate::RollMode {
-    condition_save_roll_mode_excluding(conditions, ruleset, target, ability, None)
+) -> (bool, bool) {
+    condition_save_roll_factors_excluding(conditions, ruleset, target, ability, None)
 }
 
-pub(super) fn condition_save_roll_mode_excluding(
+pub(super) fn condition_save_roll_factors_excluding(
     conditions: &[CombatCondition],
     ruleset: &RulesetCatalog,
     target: CombatTarget,
     ability: &crate::ContentId,
     excluded_condition: Option<&crate::ContentId>,
-) -> crate::RollMode {
-    if conditions.iter().any(|active| {
+) -> (bool, bool) {
+    let has_advantage = conditions.iter().any(|active| {
+        active.target == target
+            && active.rounds_remaining > 0
+            && excluded_condition.is_none_or(|excluded| &active.condition != excluded)
+            && ruleset.conditions.iter().any(|condition| {
+                condition.id == active.condition
+                    && condition
+                        .tags
+                        .contains(&crate::ConditionTag::AdvantageOnSavingThrows)
+            })
+    });
+    let has_disadvantage = conditions.iter().any(|active| {
         active.target == target
             && active.rounds_remaining > 0
             && excluded_condition.is_none_or(|excluded| &active.condition != excluded)
@@ -219,10 +230,15 @@ pub(super) fn condition_save_roll_mode_excluding(
                 condition.id == active.condition
                     && condition.disadvantage_on_saves.contains(ability)
             })
-    }) {
-        crate::RollMode::Disadvantage
-    } else {
-        crate::RollMode::Normal
+    });
+    (has_advantage, has_disadvantage)
+}
+
+pub(super) fn save_roll_mode(advantage: bool, disadvantage: bool) -> crate::RollMode {
+    match (advantage, disadvantage) {
+        (true, false) => crate::RollMode::Advantage,
+        (false, true) => crate::RollMode::Disadvantage,
+        _ => crate::RollMode::Normal,
     }
 }
 
@@ -234,15 +250,17 @@ pub(super) fn combat_save_roll_mode_excluding(
     ability: &crate::ContentId,
     excluded_condition: Option<&crate::ContentId>,
 ) -> crate::RollMode {
-    apply_save_disadvantage(
-        condition_save_roll_mode_excluding(
-            conditions,
-            ruleset,
-            target,
-            ability,
-            excluded_condition,
-        ),
-        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+    let (advantage, condition_disadvantage) = condition_save_roll_factors_excluding(
+        conditions,
+        ruleset,
+        target,
+        ability,
+        excluded_condition,
+    );
+    save_roll_mode(
+        advantage,
+        condition_disadvantage
+            || exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
             || lunar_save_disadvantage(state, ruleset, target, ability)
             || (target == CombatTarget::Player
                 && saving_throw_ability(ability)
@@ -257,9 +275,12 @@ pub(super) fn combat_save_roll_mode(
     target: CombatTarget,
     ability: &crate::ContentId,
 ) -> crate::RollMode {
-    apply_save_disadvantage(
-        condition_save_roll_mode(conditions, ruleset, target, ability),
-        exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
+    let (advantage, condition_disadvantage) =
+        condition_save_roll_factors(conditions, ruleset, target, ability);
+    save_roll_mode(
+        advantage,
+        condition_disadvantage
+            || exhaustion_effects_for_target(state, ruleset, target).attack_and_save_disadvantage
             || lunar_save_disadvantage(state, ruleset, target, ability)
             || (target == CombatTarget::Player
                 && saving_throw_ability(ability)

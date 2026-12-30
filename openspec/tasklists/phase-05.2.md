@@ -1188,3 +1188,49 @@ the full workspace test suite pass: 365 content tests, 869 core tests, 613 TUI
 unit tests, and 107 terminal transcripts. Strict Academy, Wands & Wizards,
 D&D 2014/2024, embedded Wizard ruleset, and Wizard campaign validation report
 zero warnings or errors; Academy and Wizard doctor report `ok`.
+
+## 2024 Wizard Foresight — 2026-12-29
+
+- [x] Add the SRD 5.2.1 level-nine Divination spell to both 2024 SRD catalogs
+  and the Wizard grant. Its self-only touch cast lasts eight hours.
+- [x] Model Advantage on attack rolls, all six ability checks, and saving
+  throws; impose Disadvantage on incoming attacks through the typed condition.
+- [x] Preserve both condition save-roll factors until all other save modifiers
+  are combined, so opposing Advantage and Disadvantage cancel correctly.
+- [x] Register exact standalone `.1.60`, embedded `.1.56`, and Wizard campaign
+  `.1.26` predecessors. Save schema 12 is unchanged.
+- [x] Verify both catalogs and eligible spell counts. The Wizard grant has 38
+  leveled spells and 38 are eligible at levels 17, 18, and 20. Natural known
+  spell progression remains two choices short at 18 and six short at 20.
+- [x] Exercise self-target casting and eight-hour condition persistence through
+  save/resume in the terminal integration test and the isolated fixture route.
+
+Sources: [SRD 5.2.1, Wizard spell list (page 82)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=82)
+and [Foresight (page 134)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=134).
+
+The duel applies Foresight to the player only. It resolves a cast in one combat
+action and does not end an existing Foresight condition when recast. These
+limits are included in the authored spell description and playtest context.
+
+Standalone `.1.61` fingerprint
+`5ee00e24fc37e82c4f05e762db04b01016e87b64ca99e7313263b44b03dfc053` accepts
+exact `.1.60`
+`e12e24aa8f197470e1c8c70aaa4d17c34137ddc31e503f5e8b6c093111328f34`.
+Embedded Wizard `.1.57` fingerprint
+`6d7df35d6c06b88fe8b17fdca9eb9efac6bd5ea95a92786cf4abbb41b9772bc8` accepts
+`.1.56`
+`d637a5db7071b7801d806246aa592b23bd8de2ffe6a51d48bf82f257412f40e4`.
+Campaign `.1.27` fingerprint
+`97b9bd41466ca5180898a64dd726925ae38cab61ef345931c1552daf0da04964` accepts
+`.1.26`
+`f7189af3d051b6497f442dcd8b75e69a435288fddf90a435e88a24fe7706e496`.
+
+Focused catalog, save-roll cancellation, exact migration, and TUI cast/save-
+resume tests pass. In the isolated terminal fixture, Foresight was cast on
+self, the ninth-level slot was spent, and the duel resumed at round 2 with
+4,799 rounds remaining on the condition. Formatting, locked workspace check,
+strict all-target/all-feature Clippy, and the all-feature workspace suite pass;
+the Windows accessibility snapshot and all 107 terminal transcripts pass.
+Strict Academy, Wands & Wizards, D&D 2014/2024, Wizard campaign, and isolated
+fixture validation report zero warnings or errors. Academy and Wizard doctor
+report `ok`.

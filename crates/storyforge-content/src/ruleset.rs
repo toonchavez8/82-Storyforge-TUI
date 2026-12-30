@@ -6274,7 +6274,7 @@ mod tests {
                 assert!(spell.casting.touch_range);
                 assert!(spell.has_valid_effects());
                 spell.casting.targets = SpellTargets::SelfOnly;
-                assert!(!spell.has_valid_effects());
+                assert!(spell.has_valid_effects());
             }
             ruleset.catalog.options[0]
                 .effects

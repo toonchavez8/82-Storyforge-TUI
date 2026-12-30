@@ -7,7 +7,7 @@ use super::{
     SpellSavingThrow, ability_name, active_condition_definitions, active_timeline_conditions,
     apply_spell_effect_application_with_damage_override, armor_impairs_ability,
     auxiliary_spell_effect_rolls, combat_conditions, combat_save_roll_mode_excluding,
-    combine_roll_modes, condition_save_roll_mode, consume_saving_throw_penalty,
+    combine_roll_modes, condition_save_roll_factors, consume_saving_throw_penalty,
     effects_apply_condition_tag_filter, exhaustion_effects_for_target, foresight_combat,
     lunar_save_disadvantage, pending_saving_throw_penalty, resolve_spell_damage_from_roll,
     resolve_spell_effect_application_with_damage_override, roll_saving_throw_penalty,
@@ -605,7 +605,9 @@ pub(super) fn saving_throw_roll_factors(
                             )
                     })
         });
-    let advantage = feature_advantage || condition_advantage;
+    let (save_advantage, save_disadvantage) =
+        condition_save_roll_factors(conditions, ruleset_catalog, target, ability);
+    let advantage = feature_advantage || condition_advantage || save_advantage;
     let heightened = target == heightened_target && heightened_save_pending.replace(false);
     let disadvantage = heightened
         || lunar_save_disadvantage(state, ruleset_catalog, target, ability)
@@ -614,8 +616,7 @@ pub(super) fn saving_throw_roll_factors(
                 .is_some_and(|ability| armor_impairs_ability(state, ruleset_catalog, ability)))
         || exhaustion_effects_for_target(state, ruleset_catalog, target)
             .attack_and_save_disadvantage
-        || condition_save_roll_mode(conditions, ruleset_catalog, target, ability)
-            == crate::RollMode::Disadvantage;
+        || save_disadvantage;
     SavingThrowRollFactors {
         advantage,
         disadvantage,

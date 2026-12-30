@@ -1,5 +1,22 @@
 # Review ledger
 
+## Phase 5.2 Foresight — 2026-12-29
+
+Added SRD 5.2.1 Foresight to standalone and embedded 2024 catalogs and the
+Wizard spell grant. It grants typed Advantage for attacks, all six ability
+checks, and saves, and incoming attacks have Disadvantage. A core regression
+checks cancellation across multiple save-roll sources. The self-targeting
+level-17 terminal test casts with a ninth-level slot, saves, and resumes with
+the eight-hour condition active. Exact `.1.60` / `.1.56` / `.1.26` migration
+predecessors are registered; schema 12 is unchanged. Eligible spell counts
+remain 38 at levels 17–20, leaving deficits of two choices at level 18 and six
+at level 20. The isolated terminal cast spent slot 9 and resumed in round 2
+with 4,799 rounds remaining. Formatting, locked check, strict Clippy, and the
+all-feature workspace suite pass, including the Windows accessibility snapshot
+and all 107 terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014/2024,
+Wizard campaign, and fixture validation report zero diagnostics; Academy and
+Wizard doctor report `ok`.
+
 ## 2024 Wizard spellbook terminal playthroughs — 2026-12-29
 
 The five level-13 spell fixtures were played through the public line-oriented

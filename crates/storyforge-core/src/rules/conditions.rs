@@ -290,6 +290,8 @@ pub enum ConditionTag {
     DisadvantageOnNextAttack,
     /// Grant Advantage on the affected creature's next attack roll.
     AdvantageOnNextAttack,
+    /// The affected creature has Advantage on all saving throws.
+    AdvantageOnSavingThrows,
     /// The affected creature cannot use a wand to cast spells.
     WandUnavailable,
     /// The affected creature cannot perform somatic components.

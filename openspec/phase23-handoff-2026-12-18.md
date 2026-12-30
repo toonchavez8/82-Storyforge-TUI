@@ -1092,3 +1092,26 @@ test suite pass. The TUI suite passes with 612 unit tests and all 107 terminal
 transcripts. Strict validation reports zero diagnostics for Academy, Wands &
 Wizards, D&D 2014/2024, and the Wizard campaign; Academy and Wizard doctor both
 report `ok`.
+
+## Continuation update — Phase 5.2 Foresight — 2026-12-29
+
+The 2024 Wizard catalogs now contain SRD 5.2.1 Foresight as a level-nine
+Divination spell. Its typed condition grants Advantage on attacks, all six
+ability checks, and saving throws, and imposes Disadvantage on incoming
+attacks. Save-roll composition keeps the advantage and disadvantage factors
+separate through final modifier combination. The terminal integration route
+casts it on the level-17 Wizard, spends a ninth-level slot, persists the
+eight-hour condition, and resumes the duel with that condition active.
+
+Standalone `.1.61`, embedded Wizard `.1.57`, and campaign `.1.27` record exact
+`.1.60`, `.1.56`, and `.1.26` predecessors. Save schema 12 is unchanged. The
+grant has 38 leveled spells; 38 are available at levels 17, 18, and 20, leaving
+two choices at level 18 and six at level 20. Foresight is modeled as
+self-targeted and resolves in one combat action; replacing an already active
+Foresight effect is not modeled. The isolated terminal playthrough spent slot
+9, advanced the duel to round 2, and resumed with 4,799 rounds remaining.
+Formatting, the locked workspace check, strict all-target/all-feature Clippy,
+and the all-feature workspace suite pass. The Windows accessibility snapshot
+and all 107 terminal transcripts pass. Strict Academy, Wands & Wizards, D&D
+2014/2024, Wizard campaign, and fixture validation report zero diagnostics;
+Academy and Wizard doctor report `ok`.

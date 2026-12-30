@@ -126,8 +126,8 @@ fn latest_2024_wizard_save_migrates_from_its_exact_embedded_ruleset() {
             &mut envelope,
             compatibility
         ));
-        assert_eq!(envelope.campaign_version, "0.1.26");
-        assert_eq!(envelope.ruleset_version, "0.1.56");
+        assert_eq!(envelope.campaign_version, "0.1.27");
+        assert_eq!(envelope.ruleset_version, "0.1.57");
         assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
         assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     }
@@ -145,10 +145,10 @@ fn standalone_srd_rulesets_register_the_exact_acid_arrow_predecessors() {
         ),
         (
             "dnd-5e-2024-srd",
+            "0.1.61",
+            "5ee00e24fc37e82c4f05e762db04b01016e87b64ca99e7313263b44b03dfc053",
             "0.1.60",
             "e12e24aa8f197470e1c8c70aaa4d17c34137ddc31e503f5e8b6c093111328f34",
-            "0.1.59",
-            "b04d65264bc5114c2aa39b833038721de4c09abad69a1975f42967129eb480d5",
         ),
     ] {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../rulesets/{pack}"));

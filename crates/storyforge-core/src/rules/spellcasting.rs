@@ -251,7 +251,8 @@ impl SpellTargets {
     pub const fn supports_touch_range(self) -> bool {
         matches!(
             self,
-            Self::VisibleLivingWithin { feet: 5 }
+            Self::SelfOnly
+                | Self::VisibleLivingWithin { feet: 5 }
                 | Self::VisibleBeingWithin { feet: 5 }
                 | Self::VisibleCreatureWithin { feet: 5 }
                 | Self::CreatureWithin { feet: 5 }

@@ -9,7 +9,8 @@ param(
         "BlindnessDeafness",
         "HideousLaughter",
         "PowerWordStun",
-        "Web"
+        "Web",
+        "Foresight"
     )]
     [string]$Spell = "FingerOfDeath",
     [ValidateRange(1, 10000)]
@@ -32,6 +33,7 @@ $spellId = switch ($Spell) {
     "HideousLaughter" { "srd2024.spell.hideous-laughter" }
     "PowerWordStun" { "srd2024.spell.power-word-stun" }
     "Web" { "srd2024.spell.web" }
+    "Foresight" { "srd2024.spell.foresight" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -52,13 +54,28 @@ $savePath = Join-Path $destinationPath ".storyforge-save.ron"
 $fixtureText = [System.IO.File]::ReadAllText($fixture)
 $sourceCount = [regex]::Matches($fixtureText, [regex]::Escape($sourceSpellId)).Count
 if ($sourceCount -ne $sourceSpellReferences) {
-    throw "Expected $sourceSpellReferences references to $sourceSpellId in the level-fifteen fixture; found $sourceCount."
+    throw "Expected $sourceSpellReferences references to $sourceSpellId in the Wizard fixture; found $sourceCount."
 }
 $fixtureText = $fixtureText.Replace($sourceSpellId, $spellId)
 
+$playtestLevel = 15
+if ($Spell -eq "Foresight") {
+    $levelPattern = '(?m)^([ \t]*level:\s*)15,\r?$'
+    if ([regex]::Matches($fixtureText, $levelPattern).Count -ne 2) {
+        throw "Expected the player and Wizard class level to be 15 before preparing the Foresight route."
+    }
+    $fixtureText = [regex]::Replace($fixtureText, $levelPattern, '${1}17,')
+    $experiencePattern = '(?m)^([ \t]*experience:\s*)165000,\r?$'
+    if ([regex]::Matches($fixtureText, $experiencePattern).Count -ne 2) {
+        throw "Expected player and combat-sheet level-fifteen experience values before preparing the Foresight route."
+    }
+    $fixtureText = [regex]::Replace($fixtureText, $experiencePattern, '${1}225000,')
+    $playtestLevel = 17
+}
+
 # Restore the level-six and level-seven slots omitted from the older synthetic
 # fixture so the cast can use its source-level slot in a real terminal run.
-if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun")) {
+if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun", "Foresight")) {
     $slotMarker = "                        8: (current: 1, maximum: 1),"
     if ([regex]::Matches($fixtureText, [regex]::Escape($slotMarker)).Count -ne 1) {
         throw "The level-fifteen fixture slot map changed; review it before preparing this playtest."
@@ -67,7 +84,11 @@ if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "P
         "                        6: (current: 1, maximum: 1),"
         "                        7: (current: 1, maximum: 1),"
         $slotMarker
-    ) -join "`r`n"
+    )
+    if ($Spell -eq "Foresight") {
+        $slotEntries += "                        9: (current: 1, maximum: 1),"
+    }
+    $slotEntries = $slotEntries -join "`r`n"
     $fixtureText = $fixtureText.Replace($slotMarker, $slotEntries)
 }
 
@@ -104,4 +125,4 @@ New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force 
 Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse
 [System.IO.File]::WriteAllText($savePath, $fixtureText, [System.Text.UTF8Encoding]::new($false))
 
-Write-Host "Prepared the isolated level-fifteen $Spell playtest at $destinationPath"
+Write-Host "Prepared the isolated level-$playtestLevel $Spell playtest at $destinationPath"

@@ -1373,6 +1373,7 @@ mod tests {
     mod srd_2024_fighter_creation;
     mod srd_2024_fighter_style_replacement;
     mod srd_2024_fighter_tactical_mind;
+    mod srd_2024_foresight;
     mod srd_2024_freezing_sphere;
     mod srd_2024_grease;
     mod srd_2024_greater_invisibility;
@@ -4709,6 +4710,7 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.hideous-laughter"
                     && spell.id.as_str() != "srd2024.spell.power-word-stun"
                     && spell.id.as_str() != "srd2024.spell.web"
+                    && spell.id.as_str() != "srd2024.spell.foresight"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25296,7 +25298,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                61
+                62
             } else {
                 43
             };

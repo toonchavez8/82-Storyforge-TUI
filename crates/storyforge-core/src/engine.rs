@@ -231,7 +231,7 @@ mod condition_rules;
 use condition_rules::{
     apply_save_disadvantage, armor_class_with_conditions, clear_harm_bound_conditions,
     clear_player_harmed_conditions, combat_save_roll_mode, combat_save_roll_mode_excluding,
-    condition_save_roll_mode, conditions_after_player_harm, decrement_timed_conditions,
+    condition_save_roll_factors, conditions_after_player_harm, decrement_timed_conditions,
     duel_armor_class, duel_armor_class_with_cover, duel_cover, lunar_save_disadvantage,
 };
 mod spell_parameters;
@@ -11145,6 +11145,94 @@ mod tests {
                 &[active],
             ),
             Ok((-1, false))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn active_condition_grants_save_advantage_and_cancels_against_disadvantage()
+    -> Result<(), crate::IdError> {
+        let wisdom = ContentId::new("core.ability.wisdom")?;
+        let foresight = ContentId::new("test.condition.foresight")?;
+        let fatigue = ContentId::new("test.condition.fatigue")?;
+        let foresight_definition = crate::ConditionDefinition {
+            id: foresight.clone(),
+            title: "Foresight".to_owned(),
+            description: "Gain Advantage on saving throws.".to_owned(),
+            prevents_actions: false,
+            prevents_hostile_actions: false,
+            ends_when_harmed_by_player: false,
+            attack_rolls_against: None,
+            attack_rolls_by: None,
+            auto_fail_saves: Vec::new(),
+            disadvantage_on_saves: Vec::new(),
+            saving_throw_damage_adjustment: None,
+            tags: vec![crate::ConditionTag::AdvantageOnSavingThrows],
+            saving_throw_advantage_against: Vec::new(),
+            sustained_action: None,
+            movement_restriction: None,
+            armor_class_modifier: None,
+            saving_throw_modifiers: std::collections::BTreeMap::new(),
+            movement_trigger: None,
+            action_escape_ability: None,
+            stabilization_check: None,
+        };
+        let mut fatigue_definition = foresight_definition.clone();
+        fatigue_definition.id.clone_from(&fatigue);
+        fatigue_definition.title = "Fatigue".to_owned();
+        fatigue_definition.tags.clear();
+        fatigue_definition.disadvantage_on_saves = vec![wisdom.clone()];
+        let ruleset = RulesetCatalog {
+            conditions: vec![foresight_definition, fatigue_definition],
+            ..RulesetCatalog::default()
+        };
+        let active = |condition, target, rounds_remaining| CombatCondition {
+            appearance_description: None,
+            target,
+            condition,
+            source_spell: None,
+            source_spell_level: None,
+            concentration_slot_level: None,
+            rounds_remaining,
+            ends_on_save: None,
+            save_timing: crate::ConditionSaveTiming::EndOfTurn,
+            save_dc: None,
+            pending_damage: None,
+            sustained_cast: None,
+        };
+        let foresight_active = active(foresight.clone(), CombatTarget::Player, 2);
+        let fatigue_active = active(fatigue.clone(), CombatTarget::Player, 2);
+        let save_mode = |conditions: &[CombatCondition], excluded: Option<&ContentId>| {
+            let (advantage, disadvantage) =
+                super::condition_rules::condition_save_roll_factors_excluding(
+                    conditions,
+                    &ruleset,
+                    CombatTarget::Player,
+                    &wisdom,
+                    excluded,
+                );
+            super::condition_rules::save_roll_mode(advantage, disadvantage)
+        };
+
+        assert_eq!(
+            save_mode(std::slice::from_ref(&foresight_active), None),
+            RollMode::Advantage
+        );
+        assert_eq!(
+            save_mode(&[foresight_active.clone(), fatigue_active.clone()], None),
+            RollMode::Normal
+        );
+        assert_eq!(
+            save_mode(std::slice::from_ref(&fatigue_active), None),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            save_mode(&[foresight_active, fatigue_active], Some(&foresight)),
+            RollMode::Disadvantage
+        );
+        assert_eq!(
+            save_mode(&[active(fatigue, CombatTarget::Player, 0)], None),
+            RollMode::Normal
         );
         Ok(())
     }

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use storyforge_core::{ContentId, DiceGroup, SpellEffect, SpellTargets};
+use storyforge_core::{Ability, ContentId, DiceGroup, SpellEffect, SpellTargets};
 
 use super::{load_ruleset, validate_ruleset};
 
@@ -284,7 +284,7 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 37);
+        assert_eq!(leveled, 38);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
@@ -318,6 +318,70 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         assert_eq!(eligible_through(max_level(level_thirteen)), 34);
         assert_eq!(eligible_through(max_level(level_fifteen)), 36);
         assert_eq!(eligible_through(max_level(level_sixteen)), 36);
-        assert_eq!(eligible_through(max_level(level_seventeen)), 37);
+        assert_eq!(eligible_through(max_level(level_seventeen)), 38);
+        assert_eq!(eligible_through(max_level(level_eighteen)), 38);
+        assert_eq!(eligible_through(max_level(level_twenty)), 38);
+    }
+}
+
+#[test]
+fn foresight_is_a_level_nine_wizard_spell_with_typed_d20_test_advantage() {
+    for path in PACKS {
+        let catalog = load_pack(path);
+        let foresight = catalog
+            .spells
+            .iter()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.foresight")
+            .expect("Foresight is present in both catalogs");
+
+        assert_eq!(foresight.level, 9);
+        assert_eq!(foresight.school, "Divination");
+        assert_eq!(foresight.casting.targets, SpellTargets::SelfOnly);
+        assert!(foresight.casting.touch_range);
+        assert!(matches!(
+            foresight.effects.as_slice(),
+            [SpellEffect::ApplyCondition {
+                condition,
+                rounds: 4800,
+                ends_on_save: None,
+                ..
+            }] if condition.as_str() == "srd2024.condition.foresight"
+        ));
+
+        let wizard = catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .expect("the Wizard profile exists");
+        assert!(wizard.spell_grants.iter().any(|grant| {
+            grant.source == wizard.class_id && grant.spells.contains(&foresight.id)
+        }));
+        assert!(catalog.conditions.iter().any(|condition| {
+            condition.id.as_str() == "srd2024.condition.foresight"
+                && condition
+                    .tags
+                    .contains(&storyforge_core::ConditionTag::AdvantageOnSavingThrows)
+                && condition.attack_rolls_by == Some(storyforge_core::RollMode::Advantage)
+                && condition.attack_rolls_against == Some(storyforge_core::RollMode::Disadvantage)
+        }));
+
+        for ability in [
+            Ability::Strength,
+            Ability::Dexterity,
+            Ability::Constitution,
+            Ability::Intelligence,
+            Ability::Wisdom,
+            Ability::Charisma,
+        ] {
+            assert!(
+                catalog
+                    .condition_ability_check_advantages
+                    .iter()
+                    .any(|rule| {
+                        rule.condition.as_str() == "srd2024.condition.foresight"
+                            && rule.ability == ability
+                    })
+            );
+        }
     }
 }
