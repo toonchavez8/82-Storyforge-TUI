@@ -4798,3 +4798,15 @@ playtest checkpoints. Marked the scopes already covered by those later entries
 complete, and retained the open Guide 15 conversation work and further Guide
 16/28 AI or boss-phase choices as explicit follow-up items. This was a
 documentation-only change; `git diff --check` passes.
+
+## Guide 15 conversation coverage — 2026-12-30
+
+Reconciled the remaining Phase 8 item with all five authored conversation
+triggers: hub, safe short rest, major-scene entry, personal-quest update, and
+before-arc-transition preview. Memory presence and count, discussion, emotion,
+and derived attitude remain available as authored dialogue conditions. The
+Lantern Council route covers the four social windows; the Three Watches route
+covers the transition window. Focused tests and campaign validation cover
+replay, expiry and cancellation, and invalid references. These behaviors were
+already implemented and recorded in the dated Guide 15 ledger entries, so this
+change only corrects the tasklist status; `git diff --check` passes.

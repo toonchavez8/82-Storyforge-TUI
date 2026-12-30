@@ -29,14 +29,19 @@
   - `O`, `F`, `U`, and `V` expose relationships, factions, companions, and
     investigations. Test the [Lantern Council](../../campaigns/social-demo/README.md)
     route and save/resume behavior.
-- [ ] Complete the remaining dialogue conditions and companion conversation
-  opportunities described in Guide 15.
-  - Memory counts, discussion, emotion, and derived attitude gate choices.
-    Arc previews now offer authored companion conversations in safe scenes.
-    Cancelled previews invalidate the offer, and a new preview can offer it
-    again. A started conversation can satisfy an arc transition condition.
-  - Secret sources carry authored knowledge and confidence. Investigations retain
-    separate accounts in the journal and validate scene, actor, and skill refs.
+- [x] Complete the Guide 15 dialogue conditions and companion conversation
+  opportunities.
+  - Memory presence, counts, discussion, emotion, and derived attitude gate
+    authored choices. Secret sources preserve authored knowledge and confidence;
+    investigations retain separate accounts and validate their references.
+  - Conversation offers cover hub entry, safe short rest, major-scene entry,
+    personal-quest updates, and previews before an arc transition. Safe-rest
+    offers expire with time; cancelled arc previews invalidate their offer, and
+    a started conversation can satisfy the transition condition.
+  - The Lantern Council route covers the four social windows, and the Three
+    Watches route covers the before-transition offer. Focused tests and content
+    validation cover offer replay, stale offers, conditions, and references;
+    see the dated Guide 15 entries in `review-ledger.md`.
 
 ## Companion objective actions — 2026-12-21
 
