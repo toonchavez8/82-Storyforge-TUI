@@ -270,6 +270,19 @@ pub enum SpellEffect {
         #[serde(default)]
         target_duration_overrides: Vec<SpellConditionDurationOverride>,
     },
+    /// Apply one condition when the selected target is at or below an HP threshold, or another when it is above.
+    ///
+    /// Both branches must be [`SpellEffect::ApplyCondition`]. The HP snapshot
+    /// and selected branch are recorded in the cast event so replay cannot
+    /// silently choose a different outcome after other effects change HP.
+    ConditionalConditionByTargetHitPoints {
+        /// Highest current target HP that selects `at_or_below`.
+        target_hit_points_at_most: u16,
+        /// Condition applied when current target HP is at or below the threshold.
+        at_or_below: Box<SpellEffect>,
+        /// Condition applied when current target HP exceeds the threshold.
+        above: Box<SpellEffect>,
+    },
     /// Apply a save-ended condition that temporarily imposes exhaustion.
     ///
     /// The target's prior level is retained so the temporary effect can end

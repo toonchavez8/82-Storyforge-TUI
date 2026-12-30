@@ -36,7 +36,7 @@ ideas need player evidence and an explicit design decision before implementation
 | Work | Current evidence | Exit gate |
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
-| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow now has typed hit/miss outcomes, raw initial miss damage halved after rolling, delayed target-turn damage, upcasting, replay checks, exact save migration, and playable 2014/2024 Wizard terminal routes. Hideous Laughter now joins the 2024 Wizard catalogs with a Wisdom save, incapacitation, Prone, concentration, repeat-save, and upcast-target coverage; its damage-triggered Advantage save and laughter behavior remain documented limits. The 2024 Wizard ruleset is `.1.58`, embedded Wizard ruleset `.1.54`, and campaign `.1.24`; the grant has five cantrips and 35 leveled spells. Levels 12, 13, and 14 have 32, 33, and 33 tier-eligible choices. Eight recent spells have manual terminal cast/resume evidence. Levels 18 and 20 remain five and nine choices short. Full baseline adapters, natural level-14–20 progression, and remaining class/school rules remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
+| [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow has typed hit/miss outcomes, delayed damage, upcasting, replay checks, exact migration, and playable 2014/2024 Wizard routes. Hideous Laughter and Power Word Stun now join both 2024 Wizard catalogs. Power Word Stun checks current HP against 150, snapshots the selected branch, and has separate terminal save/resume routes at 150 and 151 HP. The standalone, embedded Wizard, and campaign versions are `.1.59`, `.1.55`, and `.1.25`; the grant has five cantrips and 36 leveled spells. Levels 12–17 have 32, 33, 33, 35, 35, and 36 tier-eligible choices. Nine recent spells have manual terminal cast/resume evidence. Levels 18 and 20 remain four and eight choices short. Full baseline adapters, natural level-14–20 progression, and remaining class/school rules remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
 | [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield now reacts to a hit or a direct Magic Missile target in both SRD profiles. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, and Shield's typed reaction are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
@@ -1600,3 +1600,26 @@ workspace suite pass with 1,963 tests passed and 3 ignored. This includes the
 Windows accessibility snapshot and all 107 terminal transcripts. Strict
 Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
 zero diagnostics; Academy and Wizard doctor report `ok`.
+
+## 2024 Wizard Power Word Stun — 2026-12-29
+
+Power Word Stun is in both 2024 SRD catalogs and the Wizard grant. Its typed
+conditional effect checks the target's current HP against 150, records the HP
+snapshot and selected branch in the cast event, and replay rejects a forged
+snapshot. At or below the threshold, Stunned repeats a Constitution save at
+the end of the target's turns. Above it, Speed 0 prevents movement through the
+target's response. The cast preview shows the threshold and both outcomes.
+
+Standalone `.1.59`, embedded Wizard `.1.55`, and campaign `.1.25` accept exact
+`.1.58`, `.1.54`, and `.1.24` predecessors with schema 12 unchanged. The grant
+contains 36 leveled spells: 32, 33, 33, 35, 35, and 36 are eligible through
+the respective level-12 through level-17 slot tiers. Level 18 still needs four
+choices and level 20 needs eight. Both isolated terminal fixtures validated.
+At 150 HP the Echo failed its repeat save, then resumed in round 2 with
+Stunned active and the level-eight slot spent. At 151 HP Speed 0 kept it at 30
+feet through its response; the duel resumed in round 2 with the slot spent.
+Formatting, the locked workspace check, strict Clippy, and the all-feature
+workspace suite pass. The TUI suite passes 612 unit tests and all 107 terminal
+transcripts, including the accessibility snapshot. Strict Academy, Wands &
+Wizards, D&D 2014/2024, and Wizard campaign validation report zero diagnostics;
+Academy and Wizard doctor report `ok`.

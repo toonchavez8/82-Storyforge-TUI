@@ -35,6 +35,21 @@ pub(super) fn effects_apply_condition_tag_filter(
                 ruleset_catalog,
             )
         }
+        SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            effects_apply_condition_tag_filter(
+                std::slice::from_ref(at_or_below.as_ref()),
+                condition_tag,
+                excluded_tag,
+                ruleset_catalog,
+            ) || effects_apply_condition_tag_filter(
+                std::slice::from_ref(above.as_ref()),
+                condition_tag,
+                excluded_tag,
+                ruleset_catalog,
+            )
+        }
         SpellEffect::SavingThrow {
             on_success,
             on_failure,

@@ -82,7 +82,61 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.24");
+    assert_eq!(envelope.campaign_version, "0.1.25");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
+}
+
+#[test]
+fn exact_hideous_laughter_campaign_save_migrates_to_power_word_stun_release() {
+    let campaign = wizard_campaign();
+    let ruleset = &campaign.ruleset;
+    let (version, fingerprint) =
+        super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset)
+            .expect("the current SRD has exact predecessor history")
+            .last()
+            .expect("the latest predecessor is recorded");
+    assert_eq!(*version, "0.1.54");
+    assert_eq!(
+        *fingerprint,
+        "a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd"
+    );
+    let previous_campaign = super::super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
+    assert_eq!(
+        previous_campaign,
+        "ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39"
+    );
+
+    let mut envelope = save_envelope(
+        GameState::new(ContentId::new("glass.scene.arrival").expect("valid arrival scene ID")),
+        &previous_campaign,
+    );
+    envelope.campaign_id.clone_from(&campaign.manifest.id);
+    envelope.campaign_version = "0.1.24".into();
+    envelope.ruleset_id = ruleset.manifest.id.to_string();
+    envelope.ruleset_version = (*version).to_owned();
+    envelope.ruleset_fingerprint = (*fingerprint).to_owned();
+    let previous = [super::super::PreviousSrdFingerprint {
+        ruleset_version: version,
+        ruleset_fingerprint: fingerprint,
+        campaign_fingerprint: previous_campaign,
+    }];
+    let compatibility = SaveCompatibility {
+        campaign_id: campaign.manifest.id.as_str(),
+        content_fingerprint: &campaign.fingerprint,
+        ruleset_id: ruleset.manifest.id.as_str(),
+        ruleset_version: &ruleset.manifest.version,
+        ruleset_fingerprint: &ruleset.fingerprint,
+        previous_srd_fingerprints: Some(&previous),
+        ruleset_catalog: Some(&ruleset.catalog),
+    };
+
+    assert!(super::super::migrate_published_save_if_needed(
+        &mut envelope,
+        compatibility
+    ));
+    assert_eq!(envelope.campaign_version, "0.1.25");
+    assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
+    assert_eq!(envelope.ruleset_version, "0.1.55");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }

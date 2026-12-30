@@ -27,6 +27,7 @@ pub(super) fn spell_effects_require_duel(
         | SpellEffect::Area { .. }
         | SpellEffect::CreateCombatArea { .. }
         | SpellEffect::HitPointBudgetAreaCondition { .. }
+        | SpellEffect::ConditionalConditionByTargetHitPoints { .. }
         | SpellEffect::InterruptHostileSpell { .. } => true,
         SpellEffect::AddExhaustion { .. } => {
             target == CombatTarget::Enemy || ruleset_catalog.exhaustion.is_none()

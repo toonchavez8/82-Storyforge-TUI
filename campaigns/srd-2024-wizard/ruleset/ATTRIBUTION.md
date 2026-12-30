@@ -43,3 +43,10 @@ turn, and one additional target per slot level above 1. The source's
 damage-triggered repeat save with Advantage, laughter behavior, and the full
 movement and condition-removal rules are not represented. Page 80 lists the
 spell for Wizards.
+
+Power Word Stun on page 154 checks the target's current Hit Points against
+150. At or below the threshold it applies Stunned and repeats a Constitution
+save at the end of each target turn; above the threshold it sets Speed to 0
+through the target's response. The application records the HP snapshot and
+selected branch for replay. The catalog includes the Stunned rules glossary
+effects from page 189. Page 81 lists the spell for Wizards.

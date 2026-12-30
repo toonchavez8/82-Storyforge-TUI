@@ -26,6 +26,18 @@ pub(super) fn apply(
     let cast_spell_level = cast_source.level;
     match (effect, application) {
         (
+            SpellEffect::ConditionalConditionByTargetHitPoints { .. },
+            SpellEffectApplication::ConditionalConditionByTargetHitPoints { .. },
+        ) => super::hit_point_conditions::apply(
+            state,
+            ruleset_catalog,
+            target,
+            effect,
+            application,
+            damage_application,
+            cast_source,
+        )?,
+        (
             SpellEffect::ApplyCondition {
                 condition,
                 rounds,

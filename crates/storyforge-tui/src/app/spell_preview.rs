@@ -130,6 +130,15 @@ pub(super) fn spell_effect_preview(effect: &SpellEffect) -> String {
             target_duration_overrides,
             false,
         ),
+        SpellEffect::ConditionalConditionByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => format!(
+            "If the target has {target_hit_points_at_most} HP or fewer: {}; if it has more: {}",
+            spell_effect_preview(at_or_below),
+            spell_effect_preview(above)
+        ),
         SpellEffect::ApplyTemporaryExhaustionCondition {
             condition,
             rounds,
@@ -523,19 +532,30 @@ pub(super) fn spell_effect_preview_with_catalog(
     effect: &SpellEffect,
     ruleset_catalog: &storyforge_core::RulesetCatalog,
 ) -> String {
-    let preview = spell_effect_preview(effect);
-    let SpellEffect::ApplyCondition { condition, .. } = effect else {
-        return preview;
-    };
-    let Some(title) = ruleset_catalog
-        .conditions
-        .iter()
-        .find(|definition| &definition.id == condition)
-        .map(|definition| definition.title.as_str())
-    else {
-        return preview;
-    };
-    preview.replace(condition.as_str(), title)
+    match effect {
+        SpellEffect::ConditionalConditionByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => format!(
+            "If the target has {target_hit_points_at_most} HP or fewer: {}; if it has more: {}",
+            spell_effect_preview_with_catalog(at_or_below, ruleset_catalog),
+            spell_effect_preview_with_catalog(above, ruleset_catalog)
+        ),
+        SpellEffect::ApplyCondition { condition, .. } => {
+            let preview = spell_effect_preview(effect);
+            let Some(title) = ruleset_catalog
+                .conditions
+                .iter()
+                .find(|definition| &definition.id == condition)
+                .map(|definition| definition.title.as_str())
+            else {
+                return preview;
+            };
+            preview.replace(condition.as_str(), title)
+        }
+        _ => spell_effect_preview(effect),
+    }
 }
 
 pub(super) fn condition_spell_effect_preview(
@@ -597,7 +617,14 @@ pub(super) fn condition_spell_effect_preview(
         )
         .expect("writing to a String cannot fail");
     }
-    format!("Apply {condition} for {rounds} rounds{ending}{delayed_damage}{target_durations}")
+    // Save-ended effects use the largest round count as a storage sentinel;
+    // presenting it as a literal duration would mislead the player.
+    let duration = if rounds == u16::MAX && ends_on_save.is_some() {
+        String::new()
+    } else {
+        format!(" for {rounds} rounds")
+    };
+    format!("Apply {condition}{duration}{ending}{delayed_damage}{target_durations}")
 }
 
 pub(super) fn casting_ability_healing_preview(

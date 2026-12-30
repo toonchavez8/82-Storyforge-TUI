@@ -1051,3 +1051,44 @@ remain five and nine choices short. Formatting, locked workspace check, strict
 Clippy, all-feature workspace tests, strict pack and ruleset validation, and
 Academy/Wizard doctor checks pass. The TUI has 607 passing unit tests and all
 107 transcript playthroughs pass, including the Windows accessibility snapshot.
+
+## Phase 5.2 Power Word Stun — 2026-12-29
+
+Power Word Stun is now granted to Wizards in the standalone 2024 SRD and the
+embedded Wizard catalog. Its typed conditional HP effect checks the target's
+current HP against 150: at or below, the target is Stunned and repeats a
+Constitution save at the end of each turn; above 150, Speed 0 prevents movement
+through the target's response. Cast events include the HP snapshot and selected
+branch. Replay accepts the exact application and rejects a forged HP snapshot.
+
+The standalone ruleset `.1.59` fingerprint is
+`b04d65264bc5114c2aa39b833038721de4c09abad69a1975f42967129eb480d5`; it
+accepts exact `.1.58`
+`53679eda1f8da3b794a91cb283bd5500816fdc78e7f31d2f8d1a8c2597e5093f`.
+Embedded ruleset `.1.55` fingerprint is
+`0987f467324ee671435e9649a1b791575ab5b659b50a170191742657460e04fd`; it
+accepts `.1.54`
+`a1b873ae61ed1a267cbd886333110919689a22c1f3b6e7c862e29eb6098eedcd`.
+Campaign `.1.25` fingerprint is
+`d5b5a3f21928c32b83a13cad1942ba0bb80702c25e4b68089afb881ecfbbf99a`; it
+accepts exact `.1.24`
+`ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39`.
+Save schema 12 remains unchanged.
+
+The grant has five cantrips and 36 leveled spells. The eligible pool reaches
+32 through slot 6, 33 through slot 7, 35 through slot 8, and 36 through slot
+9. This meets the known spell counts through level 15; level 16 remains one
+choice short, level 17 two short, level 18 four short, and level 20 eight
+short. Level 18/20 Spell Mastery, Signature Spells, and capstone save/resume
+remain open.
+
+Focused content, core replay-tampering, campaign migration, spell preview,
+cast, and save/resume tests pass. The isolated 150-HP terminal route applied
+Stunned, recorded a failed repeat save, and resumed in round 2 with the
+condition active and slot 8 spent. The 151-HP route recorded Speed 0, kept the
+Echo at 30 feet through its response, and resumed in round 2 with slot 8 spent.
+Formatting, locked workspace check, strict Clippy, and the all-feature workspace
+test suite pass. The TUI suite passes with 612 unit tests and all 107 terminal
+transcripts. Strict validation reports zero diagnostics for Academy, Wands &
+Wizards, D&D 2014/2024, and the Wizard campaign; Academy and Wizard doctor both
+report `ok`.

@@ -217,6 +217,19 @@ pub enum SpellEffectApplication {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         temporary_exhaustion: Option<crate::TemporaryExhaustionState>,
     },
+    /// A condition branch selected from the target's current HP before application.
+    ConditionalConditionByTargetHitPoints {
+        /// Combatant whose current HP selected the condition branch.
+        target: CombatTarget,
+        /// Current target HP at the time the branch was selected.
+        target_hit_points: i32,
+        /// Highest target HP that selects the at-or-below branch.
+        threshold: u16,
+        /// Whether current target HP selected the at-or-below branch.
+        at_or_below: bool,
+        /// Condition change produced by the selected branch.
+        application: Box<SpellEffectApplication>,
+    },
     /// A simple timed condition changed in the persistent world timeline.
     WorldConditionsChanged {
         /// Character or combatant whose condition list changed.

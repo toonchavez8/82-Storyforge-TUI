@@ -61,6 +61,12 @@ pub fn hostile_spell_effects_need_attack_bonus(effects: &[crate::SpellEffect]) -
         crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
             hostile_spell_effects_need_attack_bonus(std::slice::from_ref(effect.as_ref()))
         }
+        crate::SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            hostile_spell_effects_need_attack_bonus(std::slice::from_ref(at_or_below.as_ref()))
+                || hostile_spell_effects_need_attack_bonus(std::slice::from_ref(above.as_ref()))
+        }
         _ => false,
     })
 }
@@ -89,6 +95,15 @@ pub fn hostile_spell_effects_need_casting_ability_modifier(effects: &[crate::Spe
         crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
             hostile_spell_effects_need_casting_ability_modifier(std::slice::from_ref(
                 effect.as_ref(),
+            ))
+        }
+        crate::SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            hostile_spell_effects_need_casting_ability_modifier(std::slice::from_ref(
+                at_or_below.as_ref(),
+            )) || hostile_spell_effects_need_casting_ability_modifier(std::slice::from_ref(
+                above.as_ref(),
             ))
         }
         _ => false,
@@ -149,6 +164,12 @@ fn hostile_spell_effect_supported(
                     hostile_spell_attack_hit_effect_supported(effect, has_casting_modifier)
                 })
         }
+        crate::SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            hostile_spell_effect_supported(at_or_below, has_attack_bonus, has_casting_modifier)
+                && hostile_spell_effect_supported(above, has_attack_bonus, has_casting_modifier)
+        }
         crate::SpellEffect::CastingAbilityDamage { .. } | crate::SpellEffect::Knockback { .. }
             if has_casting_modifier =>
         {
@@ -200,6 +221,12 @@ fn hostile_spell_attack_hit_effect_supported(
         crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
             matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
         }
+        crate::SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            hostile_spell_attack_hit_effect_supported(at_or_below, has_casting_modifier)
+                && hostile_spell_attack_hit_effect_supported(above, has_casting_modifier)
+        }
         _ => false,
     }
 }
@@ -215,6 +242,12 @@ fn hostile_spell_save_branch_effect_supported(
         }
         crate::SpellEffect::ApplyConditionOnSaveFailureBy { effect, .. } => {
             matches!(effect.as_ref(), crate::SpellEffect::ApplyCondition { .. })
+        }
+        crate::SpellEffect::ConditionalConditionByTargetHitPoints {
+            at_or_below, above, ..
+        } => {
+            hostile_spell_save_branch_effect_supported(at_or_below, has_casting_modifier)
+                && hostile_spell_save_branch_effect_supported(above, has_casting_modifier)
         }
         _ => false,
     }

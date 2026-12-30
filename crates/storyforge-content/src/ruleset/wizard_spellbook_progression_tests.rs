@@ -257,6 +257,24 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         let level_thirteen = wizard
             .progression_at(13)
             .expect("level thirteen progression exists");
+        let level_fourteen = wizard
+            .progression_at(14)
+            .expect("level fourteen progression exists");
+        let level_fifteen = wizard
+            .progression_at(15)
+            .expect("level fifteen progression exists");
+        let level_sixteen = wizard
+            .progression_at(16)
+            .expect("level sixteen progression exists");
+        let level_seventeen = wizard
+            .progression_at(17)
+            .expect("level seventeen progression exists");
+        let level_eighteen = wizard
+            .progression_at(18)
+            .expect("level eighteen progression exists");
+        let level_twenty = wizard
+            .progression_at(20)
+            .expect("level twenty progression exists");
         let max_level = |row: &storyforge_core::ClassMagicProgression| {
             row.slot_maxima
                 .iter()
@@ -266,12 +284,22 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 35);
+        assert_eq!(leveled, 36);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
         assert_eq!(level_thirteen.spells_known, 30);
         assert_eq!(max_level(level_thirteen), 7);
+        assert_eq!(level_fourteen.spells_known, 32);
+        assert_eq!(max_level(level_fourteen), 7);
+        assert_eq!(level_fifteen.spells_known, 34);
+        assert_eq!(max_level(level_fifteen), 8);
+        assert_eq!(level_sixteen.spells_known, 36);
+        assert_eq!(max_level(level_sixteen), 8);
+        assert_eq!(level_seventeen.spells_known, 38);
+        assert_eq!(max_level(level_seventeen), 9);
+        assert_eq!(level_eighteen.spells_known, 40);
+        assert_eq!(level_twenty.spells_known, 44);
         assert_eq!(
             granted
                 .iter()
@@ -288,7 +316,8 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
         assert_eq!(eligible_through(max_level(level_twelve)), 32);
         assert_eq!(eligible_through(max_level(level_thirteen)), 33);
-        assert_eq!(eligible_through(8), 34);
-        assert_eq!(eligible_through(9), 35);
+        assert_eq!(eligible_through(max_level(level_fifteen)), 35);
+        assert_eq!(eligible_through(max_level(level_sixteen)), 35);
+        assert_eq!(eligible_through(max_level(level_seventeen)), 36);
     }
 }

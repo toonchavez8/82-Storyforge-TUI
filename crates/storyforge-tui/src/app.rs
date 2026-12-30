@@ -1377,6 +1377,7 @@ mod tests {
     mod srd_2024_grease;
     mod srd_2024_greater_invisibility;
     mod srd_2024_longstrider_upcast;
+    mod srd_2024_power_word_stun;
     mod srd_2024_spellbook_progression;
     mod srd_2024_weapon_mastery;
     mod srd_acid_arrow_migrations;
@@ -4637,6 +4638,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the regression covers level-up selection and Spell Mastery at level eighteen"
+    )]
     fn wizard_spell_mastery_can_select_a_spell_learned_at_level_eighteen() {
         use crate::action::UiAction;
 
@@ -4701,6 +4706,7 @@ mod tests {
                     && spell.id.as_str() != "srd2024.spell.greater-invisibility"
                     && spell.id.as_str() != "srd2024.spell.blindness-deafness"
                     && spell.id.as_str() != "srd2024.spell.hideous-laughter"
+                    && spell.id.as_str() != "srd2024.spell.power-word-stun"
             })
             .map(|spell| spell.id.clone())
             .chain(synthetic[..17].iter().cloned())
@@ -25288,7 +25294,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                59
+                60
             } else {
                 43
             };

@@ -725,15 +725,15 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog now contains 38 spells: five cantrips and 33
-leveled spells. The earlier count that treated all 28 leveled spells as
-eligible at level 12 was incorrect: Sunburst and Meteor Swarm are level 8 and
-9, above the level-12 Wizard's available slots. Level 12 requires 28 known
-leveled spells and has 30 tier-eligible choices. Level 13 requires 30 and has
-31 eligible choices through level 7, including Finger of Death as its level-7
-option. Level 14 requires 32 but has 31 choices through level 7. The current
-catalog has 33 eligible spells through level 9, leaving gaps of 7 at level 18
-and 11 at level 20.
+The embedded 2024 Wizard catalog now contains 41 spells: five cantrips and 36
+leveled spells. Spell choices must fit the highest slot level available to the
+Wizard. Level 12 requires 28 leveled spells and has 32 eligible choices
+through level 6. Level 13 requires 30 and has 33 choices through level 7.
+Level 14 requires 32 and has 33 choices through level 7. Level 15 requires 34
+and has 35 choices through level 8. Level 16 requires 36 but still has only 35
+choices through level 8. Level 17 requires 38 and has 36 choices through
+level 9. Levels 18 and 20 require 40 and 44, leaving gaps of four and eight
+choices.
 
 #### 2024 Wizard level 13 spellbook choices — 2026-12-29
 
@@ -1102,3 +1102,38 @@ accepts `.1.53` fingerprint `f41366ea36c0d16bf148a58a68c41197fe5011ea9ac392e29e2
 Campaign `.1.24` fingerprint `ff33a7e44da218e2d94c61c9f6af2293cfddd14dcd73205ced8cf3fdb86ddf39`
 accepts `.1.23` fingerprint `6b38f91185ab76ccac9840efb6615647f30fe236da4962712b8d2c111492a9cb`.
 Save schema 12 remains unchanged.
+
+## 2024 Wizard Power Word Stun — 2026-12-29
+
+- [x] Add the SRD 5.2.1 level-eight Enchantment spell to both 2024 SRD
+  catalogs and the Wizard spell grant.
+- [x] Resolve the 150-HP threshold against the target's current HP. At or below
+  the threshold, apply Stunned with an end-of-turn Constitution save; above it,
+  set Speed to 0 through the target's response. Record the HP snapshot and
+  selected branch in the cast application, and validate it during replay.
+- [x] Validate that conditional HP branches use a positive threshold and both
+  branches are condition effects. Cover both catalog copies and show both
+  named outcomes and the threshold in the cast preview.
+- [x] Register exact standalone `.1.58`, embedded `.1.54`, and Wizard campaign
+  `.1.24` save predecessors. Keep save schema 12 unchanged.
+- [x] Play both isolated threshold fixtures. At 150 HP the Echo became Stunned,
+  failed its repeat save, and resumed in round 2 with the condition active. At
+  151 HP Speed 0 prevented movement through the response, and the saved duel
+  resumed in round 2 with the level-eight slot spent.
+
+Sources: [SRD 5.2.1, Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81),
+[Power Word Stun (page 154)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=154),
+and [Stunned condition (page 189)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=189).
+
+Standalone ruleset `.1.59`, embedded Wizard ruleset `.1.55`, and campaign
+`.1.25` accept exact `.1.58`, `.1.54`, and `.1.24` predecessors. The Wizard
+grant now has 36 leveled spells: 32 are eligible at level 12, 33 at levels 13
+and 14, 35 at levels 15 and 16, and 36 at level 17. Natural progression still
+needs four choices at level 18 and eight at level 20.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass. The TUI
+suite passes 612 unit tests and all 107 terminal transcripts, including the
+Windows accessibility snapshot. Strict Academy, Wands & Wizards, D&D 2014/2024,
+and Wizard campaign validation report zero warnings or errors; Academy and
+Wizard doctor report `ok`.

@@ -4324,3 +4324,28 @@ suite pass. The TUI has 607 passing unit tests; all 107 transcript playthroughs
 pass, including the accessibility snapshot. Strict Academy, Wands & Wizards,
 D&D 2014/2024, and Wizard validations report zero diagnostics; Academy and
 Wizard doctor report `ok`.
+
+## Phase 5.2 Power Word Stun — 2026-12-29
+
+Added the 2024 Wizard's level-eight Power Word Stun to the standalone and
+embedded SRD catalogs, grant, and spellbook. A typed conditional effect checks
+target HP against 150 and records its HP snapshot and selected outcome in the
+cast event. Replay validates that snapshot. At or below 150 HP, the target is
+Stunned and repeats a Constitution save at the end of its turns; above 150 HP,
+Speed 0 prevents movement through the target's response. The preview describes
+both branches and suppresses the internal save-ended duration sentinel.
+
+Standalone `.1.59`, embedded Wizard `.1.55`, and campaign `.1.25` register exact
+`.1.58`, `.1.54`, and `.1.24` predecessors; schema 12 is unchanged. Focused
+content tests reject invalid thresholds and branch effects. Core replay tests
+accept the recorded application and reject a forged HP snapshot. TUI tests
+cover both HP branches, exact migration, preview, and save/resume. Terminal
+fixtures at 150 and 151 HP both validated and resumed in round 2 with the
+level-eight slot spent.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` pass. The TUI suite
+passes 612 unit tests and all 107 terminal transcripts, including the Windows
+accessibility snapshot. Strict Academy, Wands & Wizards, D&D 2014/2024, and
+Wizard campaign validation report zero warnings or errors; Academy and Wizard
+doctor report `ok`.

@@ -7,9 +7,12 @@ param(
         "Sunbeam",
         "GreaterInvisibility",
         "BlindnessDeafness",
-        "HideousLaughter"
+        "HideousLaughter",
+        "PowerWordStun"
     )]
     [string]$Spell = "FingerOfDeath",
+    [ValidateRange(1, 10000)]
+    [int]$OpponentHitPoints = 1000,
     [string]$Destination
 )
 
@@ -26,6 +29,7 @@ $spellId = switch ($Spell) {
     "GreaterInvisibility" { "srd2024.spell.greater-invisibility" }
     "BlindnessDeafness" { "srd2024.spell.blindness-deafness" }
     "HideousLaughter" { "srd2024.spell.hideous-laughter" }
+    "PowerWordStun" { "srd2024.spell.power-word-stun" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"
@@ -52,7 +56,7 @@ $fixtureText = $fixtureText.Replace($sourceSpellId, $spellId)
 
 # Restore the level-six and level-seven slots omitted from the older synthetic
 # fixture so the cast can use its source-level slot in a real terminal run.
-if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam")) {
+if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam", "PowerWordStun")) {
     $slotMarker = "                        8: (current: 1, maximum: 1),"
     if ([regex]::Matches($fixtureText, [regex]::Escape($slotMarker)).Count -ne 1) {
         throw "The level-fifteen fixture slot map changed; review it before preparing this playtest."
@@ -65,7 +69,8 @@ if ($Spell -in @("Disintegrate", "FingerOfDeath", "CircleOfDeath", "Sunbeam")) {
     $fixtureText = $fixtureText.Replace($slotMarker, $slotEntries)
 }
 
-$fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_hp:\s*)100,\r?`$", '${1}1000,')
+$hitPointReplacement = '${1}' + $OpponentHitPoints.ToString([System.Globalization.CultureInfo]::InvariantCulture) + ','
+$fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_hp:\s*)100,\r?`$", $hitPointReplacement)
 $fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_ac:\s*)11,\r?`$", '${1}0,')
 $fixtureText = [regex]::Replace($fixtureText, "(?m)^(\s*enemy_attack_bonus:\s*)2,\r?`$", '${1}-128,')
 foreach ($ability in @("constitution", "dexterity")) {

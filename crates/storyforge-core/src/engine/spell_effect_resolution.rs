@@ -12,7 +12,7 @@ use super::{
     resolve_scene_flag_spell_effect, resolve_spell_damage, resolve_spell_healing,
     resolve_tagged_spell_dispel_effect, resolve_temporary_exhaustion_condition,
     spell_healing_feature_bonus, spellcasting_ability_modifier_for_resolution,
-    take_spell_damage_bonus_dice, validate_stabilize_target,
+    take_spell_damage_bonus_dice, target_hit_points, validate_stabilize_target,
 };
 
 pub(super) fn resolve_spell_effect_application(
@@ -180,6 +180,37 @@ pub(super) fn resolve_spell_effect_application_with_damage_override(
                 damage_application.half_damage,
                 duration.replace_existing,
             )
+        }
+        SpellEffect::ConditionalConditionByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => {
+            let (hit_points, _) =
+                target_hit_points(state, context.ruleset_catalog, context.target)?;
+            let selected_at_or_below = hit_points <= i32::from(*target_hit_points_at_most);
+            let selected_effect = if selected_at_or_below {
+                at_or_below.as_ref()
+            } else {
+                above.as_ref()
+            };
+            let (application, roll) = resolve_spell_effect_application_with_damage_override(
+                state,
+                context,
+                selected_effect,
+                damage_application,
+                rng,
+            )?;
+            Ok((
+                SpellEffectApplication::ConditionalConditionByTargetHitPoints {
+                    target: context.target,
+                    target_hit_points: hit_points,
+                    threshold: *target_hit_points_at_most,
+                    at_or_below: selected_at_or_below,
+                    application: Box::new(application),
+                },
+                roll,
+            ))
         }
         SpellEffect::ApplyTemporaryExhaustionCondition {
             condition,

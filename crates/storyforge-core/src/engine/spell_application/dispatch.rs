@@ -9,6 +9,7 @@ mod areas;
 mod attacks;
 mod conditions;
 mod dispels;
+mod hit_point_conditions;
 mod interruptions;
 mod movement;
 mod resources;
@@ -91,6 +92,7 @@ pub(in crate::engine) fn apply_spell_effect_application_with_damage_override(
             cast_source,
         ),
         SpellEffect::ApplyCondition { .. }
+        | SpellEffect::ConditionalConditionByTargetHitPoints { .. }
         | SpellEffect::RemoveCondition { .. }
         | SpellEffect::ApplyTemporaryExhaustionCondition { .. }
         | SpellEffect::AddExhaustion { .. }

@@ -14,6 +14,14 @@ use super::super::{
 };
 
 fn level_fifteen_fixture_spell(source: &str, replacement: &str) -> (App, std::path::PathBuf) {
+    level_fifteen_fixture_spell_with_target_hp(source, replacement, 1_000)
+}
+
+pub(super) fn level_fifteen_fixture_spell_with_target_hp(
+    source: &str,
+    replacement: &str,
+    target_hit_points: i32,
+) -> (App, std::path::PathBuf) {
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let mut app = App::load_new_pack(&pack).expect("the Wizard campaign loads");
     let save_dir = super::temporary_save_dir();
@@ -68,7 +76,8 @@ fn level_fifteen_fixture_spell(source: &str, replacement: &str) -> (App, std::pa
         .combat
         .as_mut()
         .expect("the fixture has a practice duel");
-    combat.setup.enemy_hp = 1_000;
+    combat.setup.enemy_hp = target_hit_points;
+    combat.enemy_hp = target_hit_points;
     combat.setup.enemy_ac = 0;
     combat.setup.enemy_attack_bonus = i8::MIN;
     if let Some(opponent) = &mut combat.setup.opponent {

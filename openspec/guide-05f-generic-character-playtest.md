@@ -500,3 +500,45 @@ cargo test --locked -p storyforge-tui --bin storyforge-tui exact_srd_2024_predec
 ```
 
 The source rule is in the [SRD 5.2.1 Fighter rules, page 48](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=48).
+
+## 2024 Wizard Power Word Stun threshold route (2026-12-29)
+
+Prepare both isolated level-fifteen fixtures. They set the Practice Echo to
+150 and 151 HP so the 150-HP boundary can be checked directly:
+
+```powershell
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell PowerWordStun -OpponentHitPoints 150 -Destination target/2024-wizard-power-word-stun-150
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell PowerWordStun -OpponentHitPoints 151 -Destination target/2024-wizard-power-word-stun-151
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-power-word-stun-150 --strict
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-power-word-stun-151 --strict
+```
+
+For each copy, run:
+
+```powershell
+cargo run --locked -p storyforge-tui -- play --pack target/2024-wizard-power-word-stun-150 --transcript
+```
+
+Enter `:keys p` to open the spellbook, then `:keys z Enter` to cast the
+selected Power Word Stun with its eighth-level slot. At 150 HP the cast event
+records the at-or-below branch, applies Stunned, and the Echo fails the
+end-of-turn Constitution save. Quit with `:quit`, reopen the same pack, and
+confirm round 2 resumes with Stunned and the slot still spent. Repeat with the
+151-HP pack. The event records the above-threshold Speed 0 branch; the Echo
+stays at 30 feet through its response, and the resumed duel is in round 2 with
+the eighth-level slot spent.
+
+The condition application records target HP, threshold, and selected branch.
+Core replay tests accept the recorded 150-HP application and reject a forged
+HP snapshot. Content tests reject zero thresholds and non-condition branches.
+Focused checks:
+
+```powershell
+cargo test -p storyforge-content power_word_stun --locked
+cargo test -p storyforge-content wizard_catalog_reports_eligible_spells_at_each_available_tier --locked
+cargo test -p storyforge-core conditional_hp_branch_replays_and_rejects_a_forged_hp_snapshot --locked
+cargo test -p storyforge-tui srd_2024_power_word_stun --locked
+cargo test -p storyforge-tui srd_2024_campaign_fixture --locked
+```
+
+Source: [SRD 5.2.1 Power Word Stun (page 154)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=154).

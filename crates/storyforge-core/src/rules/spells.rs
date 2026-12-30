@@ -247,6 +247,17 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             target_duration_overrides,
             spell_level,
         ),
+        SpellEffect::ConditionalConditionByTargetHitPoints {
+            target_hit_points_at_most,
+            at_or_below,
+            above,
+        } => {
+            *target_hit_points_at_most > 0
+                && matches!(at_or_below.as_ref(), SpellEffect::ApplyCondition { .. })
+                && matches!(above.as_ref(), SpellEffect::ApplyCondition { .. })
+                && valid_spell_effect(at_or_below, spell_level)
+                && valid_spell_effect(above, spell_level)
+        }
         SpellEffect::ApplyTemporaryExhaustionCondition {
             rounds,
             levels,
