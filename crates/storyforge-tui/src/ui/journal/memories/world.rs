@@ -42,6 +42,31 @@ pub(super) fn hunted_tracking_memory_entry(
     ))
 }
 
+pub(super) fn residence_invitation_memory_entry(
+    app: &App,
+    memory: &storyforge_core::ResidenceInvitationMemory,
+) -> (u64, String) {
+    let occupant = app
+        .campaign
+        .as_ref()
+        .and_then(|campaign| {
+            campaign
+                .relationships
+                .actors
+                .iter()
+                .find(|actor| actor.id == memory.occupant)
+        })
+        .map_or(memory.occupant.as_str(), |actor| actor.name.as_str());
+    (
+        memory.received_at.total_minutes,
+        format!(
+            "Residence invitation · {occupant} [{}]\nResidence: {}",
+            memory.received_at.display(),
+            memory.residence
+        ),
+    )
+}
+
 pub(super) fn observation_memory_entry(
     app: &App,
     memory: &storyforge_core::ObservationMemory,

@@ -4668,3 +4668,20 @@ validation reports zero warnings and errors. The interactive Monster Hunting
 route is documented in `tasklists/phase-05.3.md`, but was not run for this
 review. The parent recall requirement remains open for other recorded
 information delivered outside scenes and conversations.
+
+## Phase 5.3 Keen Mind residence invitation recall — 2026-12-30
+
+`ResidenceInvitationGranted` events now contribute the latest accepted
+invitation per residence to Memories when the inviter belongs to the residence
+and the current invitation map still matches. The journal shows the resolved
+occupant name, residence ID, and received time. No saved fields or content
+versions changed.
+
+Core coverage verifies latest invitation selection, outsider rejection,
+feature gating, recall expiry, and state serialization/resume. The journal
+test checks the entry text and TestBackend rendering. `cargo fmt --all --check`,
+locked workspace check, strict all-target/all-feature Clippy, and the full
+all-feature workspace suite pass: 2,038 passed and three ignored, including
+635 TUI unit tests and all 107 terminal transcripts. Strict Academy validation
+reports zero warnings and errors. The manual Vampirism route is documented in
+`tasklists/phase-05.3.md` but was not run interactively for this slice.

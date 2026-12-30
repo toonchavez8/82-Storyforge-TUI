@@ -482,4 +482,5 @@ class recorders. `ui/journal/memories.rs` coordinates entry ordering, while
 keeps journal tab routing and shared screen rendering. The split keeps
 deterministic recall in core and campaign-title resolution in the TUI, with no
 persistent-state or save-schema changes. Module docs and comments explain
-study timing and why an out-of-range result cannot provide a location.
+study timing, why an out-of-range result cannot provide a location, and the
+active invitation check used during event reconstruction.

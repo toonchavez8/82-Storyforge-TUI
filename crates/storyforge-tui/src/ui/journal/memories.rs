@@ -8,21 +8,26 @@ use self::character::{
     recipe_memory_entry, testimony_memory_entry,
 };
 use self::world::{
-    class_memory_entry, hunted_tracking_memory_entry, observation_memory_entry, scene_memory_entry,
-    track_study_memory_entry, travel_memory_entry,
+    class_memory_entry, hunted_tracking_memory_entry, observation_memory_entry,
+    residence_invitation_memory_entry, scene_memory_entry, track_study_memory_entry,
+    travel_memory_entry,
 };
 use super::{App, auras, reports};
+use storyforge_core::RecentMemories;
 
 pub(in crate::ui) fn memory_journal(app: &App) -> String {
     let Some(campaign) = &app.campaign else {
         return "No memories recorded.".to_owned();
     };
     let memories = storyforge_core::recent_memories(app.engine.state(), &campaign.ruleset.catalog);
-    let mut entries = memories
-        .scenes
-        .into_iter()
-        .filter_map(|memory| scene_memory_entry(app, &memory))
-        .collect::<Vec<_>>();
+    let mut entries = Vec::new();
+    append_world_memories(&mut entries, app, &memories);
+    entries.extend(
+        memories
+            .scenes
+            .into_iter()
+            .filter_map(|memory| scene_memory_entry(app, &memory)),
+    );
     entries.extend(
         memories
             .observations
@@ -95,12 +100,6 @@ pub(in crate::ui) fn memory_journal(app: &App) -> String {
             .into_iter()
             .filter_map(|memory| magic_item_memory_entry(app, &memory)),
     );
-    entries.extend(memories.track_studies.iter().map(track_study_memory_entry));
-    entries.extend(
-        memories.hunted_tracking.iter().filter_map(|memory| {
-            hunted_tracking_memory_entry(app, memory, &memories.track_studies)
-        }),
-    );
     entries.sort_by_key(|(minute, _)| std::cmp::Reverse(*minute));
     if entries.is_empty() {
         "No memories recorded.".to_owned()
@@ -111,4 +110,19 @@ pub(in crate::ui) fn memory_journal(app: &App) -> String {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+}
+
+fn append_world_memories(entries: &mut Vec<(u64, String)>, app: &App, memories: &RecentMemories) {
+    entries.extend(memories.track_studies.iter().map(track_study_memory_entry));
+    entries.extend(
+        memories.hunted_tracking.iter().filter_map(|memory| {
+            hunted_tracking_memory_entry(app, memory, &memories.track_studies)
+        }),
+    );
+    entries.extend(
+        memories
+            .residence_invitations
+            .iter()
+            .map(|memory| residence_invitation_memory_entry(app, memory)),
+    );
 }

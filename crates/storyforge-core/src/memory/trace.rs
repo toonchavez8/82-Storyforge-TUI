@@ -1,6 +1,7 @@
 //! Reconstructs recent player knowledge from the saved event timeline.
 
 mod hunting;
+mod invitations;
 mod knowledge;
 mod school;
 
@@ -9,8 +10,8 @@ use std::collections::BTreeSet;
 use super::{
     AuraMemory, CipherMemory, ClassMemory, ContentId, ExamMemory, HeardRumorMemory,
     HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory, QuestMemory,
-    RecentMemories, RecipeMemory, RulesetCatalog, SceneMemory, TestimonyMemory, TrackStudyMemory,
-    TravelEventMemory, scene_recall_days,
+    RecentMemories, RecipeMemory, ResidenceInvitationMemory, RulesetCatalog, SceneMemory,
+    TestimonyMemory, TrackStudyMemory, TravelEventMemory, scene_recall_days,
 };
 use crate::{GameEvent, GameState, WorldClock};
 
@@ -33,6 +34,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         magic_items: trace.magic_items,
         track_studies: trace.track_studies,
         hunted_tracking: trace.hunted_tracking,
+        residence_invitations: trace.residence_invitations,
     })
 }
 
@@ -93,6 +95,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         track_study_ids: BTreeSet::new(),
         hunted_tracking: Vec::new(),
         hunted_tracking_ids: BTreeSet::new(),
+        residence_invitations: Vec::new(),
+        residence_invitation_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -134,6 +138,8 @@ pub(super) struct MemoryTrace {
     track_study_ids: BTreeSet<ContentId>,
     hunted_tracking: Vec<HuntedTrackingMemory>,
     hunted_tracking_ids: BTreeSet<ContentId>,
+    residence_invitations: Vec<ResidenceInvitationMemory>,
+    residence_invitation_ids: BTreeSet<ContentId>,
 }
 
 impl MemoryTrace {
@@ -196,6 +202,10 @@ impl MemoryTrace {
                 GameEvent::HuntedCreatureTrackingStarted { tracking } => {
                     self.record_hunted_tracking(tracking);
                 }
+                GameEvent::ResidenceInvitationGranted {
+                    residence,
+                    occupant,
+                } => self.record_residence_invitation(residence, occupant, state),
                 GameEvent::MagicItemIdentified {
                     item, definition, ..
                 } => {

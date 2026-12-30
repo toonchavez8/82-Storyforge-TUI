@@ -1679,3 +1679,12 @@ scene-mismatched tracking results are omitted. The event timeline supplies
 these entries without new saved fields. The manual route is documented in the
 Phase 5.3 tasklist but was not run interactively for this slice. Other
 recorded information delivered outside scenes and conversations remains open.
+
+## Keen Mind residence invitation recall — 2026-12-30
+
+Memories now retains the latest accepted invitation per residence when its
+occupant is authorized and the invitation remains active. The journal shows
+the occupant, residence ID, and received time. The event timeline provides the
+record without a save-schema change. A manual Vampirism route is documented in
+the Phase 5.3 tasklist; it was not run interactively for this slice. Other
+recorded information delivered outside scenes and conversations remains open.

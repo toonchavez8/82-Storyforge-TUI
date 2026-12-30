@@ -614,6 +614,9 @@ Recall of information delivered outside scene narratives remains open.
     latest result for each creature, and exclude out-of-range observations.
     Verify study completion timing, the recall boundary, serialization, and the
     journal's terminal rendering.
+  - [x] Recall the latest accepted residence invitation per residence. Keep
+    the authorized occupant and received time, and verify invalid inviters,
+    feature gating, expiry, serialization, and the Memories rendering.
 
 Manual playtest: deconstruct a potion successfully with a Keen Mind character,
 then open Journal → Memories and confirm the recipe and learning time appear.
@@ -626,6 +629,12 @@ stair, study and mark the mooncalf, then follow its tracks. Open `l` and switch
 to Memories. Confirm the revealed facts use the study completion time and the
 latest in-range location shows its scene, direction, distance, and time. Quit
 and resume to confirm both memories remain after the live tracking hint clears.
+
+For residence invitations, prepare a fresh copy with
+`scripts/prepare-vampirism-playtest.ps1`, play it, visit Iren's residence, and
+ask for an invitation at the threshold. Open `l` and switch to Memories. Confirm
+Iren, the residence ID, and invitation time appear. Quit and resume to confirm
+the entry remains available.
 Other recorded information delivered outside scenes and conversations remains
 open.
 

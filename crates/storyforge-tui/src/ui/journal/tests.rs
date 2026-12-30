@@ -1,12 +1,12 @@
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use ratatui::{Terminal, backend::TestBackend};
 use storyforge_core::{
     Ability, CharacterAggregate, ContentId, CraftingCheckResult, CreatureDirection,
     CreatureLocation, CreatureSize, CreatureTrackKind, CreatureTracks, DiceGroup, DiceRoll,
     DiceRollRequest, GameEngine, GameEvent, GameState, HuntedTracking, ItemInstance,
-    ItemInstanceId, ItemQuality, MagicRules, PotionDeconstructionResolution, RollMode, RolledDie,
-    WorldState,
+    ItemInstanceId, ItemQuality, MagicRules, PotionDeconstructionResolution, ResidenceDefinition,
+    RollMode, RolledDie, WorldState,
 };
 
 use crate::app::{App, JournalTab};
@@ -219,4 +219,76 @@ fn memories_journal_displays_studied_tracks_and_sensed_locations() {
     let screen = rendered_journal_text(&app);
     assert!(screen.contains("Studied tracks · Mooncalf"), "{screen}");
     assert!(screen.contains("Mooncalf sensed north"), "{screen}");
+}
+
+#[test]
+fn memories_journal_displays_a_received_residence_invitation() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+    let campaign = storyforge_content::load_campaign(&pack).expect("the Academy campaign loads");
+    let residence_id = id("academy.residence.iren");
+    let occupant = id("academy.actor.iren");
+    let residence = ResidenceDefinition {
+        id: residence_id.clone(),
+        occupants: BTreeSet::from([occupant.clone()]),
+        invitation_feature: id("ww.feature.feat.vampirism"),
+    };
+    let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+    let mut world = WorldState::new(
+        campaign.world.locations[0].id.clone(),
+        campaign.world.locations[0].can_rest,
+        Vec::new(),
+    );
+    world.clock.total_minutes = 15;
+    state.world = Some(world);
+    state
+        .residence_invitations
+        .insert(residence_id, occupant.clone());
+    state.event_log = vec![
+        GameEvent::SceneChoiceResolved {
+            choice_id: "ask-for-invitation".to_owned(),
+        },
+        GameEvent::ResidenceInvitationGranted {
+            residence: Box::new(residence),
+            occupant,
+        },
+    ];
+    let mut character = CharacterAggregate::new(
+        campaign.ruleset.manifest.id.clone(),
+        campaign.ruleset.fingerprint.clone(),
+    );
+    character.features.insert(id("ww.feature.feat.keen-mind"));
+    state.character = Some(character);
+
+    let engine = GameEngine::new_with_crafting_rules(
+        state,
+        42,
+        campaign
+            .ruleset
+            .inventory_rules()
+            .expect("the campaign inventory rules load"),
+        campaign.ruleset.catalog.clone(),
+        campaign.loot_rules().expect("the campaign loot rules load"),
+        MagicRules::default(),
+        campaign
+            .crafting_rules()
+            .expect("the campaign crafting rules load"),
+    );
+    let app = App {
+        engine,
+        campaign: Some(campaign),
+        journal_tab: JournalTab::Memories,
+        ..App::default()
+    };
+
+    let journal = memory_journal(&app);
+    assert!(
+        journal.contains("Residence invitation · Iren [Day 1 00:15]"),
+        "{journal}"
+    );
+    assert!(
+        journal.contains("Residence: academy.residence.iren"),
+        "{journal}"
+    );
+    let screen = rendered_journal_text(&app);
+    assert!(screen.contains("Residence invitation · Iren"), "{screen}");
 }

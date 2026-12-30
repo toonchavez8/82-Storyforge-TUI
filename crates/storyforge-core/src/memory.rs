@@ -180,6 +180,17 @@ pub struct HuntedTrackingMemory {
     pub observed_at: WorldClock,
 }
 
+/// An invitation the character received from an authorized residence occupant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResidenceInvitationMemory {
+    /// Residence that granted entry.
+    pub residence: ContentId,
+    /// Occupant who personally extended the invitation.
+    pub occupant: ContentId,
+    /// Time the invitation was received.
+    pub received_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -213,6 +224,8 @@ pub struct RecentMemories {
     pub track_studies: Vec<TrackStudyMemory>,
     /// In-range locations sensed while tracking, newest first.
     pub hunted_tracking: Vec<HuntedTrackingMemory>,
+    /// Residence invitations personally received, newest first.
+    pub residence_invitations: Vec<ResidenceInvitationMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -1144,6 +1157,79 @@ mod tests {
         let expired = recent_memories(&state, &catalog);
         assert!(expired.track_studies.is_empty());
         assert!(expired.hunted_tracking.is_empty());
+    }
+
+    #[test]
+    fn recall_keeps_the_latest_accepted_residence_invitation() {
+        let (mut state, catalog) = fixture();
+        let residence_id = id("test.residence.iren");
+        let first_occupant = id("test.actor.iren");
+        let latest_occupant = id("test.actor.rowan");
+        let residence = crate::ResidenceDefinition {
+            id: residence_id.clone(),
+            occupants: BTreeSet::from([first_occupant.clone(), latest_occupant.clone()]),
+            invitation_feature: id("test.feature.invitation"),
+        };
+        state.world.as_mut().unwrap().clock.total_minutes = 45;
+        state
+            .residence_invitations
+            .insert(residence_id.clone(), latest_occupant.clone());
+        state.event_log = vec![
+            GameEvent::SceneChoiceResolved {
+                choice_id: "invite-from-iren".to_owned(),
+            },
+            GameEvent::ResidenceInvitationGranted {
+                residence: Box::new(residence.clone()),
+                occupant: first_occupant,
+            },
+            GameEvent::SceneChoiceResolved {
+                choice_id: "invite-from-rowan".to_owned(),
+            },
+            GameEvent::ResidenceInvitationGranted {
+                residence: Box::new(residence.clone()),
+                occupant: latest_occupant.clone(),
+            },
+            GameEvent::SceneChoiceResolved {
+                choice_id: "invalid-inviter".to_owned(),
+            },
+            GameEvent::ResidenceInvitationGranted {
+                residence: Box::new(residence),
+                occupant: id("test.actor.stranger"),
+            },
+        ];
+
+        let memories = recent_memories(&state, &catalog);
+        assert_eq!(
+            memories.residence_invitations,
+            vec![ResidenceInvitationMemory {
+                residence: residence_id,
+                occupant: latest_occupant,
+                received_at: WorldClock { total_minutes: 45 },
+            }]
+        );
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(
+            recent_memories(&restored, &catalog).residence_invitations,
+            memories.residence_invitations
+        );
+
+        let mut without_recall = state.clone();
+        without_recall.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_recall, &catalog)
+                .residence_invitations
+                .is_empty()
+        );
+
+        state.world.as_mut().unwrap().clock.total_minutes += 43_201;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 43_201 });
+        assert!(
+            recent_memories(&state, &catalog)
+                .residence_invitations
+                .is_empty()
+        );
     }
 
     #[test]

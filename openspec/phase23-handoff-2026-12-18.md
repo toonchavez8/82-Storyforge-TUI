@@ -1358,3 +1358,18 @@ terminal transcripts). Strict Academy validation has zero diagnostics. The
 manual route is recorded in the Phase 5.3 tasklist but was not run
 interactively. Phase 5.3 remains open for other recorded information outside
 scenes and conversations.
+
+## Phase 5.3 Keen Mind residence invitation recall — 2026-12-30
+
+Memories now includes the latest accepted residence invitation per residence
+when its inviter is an authorized occupant and the saved invitation still
+matches. The entry records the occupant, residence ID, and received time. The
+event timeline supplies the detail; no save schema changed. Core tests cover
+latest invitation, invalid inviters, recall expiry, feature gating, and
+serialization. A TestBackend journal test checks the entry text and rendered
+screen. Formatting, locked check, strict Clippy, and the full all-feature suite
+pass (2,038 passed, three ignored; 635 TUI unit tests and 107 terminal
+transcripts). Strict Academy validation reports zero diagnostics. The manual
+Vampirism route is recorded in the tasklist but was not run interactively.
+Phase 5.3 remains open for other recorded information outside scenes and
+conversations.
