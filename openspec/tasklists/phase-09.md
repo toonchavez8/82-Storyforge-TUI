@@ -10,14 +10,17 @@
 
 - [x] Add cover, hazards, and interactables. See Fixed cover and Reaction and
   objective checkpoints below.
-- [x] Add reactions and counters. See Reaction and objective and Boss and
-  prepared-counter checkpoints below.
-- [x] Add combat objectives and surrender. See the objective checkpoints below.
+- [x] Add the supported reaction prompts and prepared counters. See Reaction
+  and objective and Boss and prepared-counter checkpoints below; remaining
+  Guide 16 trigger types are tracked at the end of this tasklist.
+- [x] Add the currently modeled combat objectives and surrender. See the
+  objective checkpoints below; protecting actors and objects remains open.
 - [x] Add boss phases. See the boss checkpoints below.
 - [x] Add legal-action AI scoring and replay details. See the Legal-action
   scoring and Guide 28 checkpoints below.
-- [x] Add multi-actor combat snapshots. See Companion position and resource and
-  Encounter ally snapshot checkpoints below.
+- [x] Add multi-actor snapshots for the player, opponent, companions, and
+  authored encounter allies. See the dated checkpoints below; multi-enemy
+  action resolution remains open.
 
 ## Fixed cover checkpoint — 2026-12-19
 
@@ -274,7 +277,15 @@
 
 ## Further Guide 16 and 28 tactical choices
 
+- [ ] Add the remaining Guide 16 reaction triggers for moving away from an
+  engaged actor, an ally taking damage, an enemy beginning concentration, and
+  hazard activation. Preserve prompt identity, replay checks, and resource
+  costs for each supported trigger.
+- [ ] Add protect-actor and protect-object objectives, and extend action
+  resolution for the Guide 16 party-versus-three-enemies balance fixture.
+  Include its support-companion and limited-resource cases in deterministic
+  simulation coverage.
 - [ ] Add further boss phase effects or combatant AI actions only when an
   authored scenario and player evidence establish the behavior to support.
-  The current supported objective, phase, and action set is recorded above and
-  in the Guide 28 tasklist.
+  The currently supported objective, phase, and action set is recorded above
+  and in the Guide 28 tasklist.
