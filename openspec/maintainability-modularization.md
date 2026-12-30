@@ -20,6 +20,8 @@ documentation.
 - [ ] Review production files across all crates and record their responsibilities.
 - [x] Split `storyforge-tui/src/app.rs` into focused modules for application
   state, saves, spellbook, level-up, world interactions, and input as appropriate.
+- [x] Move durable save loading, backup rotation, compatibility recovery, and
+  atomic writes from the application root into `app/save_io.rs`.
 - [x] Split `storyforge-core/src/engine.rs` around coherent command and rule
   responsibilities while preserving event replay boundaries. Shared spell
   contexts, the public `GameEngine` API, and command adapters now live in
@@ -113,7 +115,7 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
-| TUI `app.rs` | Shared application state and workflow coordination |
+| TUI `app.rs` | Shared application state and workflow coordination; durable save-file operations live in `app/save_io.rs` |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
 | Core `level_up.rs` | Plan validation, spell choices and resource grants |
@@ -419,3 +421,20 @@ playthroughs. `cargo doc --locked -p storyforge-core --all-features --no-deps`
 also passed after repairing seven broken intra-doc links in replay, magic, and
 typed damage-rule documentation. The wider production-file audit remains open
 for `magic.rs`, `rules.rs`, `creation.rs`, and other large responsibilities.
+
+## TUI save-file recovery module — 2026-12-29
+
+Save paths, backup rotation, corrupt-file archiving, exact-fingerprint recovery,
+migration-aware load coordination, and recoverable writes now live in
+`storyforge-tui/src/app/save_io.rs`. The application root keeps the save
+envelope and migration types and imports the same internal entry points, so
+save serialization and behavior stay unchanged. The module documents that
+ownership boundary; filesystem helpers needed by existing tests remain scoped
+to the application module.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the all-feature workspace suite passed. This includes the Windows accessibility
+snapshot, save migration and backup recovery tests, and all 107 terminal
+transcripts. Strict Academy, Wands & Wizards, D&D 2014, D&D 2024, and Wizard
+campaign validation reported zero diagnostics. Academy and Wizard doctor
+reported `ok`. No save schema, content version, or serialized field changed.

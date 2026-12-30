@@ -4280,3 +4280,18 @@ passed and 3 ignored. The run includes the Windows accessibility snapshot and
 all 107 terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014, D&D
 2024, and Wizard campaign validation report zero diagnostics; Academy and
 Wizard doctor report `ok`.
+
+## TUI save-file recovery module — 2026-12-29
+
+Moved save path selection, backup rotation, corrupt-save archiving,
+compatibility recovery, migration-aware load coordination, and atomic writes
+into `storyforge-tui/src/app/save_io.rs`. `app.rs` retains the save envelope,
+migration model, and workflow composition. No serialized data, schema,
+campaign fingerprint, or runtime behavior changed.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and `cargo test --workspace --all-features --locked` passed. The suite
+includes save migration and backup recovery coverage, the accessibility
+snapshot, and all 107 terminal transcripts. Strict Academy, Wands & Wizards,
+D&D 2014, D&D 2024, and 2024 Wizard validation reported zero diagnostics;
+Academy and Wizard doctor reported `ok`.

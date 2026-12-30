@@ -21,6 +21,9 @@ compatibility decisions, and subtle control flow for future developers. Tests
 may remain large when their shared fixtures and scenarios are easier to read
 together. Track the audit and migrations in
 [Maintainability and modularization](maintainability-modularization.md).
+Save file recovery and atomic writes now have a dedicated
+`storyforge-tui/src/app/save_io.rs` module; the workspace-wide audit continues
+as other responsibilities change.
 
 The earlier target remains Guide 23 / Phase 23 / planning version `1.23.1`.
 The updated vault also contains Guides 24–28. Their release labels describe the
