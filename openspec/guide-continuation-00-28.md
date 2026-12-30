@@ -1688,3 +1688,15 @@ the occupant, residence ID, and received time. The event timeline provides the
 record without a save-schema change. A manual Vampirism route is documented in
 the Phase 5.3 tasklist; it was not run interactively for this slice. Other
 recorded information delivered outside scenes and conversations remains open.
+
+## Keen Mind disguise inspection recall — 2026-12-30
+
+Memories now includes the latest validated disguise inspection for each
+condition and observer. It retains the observer name, saved spell DC,
+Investigation roll, recognition result, and event-time clock value. The entry
+uses the existing Keen Mind window and event log, so no save fields or
+migration were added. A TestBackend check verifies journal text, and the
+Academy terminal transcript casts Crinus Muto, asks Iren to inspect the
+disguise, resumes the save, and opens Memories. The interactive route is
+documented but remains unrun. Autonomous inspections and persistent NPC
+knowledge remain open.

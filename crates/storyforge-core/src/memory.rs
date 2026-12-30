@@ -191,6 +191,25 @@ pub struct ResidenceInvitationMemory {
     pub received_at: WorldClock,
 }
 
+/// The latest disguise inspection result personally shown by an observer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisguiseInspectionMemory {
+    /// Active appearance condition the observer inspected.
+    pub condition: ContentId,
+    /// Stable identity of the observer.
+    pub observer: ContentId,
+    /// Observer name shown to the player when the inspection happened.
+    pub name: String,
+    /// Spell save DC used by the observer's Investigation check.
+    pub dc: u8,
+    /// Recorded Investigation roll and total.
+    pub roll: crate::DiceRoll,
+    /// Whether the observer recognized the disguise.
+    pub recognized: bool,
+    /// Time the inspection result was shown.
+    pub inspected_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -226,6 +245,8 @@ pub struct RecentMemories {
     pub hunted_tracking: Vec<HuntedTrackingMemory>,
     /// Residence invitations personally received, newest first.
     pub residence_invitations: Vec<ResidenceInvitationMemory>,
+    /// Latest observer results for each inspected disguise, newest first.
+    pub disguise_inspections: Vec<DisguiseInspectionMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -1228,6 +1249,110 @@ mod tests {
         assert!(
             recent_memories(&state, &catalog)
                 .residence_invitations
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn recall_keeps_the_latest_disguise_inspection_per_condition_and_observer() {
+        let (mut state, catalog) = fixture();
+        let roll = |total: u8| crate::DiceRoll {
+            request: crate::DiceRollRequest {
+                label: "Investigation".to_owned(),
+                dice: vec![crate::DiceGroup {
+                    count: 1,
+                    sides: 20,
+                }],
+                modifier: 0,
+                mode: crate::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            dice: vec![crate::RolledDie {
+                sides: 20,
+                value: total,
+                kept: true,
+            }],
+            total: i16::from(total),
+        };
+        let inspection =
+            |condition: &str, observer: &str, total, recognized| GameEvent::DisguiseInspected {
+                condition: id(condition),
+                observer: id(observer),
+                name: match observer {
+                    "test.actor.iren" => "Iren".to_owned(),
+                    _ => "Rowan".to_owned(),
+                },
+                dc: 15,
+                roll: Box::new(roll(total)),
+                recognized,
+            };
+        state.world.as_mut().unwrap().clock.total_minutes = 36;
+        state.event_log = vec![
+            inspection("test.condition.crinus", "test.actor.iren", 8, false),
+            GameEvent::ClockAdvanced { minutes: 30 },
+            inspection("test.condition.crinus", "test.actor.iren", 18, true),
+            GameEvent::ClockAdvanced { minutes: 5 },
+            inspection("test.condition.crinus", "test.actor.rowan", 11, false),
+            GameEvent::ClockAdvanced { minutes: 1 },
+            inspection("test.condition.polyjuice", "test.actor.iren", 15, false),
+        ];
+
+        let memories = recent_memories(&state, &catalog);
+        assert_eq!(
+            memories.disguise_inspections,
+            vec![
+                DisguiseInspectionMemory {
+                    condition: id("test.condition.polyjuice"),
+                    observer: id("test.actor.iren"),
+                    name: "Iren".to_owned(),
+                    dc: 15,
+                    roll: roll(15),
+                    recognized: false,
+                    inspected_at: WorldClock { total_minutes: 36 },
+                },
+                DisguiseInspectionMemory {
+                    condition: id("test.condition.crinus"),
+                    observer: id("test.actor.rowan"),
+                    name: "Rowan".to_owned(),
+                    dc: 15,
+                    roll: roll(11),
+                    recognized: false,
+                    inspected_at: WorldClock { total_minutes: 35 },
+                },
+                DisguiseInspectionMemory {
+                    condition: id("test.condition.crinus"),
+                    observer: id("test.actor.iren"),
+                    name: "Iren".to_owned(),
+                    dc: 15,
+                    roll: roll(18),
+                    recognized: true,
+                    inspected_at: WorldClock { total_minutes: 30 },
+                },
+            ]
+        );
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(
+            recent_memories(&restored, &catalog).disguise_inspections,
+            memories.disguise_inspections
+        );
+
+        let mut without_recall = state.clone();
+        without_recall.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_recall, &catalog)
+                .disguise_inspections
+                .is_empty()
+        );
+
+        state.world.as_mut().unwrap().clock.total_minutes += 43_201;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 43_201 });
+        assert!(
+            recent_memories(&state, &catalog)
+                .disguise_inspections
                 .is_empty()
         );
     }

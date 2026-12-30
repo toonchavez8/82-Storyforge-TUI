@@ -1,6 +1,7 @@
 //! Reconstructs recent player knowledge from the saved event timeline.
 
 mod hunting;
+mod inspections;
 mod invitations;
 mod knowledge;
 mod school;
@@ -8,10 +9,10 @@ mod school;
 use std::collections::BTreeSet;
 
 use super::{
-    AuraMemory, CipherMemory, ClassMemory, ContentId, ExamMemory, HeardRumorMemory,
-    HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory, QuestMemory,
-    RecentMemories, RecipeMemory, ResidenceInvitationMemory, RulesetCatalog, SceneMemory,
-    TestimonyMemory, TrackStudyMemory, TravelEventMemory, scene_recall_days,
+    AuraMemory, CipherMemory, ClassMemory, ContentId, DisguiseInspectionMemory, ExamMemory,
+    HeardRumorMemory, HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory,
+    QuestMemory, RecentMemories, RecipeMemory, ResidenceInvitationMemory, RulesetCatalog,
+    SceneMemory, TestimonyMemory, TrackStudyMemory, TravelEventMemory, scene_recall_days,
 };
 use crate::{GameEvent, GameState, WorldClock};
 
@@ -35,6 +36,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         track_studies: trace.track_studies,
         hunted_tracking: trace.hunted_tracking,
         residence_invitations: trace.residence_invitations,
+        disguise_inspections: trace.disguise_inspections,
     })
 }
 
@@ -97,6 +99,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         hunted_tracking_ids: BTreeSet::new(),
         residence_invitations: Vec::new(),
         residence_invitation_ids: BTreeSet::new(),
+        disguise_inspections: Vec::new(),
+        disguise_inspection_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -140,6 +144,8 @@ pub(super) struct MemoryTrace {
     hunted_tracking_ids: BTreeSet<ContentId>,
     residence_invitations: Vec<ResidenceInvitationMemory>,
     residence_invitation_ids: BTreeSet<ContentId>,
+    disguise_inspections: Vec<DisguiseInspectionMemory>,
+    disguise_inspection_ids: BTreeSet<(ContentId, ContentId)>,
 }
 
 impl MemoryTrace {
@@ -206,6 +212,21 @@ impl MemoryTrace {
                     residence,
                     occupant,
                 } => self.record_residence_invitation(residence, occupant, state),
+                GameEvent::DisguiseInspected {
+                    condition,
+                    observer,
+                    name,
+                    dc,
+                    roll,
+                    recognized,
+                } => self.record_disguise_inspection(
+                    condition,
+                    observer,
+                    name,
+                    *dc,
+                    roll,
+                    *recognized,
+                ),
                 GameEvent::MagicItemIdentified {
                     item, definition, ..
                 } => {

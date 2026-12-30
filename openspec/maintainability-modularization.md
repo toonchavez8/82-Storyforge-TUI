@@ -484,3 +484,12 @@ deterministic recall in core and campaign-title resolution in the TUI, with no
 persistent-state or save-schema changes. Module docs and comments explain
 study timing, why an out-of-range result cannot provide a location, and the
 active invitation check used during event reconstruction.
+
+## Disguise inspection memory module — 2026-12-30
+
+`memory/trace/inspections.rs` owns latest-per-condition-and-observer
+reconstruction for validated disguise checks. The timeline coordinator routes
+the event, and `memories/world.rs` formats the saved result for the journal.
+This keeps event-derived recall in core and presentation in the TUI. The
+event's exact DC and roll remain the source of truth; no persistent state or
+save schema changed.

@@ -4685,3 +4685,26 @@ all-feature workspace suite pass: 2,038 passed and three ignored, including
 635 TUI unit tests and all 107 terminal transcripts. Strict Academy validation
 reports zero warnings and errors. The manual Vampirism route is documented in
 `tasklists/phase-05.3.md` but was not run interactively for this slice.
+
+## Phase 5.3 Keen Mind disguise inspection recall — 2026-12-30
+
+`DisguiseInspected` events now contribute the newest result for each condition
+and observer to Keen Mind Memories. The event's observer name, DC, exact
+Investigation roll, result, and event-time clock value remain intact. Recall
+uses the existing feature window; no persistent fields or save migration
+changed. `memory/trace/inspections.rs` owns event reconstruction and
+`memories/world.rs` formats the journal entry.
+
+Core coverage checks latest-per-pair ordering, distinct observers and
+conditions, serialization/resume, feature gating, and expiry. The TestBackend
+journal test checks both recognition outcomes and timestamps. The Academy
+transcript casts Crinus Muto, asks Iren to inspect the disguise, resumes the
+save, and opens Memories. The isolated playtest helper now includes Keen Mind
+and its prepared copy passes strict validation. `cargo fmt --all --check`,
+locked workspace check, strict all-target/all-feature Clippy, and the full
+all-feature workspace suite pass (2,040 passed, three ignored; 636 TUI unit
+tests and all 107 terminal transcripts). Strict Academy and playtest-copy
+validation report zero diagnostics, strict W&W ruleset validation passes, and
+Academy doctor reports `ok`. The interactive playtest is documented but not
+run. No external D&D rules material was used; edition-specific work waits for
+the user's source material.

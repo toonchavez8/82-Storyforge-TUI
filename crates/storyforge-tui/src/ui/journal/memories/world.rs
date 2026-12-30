@@ -67,6 +67,26 @@ pub(super) fn residence_invitation_memory_entry(
     )
 }
 
+pub(super) fn disguise_inspection_memory_entry(
+    memory: &storyforge_core::DisguiseInspectionMemory,
+) -> (u64, String) {
+    let outcome = if memory.recognized {
+        "recognized the disguise"
+    } else {
+        "did not recognize the disguise"
+    };
+    (
+        memory.inspected_at.total_minutes,
+        format!(
+            "Disguise inspection · {} [{}]\nInvestigation {} vs DC {} · {outcome}",
+            memory.name,
+            memory.inspected_at.display(),
+            memory.roll.total,
+            memory.dc
+        ),
+    )
+}
+
 pub(super) fn observation_memory_entry(
     app: &App,
     memory: &storyforge_core::ObservationMemory,

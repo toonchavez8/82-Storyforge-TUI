@@ -2121,7 +2121,16 @@ fn academy_disguise_inspection_uses_an_observer_action_in_terminal() {
     let original =
         "                    known_spells: [\n                        \"ww.spell.accio\",";
     assert_eq!(fixture.matches(original).count(), 1);
-    let save = fixture.replacen(original, "                    known_spells: [\n                        \"ww.spell.crinus-muto\",\n                        \"ww.spell.accio\",", 1);
+    let first_feature =
+        "                features: [\n                    \"ww.feature.feat.remarkable-aim\",";
+    assert_eq!(fixture.matches(first_feature).count(), 1);
+    let save = fixture
+        .replacen(original, "                    known_spells: [\n                        \"ww.spell.crinus-muto\",\n                        \"ww.spell.accio\",", 1)
+        .replacen(
+            first_feature,
+            "                features: [\n                    \"ww.feature.feat.keen-mind\",\n                    \"ww.feature.feat.remarkable-aim\",",
+            1,
+        );
     fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
     let story = transcript_stdout(&run_transcript(
         &pack,
@@ -2152,8 +2161,15 @@ fn academy_disguise_inspection_uses_an_observer_action_in_terminal() {
     );
     let save = fs::read_to_string(pack.join(".storyforge-save.ron")).unwrap();
     assert!(save.contains("DisguiseInspected"), "{save}");
-    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
-    assert!(resumed.contains("An unfamiliar white beard"), "{resumed}");
+    let resumed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l\n:keys Left\n:quit\n",
+    ));
+    assert!(resumed.contains("Disguise inspection · Iren"), "{resumed}");
+    assert!(resumed.contains("Investigation"), "{resumed}");
+    let sheet = transcript_stdout(&run_transcript(&pack, &settings, ":keys c\n:quit\n"));
+    assert!(sheet.contains("An unfamiliar white beard"), "{sheet}");
 }
 
 #[test]

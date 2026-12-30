@@ -292,3 +292,99 @@ fn memories_journal_displays_a_received_residence_invitation() {
     let screen = rendered_journal_text(&app);
     assert!(screen.contains("Residence invitation · Iren"), "{screen}");
 }
+
+#[test]
+fn memories_journal_displays_the_saved_disguise_inspection_result() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+    let campaign = storyforge_content::load_campaign(&pack).expect("the Academy campaign loads");
+    let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+    let mut world = WorldState::new(
+        campaign.world.locations[0].id.clone(),
+        campaign.world.locations[0].can_rest,
+        Vec::new(),
+    );
+    world.clock.total_minutes = 15;
+    state.world = Some(world);
+    let inspection =
+        |observer: &str, name: &str, total: u8, recognized| GameEvent::DisguiseInspected {
+            condition: id("ww.condition.crinus-muto"),
+            observer: id(observer),
+            name: name.to_owned(),
+            dc: 14,
+            roll: Box::new(DiceRoll {
+                request: DiceRollRequest {
+                    label: "Investigation".to_owned(),
+                    dice: vec![DiceGroup {
+                        count: 1,
+                        sides: 20,
+                    }],
+                    modifier: 0,
+                    mode: RollMode::Normal,
+                    drop_lowest: 0,
+                    drop_highest: 0,
+                    d20_floor: None,
+                },
+                dice: vec![RolledDie {
+                    sides: 20,
+                    value: total,
+                    kept: true,
+                }],
+                total: i16::from(total),
+            }),
+            recognized,
+        };
+    state.event_log = vec![
+        GameEvent::ClockAdvanced { minutes: 10 },
+        inspection("academy.actor.iren", "Iren", 16, true),
+        GameEvent::ClockAdvanced { minutes: 5 },
+        inspection("academy.actor.rowan", "Rowan", 7, false),
+    ];
+    let mut character = CharacterAggregate::new(
+        campaign.ruleset.manifest.id.clone(),
+        campaign.ruleset.fingerprint.clone(),
+    );
+    character.features.insert(id("ww.feature.feat.keen-mind"));
+    state.character = Some(character);
+
+    let engine = GameEngine::new_with_crafting_rules(
+        state,
+        42,
+        campaign
+            .ruleset
+            .inventory_rules()
+            .expect("the campaign inventory rules load"),
+        campaign.ruleset.catalog.clone(),
+        campaign.loot_rules().expect("the campaign loot rules load"),
+        MagicRules::default(),
+        campaign
+            .crafting_rules()
+            .expect("the campaign crafting rules load"),
+    );
+    let app = App {
+        engine,
+        campaign: Some(campaign),
+        journal_tab: JournalTab::Memories,
+        ..App::default()
+    };
+
+    let journal = memory_journal(&app);
+    assert!(
+        journal.contains(
+            "Disguise inspection · Iren [Day 1 00:10]\nInvestigation 16 vs DC 14 · recognized the disguise"
+        ),
+        "{journal}"
+    );
+    assert!(
+        journal.contains(
+            "Disguise inspection · Rowan [Day 1 00:15]\nInvestigation 7 vs DC 14 · did not recognize the disguise"
+        ),
+        "{journal}"
+    );
+    let screen = rendered_journal_text(&app);
+    assert!(screen.contains("Disguise inspection · Iren"), "{screen}");
+    assert!(screen.contains("recognized the disguise"), "{screen}");
+    assert!(
+        screen.contains("did not recognize the disguise"),
+        "{screen}"
+    );
+}

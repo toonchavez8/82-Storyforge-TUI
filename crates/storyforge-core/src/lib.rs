@@ -198,10 +198,10 @@ pub use magic::{
     apply_magic_events, spell_effects_for_cast_level,
 };
 pub use memory::{
-    AuraMemory, CipherMemory, ClassMemory, ExamMemory, HeardRumorMemory, HuntedTrackingMemory,
-    MagicItemMemory, ObservationMemory, PuzzleHintMemory, QuestMemory, QuestMemoryChange,
-    RecentMemories, RecipeMemory, ResidenceInvitationMemory, SceneMemory, TestimonyMemory,
-    TrackStudyMemory, TravelEventMemory, recent_heard_rumors, recent_memories,
+    AuraMemory, CipherMemory, ClassMemory, DisguiseInspectionMemory, ExamMemory, HeardRumorMemory,
+    HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory, QuestMemory,
+    QuestMemoryChange, RecentMemories, RecipeMemory, ResidenceInvitationMemory, SceneMemory,
+    TestimonyMemory, TrackStudyMemory, TravelEventMemory, recent_heard_rumors, recent_memories,
     recent_scene_memories, scene_recall_days,
 };
 pub use metamorph::MetamorphChange;

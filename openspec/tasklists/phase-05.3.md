@@ -967,12 +967,25 @@ tests and the strict verification gates passed.
   compatibility with the preceding Academy release.
 - [x] Resolve an authored scene observer's Investigation action against the
   caster's saved spell DC when the player identifies a drastic change.
-- [ ] Extend recognition to autonomous combatants and persistent observer memory.
+- [x] Include the latest inspection for each disguise and observer in Keen
+  Mind Memories. Keep the recorded DC, roll, recognition result, and time from
+  the validated event log; add no save fields.
+- [ ] Extend recognition to autonomous combatants and persistent NPC knowledge.
 
 Run `./scripts/prepare-crinus-muto-playtest.ps1` with a fresh destination.
 In the copied pack, open the spellbook with `p`, select Crinus Muto, and cast
 with `z` and Enter. Return to the story, press `L`, and enter a description.
 Open `c` to inspect Appearance, then quit and resume to verify the change.
+
+For the inspection recall route, run
+`./scripts/prepare-crinus-muto-playtest.ps1 -Destination target/crinus-muto-keen-playtest`
+and start `cargo run -p storyforge-tui -- play --pack target/crinus-muto-keen-playtest`.
+Cast Crinus Muto, describe a drastic change with `L`, take the service stair,
+visit Iren's disguise study, and ask Iren to inspect it. Quit and resume, open
+the journal with `l`, then press `Left` to reach Memories. The inspection's
+Investigation total, DC, outcome, and time should remain visible. The automated
+Academy transcript covers this route; the interactive route remains a manual
+check.
 
 ## Keen Mind quest journal recall - 2026-12-22
 
@@ -1043,3 +1056,24 @@ Run `./scripts/prepare-keen-aura-playtest.ps1` with a fresh destination.
 Play the copy, take the service stair, concentrate to sense nearby magic, and
 inspect the stair lantern's aura. End the sense and open Memories with `l`,
 then Left. Quit and resume to check that the school remains visible.
+
+## Keen Mind disguise inspection recall - 2026-12-30
+
+- [x] Reconstruct the newest validated disguise inspection per condition and
+  observer inside the existing recall window.
+- [x] Keep the exact observer name, DC, Investigation roll, outcome, and
+  event-time clock value; gate the entries on Keen Mind and expire them with
+  other recalled knowledge.
+- [x] Verify core serialization/resume, feature gating and expiry, the journal
+  TestBackend rendering, and an Academy transcript that resumes into Memories.
+- [ ] Run the interactive Academy route from the command above.
+
+Autonomous combatant inspections and persistent NPC knowledge remain open.
+The event timeline adds no saved fields or schema migration.
+Focused core and journal tests pass, and the Academy transcript resumes into
+Memories with both the exact Investigation result and disguise outcome.
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the full all-feature suite pass: 2,040 passed, three ignored,
+including 636 TUI unit tests and all 107 terminal transcripts. Strict Academy
+and playtest-copy validation report zero diagnostics; W&W ruleset validation
+and Academy doctor pass. The interactive route remains open.
