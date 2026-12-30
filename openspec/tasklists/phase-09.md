@@ -12,9 +12,11 @@
   objective checkpoints below.
 - [x] Add the supported reaction prompts and prepared counters. See Reaction
   and objective and Boss and prepared-counter checkpoints below; remaining
-  Guide 16 trigger types are tracked at the end of this tasklist.
+  Guide 16 trigger types are tracked at the end of this tasklist. The 2014
+  Protection route already covers an ally-targeted attack.
 - [x] Add the currently modeled combat objectives and surrender. See the
-  objective checkpoints below; protecting actors and objects remains open.
+  objective checkpoints below. `ProtectInteractable` covers an
+  interactable-backed object; general actor and object targets remain open.
 - [x] Add boss phases. See the boss checkpoints below.
 - [x] Add legal-action AI scoring and replay details. See the Legal-action
   scoring and Guide 28 checkpoints below.
@@ -278,11 +280,12 @@
 ## Further Guide 16 and 28 tactical choices
 
 - [ ] Add the remaining Guide 16 reaction triggers for moving away from an
-  engaged actor, an ally taking damage, an enemy beginning concentration, and
-  hazard activation. Preserve prompt identity, replay checks, and resource
-  costs for each supported trigger.
-- [ ] Add protect-actor and protect-object objectives, and extend action
-  resolution for the Guide 16 party-versus-three-enemies balance fixture.
+  engaged actor, an enemy beginning concentration, and hazard activation, plus
+  ally-damage reactions beyond the 2014 Protection route. Preserve prompt
+  identity, replay checks, and resource costs for each supported trigger.
+- [ ] Add general protect-actor and protect-object objectives beyond the
+  existing interactable-backed object route, and extend action resolution for
+  the Guide 16 party-versus-three-enemies balance fixture.
   Include its support-companion and limited-resource cases in deterministic
   simulation coverage.
 - [ ] Add further boss phase effects or combatant AI actions only when an

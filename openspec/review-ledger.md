@@ -4797,9 +4797,10 @@ and the Phase 9 summary checkboxes against their dated implementation and
 playtest checkpoints. Marked the scopes already covered by those later entries
 complete. Kept the then-open Guide 15 conversation work and Guide 16/28 follow-
 ups explicit. A subsequent Guide 15 review closed its conversation gates. A
-further Guide 16 comparison identified reaction triggers, actor/object
-protection objectives, and multi-enemy balance fixtures that remain open. This
-was a documentation-only change; `git diff --check` passes.
+further Guide 16 comparison identified reaction triggers beyond the existing
+2014 Protection route, general actor/object protection beyond the
+interactable-backed objective, and multi-enemy balance fixtures that remain
+open. This was a documentation-only change; `git diff --check` passes.
 
 ## Guide 15 conversation coverage — 2026-12-30
 
