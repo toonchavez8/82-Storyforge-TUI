@@ -1241,6 +1241,30 @@ TUI cast/save-resume, and migration tests pass. Full workspace tests, formatting
 locked check, and strict Clippy pass; 624 TUI tests and all 107 terminal
 transcripts pass, including the Windows accessibility snapshot. All 12
 campaigns and three rulesets validate strictly with zero diagnostics. Academy,
-Wizard, and the three isolated spell fixture doctors report `ok`. Run the
-manual three-spell route in the guide before treating the interactive route and
-natural sequential level-one-to-twenty progression as complete.
+Wizard, and the three isolated spell fixture doctors report `ok`. The manual
+three-spell route remained open at the original spell milestone; natural
+sequential level-one-to-twenty spellbook acceptance is complete.
+
+## Follow-up: end Charm after player spell damage — 2026-12-30
+
+The manual Charm Person route found that a positive Fire Bolt hit left the
+target Charmed. Spell damage is nested in `TargetedSpellCast`, so it bypassed
+the top-level `CombatConditionsEndedByDamage` path. A harm-specific core
+transition now clears conditions whose authored definitions set
+`ends_when_harmed_by_player`; spell replay uses it only after positive damage.
+The generic helper used by condition application and grapple resolution keeps
+its earlier behavior.
+
+Core coverage checks positive damage, fire immunity, and event replay. The
+terminal regression casts Charm Person, then Fire Bolt, saves, and reloads the
+post-damage combat state. The manual three-spell route now passes: Charm Person
+and Charm Monster resume with Charmed active; Fire Bolt's positive damage ends
+Charm Person, and that state resumes without Charmed; Phantasmal Killer resumes
+with its active condition. All three fixture packs pass strict validation and
+doctor. Current content versions remain standalone SRD `.1.66`, embedded
+Wizard `.1.62`, and campaign `.1.32`; save schema 12 is unchanged. Formatting,
+locked workspace check, and strict Clippy pass. The all-feature workspace suite
+passes 2,009 tests with three ignored, including 627 TUI tests, the Windows
+accessibility snapshot, and 107 terminal transcripts. All 12 campaigns and
+three rulesets validate with zero diagnostics; Academy and Wizard doctor report
+`ok`.

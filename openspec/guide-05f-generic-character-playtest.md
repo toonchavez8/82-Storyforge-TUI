@@ -663,7 +663,10 @@ and cast with `z` then Enter. Charm Person accepts only a visible Humanoid;
 Charm Monster accepts any visible creature. Check the Charm save shows
 Advantage, then confirm the failed save applies Charmed and suppresses the
 opponent's hostile response. Quit and reopen the same copy. The Charmed
-condition remains active, and damaging the target ends it in the duel.
+condition remains active, and damaging the target ends it in the duel. Reopen
+the spellbook, cast Fire Bolt, and confirm that positive damage removes Charmed.
+Save and reopen the same fixture; Charmed must remain ended. The core regression
+also checks that fire immunity leaves Charmed active when damage is zero.
 
 Phantasmal Killer should deal 4d10 Psychic damage on the failed initial Wisdom
 save and apply Frightened with attack Disadvantage. At the end of the target's
@@ -672,9 +675,20 @@ spell's repeat-save damage, apply ability-check Disadvantage, or restrict
 movement away from the caster. Those limits are listed in the spell summary.
 Quit and reopen the copy to check the save-ended condition resumes.
 
+Manual rerun on 2026-12-30: Charm Person applied Charmed for 600 rounds, then
+Fire Bolt dealt 13 damage. The Echo attempted an attack and missed at -121
+against AC 10, showing that the player-damage transition had cleared Charmed.
+After quitting and reopening, the duel resumed at round 3 with the unarmed
+action available and no Charmed condition. Charm Monster resumed at round 2
+with Charmed at 599 rounds. Phantasmal Killer resumed at round 2 with its
+condition at 9 rounds. Each isolated pack passed strict validation and doctor.
+Automated core replay and TUI save/resume tests cover the zero-damage immunity
+case and spell details that the terminal summary does not show in detail.
+
 ```powershell
 cargo test -p storyforge-content charm_phantasmal_killer --locked
 cargo test -p storyforge-core fighting_opponents_have_advantage_only_against_configured_spells --locked
+cargo test -p storyforge-core player_harm_condition_tests --locked
 cargo test -p storyforge-tui srd_2024_charm_phantasmal_killer --locked
 ```
 

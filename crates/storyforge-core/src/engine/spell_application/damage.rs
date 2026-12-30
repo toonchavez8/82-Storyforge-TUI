@@ -2,11 +2,11 @@
 
 use super::super::{
     CombatTarget, DiceRoll, GameState, RulesetCatalog, SpellCastSource, SpellDamageApplication,
-    SpellEffect, SpellEffectApplication, apply_combat_damage, clear_player_harmed_conditions,
-    condition_grants_spell_damage_immunity, healing_ability_modifier, set_target_hit_points,
-    spell_damage_adjustments, spell_damage_feature_dice, spell_healing_feature_bonus,
-    spellcasting_ability_modifier, target_hit_points, validate_effect_roll,
-    validate_target_hp_threshold,
+    SpellEffect, SpellEffectApplication, apply_combat_damage,
+    clear_conditions_ended_by_player_harm, condition_grants_spell_damage_immunity,
+    healing_ability_modifier, set_target_hit_points, spell_damage_adjustments,
+    spell_damage_feature_dice, spell_healing_feature_bonus, spellcasting_ability_modifier,
+    target_hit_points, validate_effect_roll, validate_target_hp_threshold,
 };
 
 pub(in crate::engine) fn validate_attack_roll(
@@ -249,12 +249,11 @@ pub(in crate::engine) fn apply_damage_spell_effect(
     ) && damage > 0
         && let Some(combat) = state.combat.as_mut()
     {
-        clear_player_harmed_conditions(
+        clear_conditions_ended_by_player_harm(
             &mut combat.conditions,
             ruleset_catalog,
             &combat.setup,
             target,
-            None,
         );
     }
     Ok(())

@@ -1418,3 +1418,25 @@ documents terminal casting, recovery, and resume checks for the capstones.
 Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
 [Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),
 and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).
+
+## Charmed ends after positive player spell damage — 2026-12-30
+
+- [x] Route spell damage through the authored `ends_when_harmed_by_player`
+  transition used by player attack replay. Keep the broader condition helper
+  unchanged for condition application and grapple resolution.
+- [x] Cover positive Fire Bolt damage and fire immunity in core. Replay both
+  targeted casts and verify that only positive damage ends Charmed.
+- [x] Add a terminal save/resume regression for Charm Person followed by Fire
+  Bolt. Charmed ends after positive damage and stays ended after load.
+- [x] Finish the manual three-spell route and record each fixture's observed
+  combat and resume result in the playtest guide. Charm Person followed by
+  Fire Bolt dealt 13 damage, removed Charmed, and resumed at round 3 without
+  the condition. Charm Monster resumed with Charmed at 599 rounds;
+  Phantasmal Killer resumed with its condition at 9 rounds. All three fixture
+  packs passed strict validation and doctor.
+- [x] Run formatting, locked workspace check, strict Clippy, the full
+  all-feature suite, and bundled content validation. All 2,009 workspace tests
+  pass with three ignored, including 627 TUI tests, the Windows accessibility
+  snapshot, and 107 terminal transcripts. All 12 campaigns and three rulesets
+  validate with zero diagnostics; Academy, Wizard, and all three isolated spell
+  fixture doctors report `ok`.

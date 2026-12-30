@@ -4473,10 +4473,34 @@ passing tests and one ignored test, and all 107 terminal transcripts pass,
 including the Windows accessibility snapshot. Strict validation reports zero
 diagnostics for all 12 campaigns and all three rulesets. Academy and Wizard
 doctor report `ok`; each isolated spell fixture validates with zero diagnostics
-and passes doctor. The interactive three-spell route and natural sequential
-level-one-to-twenty spellbook acceptance remain open and are documented in the
-guide.
+and passes doctor. The manual three-spell route remained open at this milestone;
+the natural sequential level-one-to-twenty acceptance was already complete.
+The follow-up below records the manual route and damage-transition fix.
 
 Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
 [Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),
 and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).
+
+## Phase 5.2 Charmed ends after positive player spell damage — 2026-12-30
+
+The manual Charm Person route found that positive Fire Bolt damage left the
+target Charmed. Spell damage sits inside `TargetedSpellCast`, so the top-level
+`CombatConditionsEndedByDamage` transition did not see it. A harm-specific
+helper now clears definitions marked `ends_when_harmed_by_player` after
+positive spell damage; event replay recomputes the same transition. The generic
+helper used by condition application and grapples retains its existing scope.
+
+Core tests cover positive Fire Bolt damage, zero damage from fire immunity, and
+replay of both casts. The TUI regression saves and reloads after Charm Person
+then Fire Bolt. Manual terminal play confirmed 13 damage, Charmed ending, and a
+round-3 resume without the condition. Charm Monster resumed at round 2 with
+Charmed at 599 rounds; Phantasmal Killer resumed with its condition at 9 rounds.
+The three isolated fixtures pass strict validation and doctor.
+
+Current versions remain standalone SRD `.1.66`, embedded Wizard `.1.62`, and
+campaign `.1.32`; save schema 12 is unchanged. `cargo fmt --all`, locked
+workspace check, and strict all-target/all-feature Clippy pass. The full
+all-feature suite passes 2,009 tests with three ignored, including 627 TUI
+tests, the Windows accessibility snapshot, and all 107 terminal transcripts.
+All 12 campaigns and three rulesets validate with zero diagnostics. Academy and
+Wizard doctor report `ok`.

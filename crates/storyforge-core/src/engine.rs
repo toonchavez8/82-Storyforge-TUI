@@ -229,10 +229,11 @@ mod targeted_spell_reactions;
 pub use targeted_spell_reactions::{TargetedSpellReactionOptions, targeted_spell_reaction_options};
 mod condition_rules;
 use condition_rules::{
-    apply_save_disadvantage, armor_class_with_conditions, clear_harm_bound_conditions,
-    clear_player_harmed_conditions, combat_save_roll_mode, combat_save_roll_mode_excluding,
-    condition_save_roll_factors, conditions_after_player_harm, decrement_timed_conditions,
-    duel_armor_class, duel_armor_class_with_cover, duel_cover, lunar_save_disadvantage,
+    apply_save_disadvantage, armor_class_with_conditions, clear_conditions_ended_by_player_harm,
+    clear_harm_bound_conditions, clear_player_harmed_conditions, combat_save_roll_mode,
+    combat_save_roll_mode_excluding, condition_save_roll_factors, conditions_after_player_harm,
+    decrement_timed_conditions, duel_armor_class, duel_armor_class_with_cover, duel_cover,
+    lunar_save_disadvantage,
 };
 mod spell_parameters;
 pub(crate) use spell_parameters::spell_save_dc;
@@ -976,6 +977,7 @@ mod tests {
     mod level_up_style_replacement_tests;
     mod longstrider_tests;
     mod mind_blank_tests;
+    mod player_harm_condition_tests;
     mod power_word_kill_tests;
     mod power_word_stun_tests;
     mod protection_reaction_tests;

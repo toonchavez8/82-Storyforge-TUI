@@ -92,6 +92,54 @@ fn charm_spells_grant_target_save_advantage_and_resume_the_charm() {
 }
 
 #[test]
+fn positive_spell_damage_ends_charm_and_save_resume_keeps_it_ended() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
+    let charmed = ContentId::new("srd2024.condition.charmed").expect("valid condition ID");
+    let fire_bolt = ContentId::new("srd2024.spell.fire-bolt").expect("valid spell ID");
+    let (mut app, save_dir) = cast_fixture_spell("srd2024.spell.sunburst", "charm-person");
+
+    app.update(UiAction::OpenSpellbook);
+    app.spellbook_selected = app
+        .spellbook_entries()
+        .iter()
+        .position(|entry| entry.id == fire_bolt)
+        .expect("Fire Bolt is available in the spellbook");
+    app.update(UiAction::CastSpell);
+    assert!(app.spellbook_casting(), "{:?}", app.creation_message);
+    app.update(UiAction::Confirm);
+    assert!(!app.spellbook_casting(), "{:?}", app.creation_message);
+    assert!(
+        !app.engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .any(|active| { active.target == CombatTarget::Enemy && active.condition == charmed })
+    );
+
+    app.persist_save().expect("the post-damage state is saved");
+    let mut resume_campaign = load_campaign(&pack).expect("the campaign reloads");
+    resume_campaign.root.clone_from(&save_dir);
+    let resumed = App::load_campaign_mode(resume_campaign, CampaignLaunchMode::Load)
+        .expect("the post-damage state resumes");
+    assert!(
+        !resumed
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .any(|active| { active.target == CombatTarget::Enemy && active.condition == charmed })
+    );
+
+    std::fs::remove_dir_all(save_dir).expect("the temporary save is removed");
+}
+
+#[test]
 fn phantasmal_killer_applies_damage_and_a_save_ended_frightened_condition() {
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let condition =

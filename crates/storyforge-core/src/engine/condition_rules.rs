@@ -110,6 +110,26 @@ pub(super) fn clear_player_harmed_conditions(
     });
 }
 
+/// Clears conditions whose authored rules end when the player harms this target.
+///
+/// Spell damage is nested inside a targeted cast event, so its replay applies
+/// this transition while validating the damage snapshot rather than emitting a
+/// separate top-level damage event.
+pub(super) fn clear_conditions_ended_by_player_harm(
+    conditions: &mut Vec<CombatCondition>,
+    ruleset: &RulesetCatalog,
+    setup: &crate::DuelSetup,
+    target: CombatTarget,
+) {
+    clear_player_harmed_conditions(conditions, ruleset, setup, target, None);
+    conditions.retain(|active| {
+        active.target != target
+            || !ruleset.conditions.iter().any(|definition| {
+                definition.id == active.condition && definition.ends_when_harmed_by_player
+            })
+    });
+}
+
 pub(super) fn conditions_after_player_harm(
     previous: &[CombatCondition],
     ruleset: &RulesetCatalog,
@@ -117,13 +137,7 @@ pub(super) fn conditions_after_player_harm(
     target: CombatTarget,
 ) -> Vec<CombatCondition> {
     let mut current = previous.to_vec();
-    clear_player_harmed_conditions(&mut current, ruleset, setup, target, None);
-    current.retain(|active| {
-        active.target != target
-            || !ruleset.conditions.iter().any(|definition| {
-                definition.id == active.condition && definition.ends_when_harmed_by_player
-            })
-    });
+    clear_conditions_ended_by_player_harm(&mut current, ruleset, setup, target);
     current
 }
 
