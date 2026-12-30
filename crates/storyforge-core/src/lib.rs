@@ -200,9 +200,9 @@ pub use magic::{
 pub use memory::{
     AuraMemory, CipherMemory, ClassMemory, DisguiseInspectionMemory, ExamMemory, HeardRumorMemory,
     HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory, QuestMemory,
-    QuestMemoryChange, RecentMemories, RecipeMemory, ResidenceInvitationMemory, SceneMemory,
-    TestimonyMemory, TrackStudyMemory, TravelEventMemory, recent_heard_rumors, recent_memories,
-    recent_scene_memories, scene_recall_days,
+    QuestMemoryChange, RecentMemories, RecipeMemory, ResidenceInvitationMemory, SceneCheckMemory,
+    SceneMemory, TestimonyMemory, TrackStudyMemory, TravelEventMemory, recent_heard_rumors,
+    recent_memories, recent_scene_memories, scene_recall_days,
 };
 pub use metamorph::MetamorphChange;
 pub use physical::{CarryingLimits, CarryingRules};

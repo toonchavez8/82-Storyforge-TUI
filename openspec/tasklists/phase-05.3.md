@@ -1081,3 +1081,34 @@ Clippy, and the full all-feature suite pass: 2,040 passed, three ignored,
 including 636 TUI unit tests and all 107 terminal transcripts. Strict Academy
 and playtest-copy validation report zero diagnostics; W&W ruleset validation
 and Academy doctor pass. The interactive route remains open.
+
+## Keen Mind active scene-check recall - 2026-12-30
+
+- [x] Reconstruct the newest active check result for each authored
+  `(scene, choice)` pair from the saved event timeline. Preserve ability, d20,
+  modifier, DC, total, success or failure, optional dice detail, and the
+  event-time clock value. Passive checks, unlinked checks, and opposed stealth
+  checks with a separate outcome event remain absent from this generic entry.
+- [x] Apply the existing Keen Mind recall window and feature gate. No saved
+  fields or schema migration are needed.
+- [x] Verify repeated attempts, multiple choices, passive, unlinked, and
+  opposed-stealth omission, expiry, feature gating, event-log
+  serialization/resume, the Memories TestBackend display, and an Academy
+  transcript that performs the active check and resumes into Memories.
+- [ ] Run the isolated Academy route interactively.
+
+Run `./scripts/prepare-keen-mind-hints-playtest.ps1 -Destination
+target/keen-active-check-playtest`, then
+`cargo run -p storyforge-tui -- play --pack target/keen-active-check-playtest`.
+From Arrival, choose “Search for another route.” Open the journal with `l` and
+press Left to reach Memories. Verify the recorded Intelligence check shows its
+d20, modifier, total, DC, outcome, and time. Quit and resume to verify the entry
+is reconstructed from the saved event timeline.
+
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the all-feature workspace suite pass: 2,043 passed and three
+ignored, including 637 TUI unit tests and all 108 terminal transcripts. Strict
+Academy and W&W validation report zero diagnostics; Academy doctor reports
+`ok`. The interactive route remains open. This slice used only existing
+project rules and content; edition-specific work remains deferred until the
+user provides the 2014 and 2024 source material.

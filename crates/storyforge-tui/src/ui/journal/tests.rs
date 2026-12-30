@@ -388,3 +388,105 @@ fn memories_journal_displays_the_saved_disguise_inspection_result() {
         "{screen}"
     );
 }
+
+#[test]
+fn memories_journal_displays_the_latest_active_scene_check() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+    let campaign = storyforge_content::load_campaign(&pack).expect("the Academy campaign loads");
+    let entry_scene = id("academy.scene.arrival");
+    let destination = id("academy.scene.route-found");
+    let roll = DiceRoll {
+        request: DiceRollRequest {
+            label: "search_route check".to_owned(),
+            dice: vec![DiceGroup {
+                count: 2,
+                sides: 20,
+            }],
+            modifier: 1,
+            mode: RollMode::Advantage,
+            drop_lowest: 1,
+            drop_highest: 0,
+            d20_floor: None,
+        },
+        dice: vec![
+            RolledDie {
+                sides: 20,
+                value: 16,
+                kept: true,
+            },
+            RolledDie {
+                sides: 20,
+                value: 4,
+                kept: false,
+            },
+        ],
+        total: 17,
+    };
+    let mut state = GameState::new(destination.clone());
+    let mut world = WorldState::new(
+        campaign.world.locations[0].id.clone(),
+        campaign.world.locations[0].can_rest,
+        Vec::new(),
+    );
+    world.clock.total_minutes = 15;
+    state.world = Some(world);
+    state.event_log = vec![
+        GameEvent::SceneChoiceResolved {
+            choice_id: "search_route".to_owned(),
+        },
+        GameEvent::DiceRolled {
+            roll: Box::new(roll.clone()),
+        },
+        GameEvent::AbilityCheckRolled {
+            ability: Ability::Intelligence,
+            dc: 12,
+            roll: 16,
+            modifier: 1,
+            total: 17,
+            success: true,
+            dice: Some(Box::new(roll)),
+        },
+        GameEvent::SceneEntered {
+            from: entry_scene,
+            to: destination,
+        },
+    ];
+    let mut character = CharacterAggregate::new(
+        campaign.ruleset.manifest.id.clone(),
+        campaign.ruleset.fingerprint.clone(),
+    );
+    character.features.insert(id("ww.feature.feat.keen-mind"));
+    state.character = Some(character);
+
+    let engine = GameEngine::new_with_crafting_rules(
+        state,
+        42,
+        campaign
+            .ruleset
+            .inventory_rules()
+            .expect("the campaign inventory rules load"),
+        campaign.ruleset.catalog.clone(),
+        campaign.loot_rules().expect("the campaign loot rules load"),
+        MagicRules::default(),
+        campaign
+            .crafting_rules()
+            .expect("the campaign crafting rules load"),
+    );
+    let app = App {
+        engine,
+        campaign: Some(campaign),
+        journal_tab: JournalTab::Memories,
+        ..App::default()
+    };
+
+    let journal = memory_journal(&app);
+    assert!(
+        journal.contains(
+            "Scene check · Search for another route. [Day 1 00:15]\nIntelligence: 16 +1 = 17 vs DC 12 · success"
+        ),
+        "{journal}"
+    );
+    let screen = rendered_journal_text(&app);
+    assert!(screen.contains("Search for another route."), "{screen}");
+    assert!(screen.contains("Intelligence: 16 +1 = 17"), "{screen}");
+}

@@ -1,5 +1,6 @@
 //! Reconstructs recent player knowledge from the saved event timeline.
 
+mod checks;
 mod hunting;
 mod inspections;
 mod invitations;
@@ -12,7 +13,8 @@ use super::{
     AuraMemory, CipherMemory, ClassMemory, ContentId, DisguiseInspectionMemory, ExamMemory,
     HeardRumorMemory, HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory,
     QuestMemory, RecentMemories, RecipeMemory, ResidenceInvitationMemory, RulesetCatalog,
-    SceneMemory, TestimonyMemory, TrackStudyMemory, TravelEventMemory, scene_recall_days,
+    SceneCheckMemory, SceneMemory, TestimonyMemory, TrackStudyMemory, TravelEventMemory,
+    scene_recall_days,
 };
 use crate::{GameEvent, GameState, WorldClock};
 
@@ -37,6 +39,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         hunted_tracking: trace.hunted_tracking,
         residence_invitations: trace.residence_invitations,
         disguise_inspections: trace.disguise_inspections,
+        scene_checks: trace.scene_checks,
     })
 }
 
@@ -101,6 +104,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         residence_invitation_ids: BTreeSet::new(),
         disguise_inspections: Vec::new(),
         disguise_inspection_ids: BTreeSet::new(),
+        scene_checks: Vec::new(),
+        scene_check_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -146,6 +151,8 @@ pub(super) struct MemoryTrace {
     residence_invitation_ids: BTreeSet<ContentId>,
     disguise_inspections: Vec<DisguiseInspectionMemory>,
     disguise_inspection_ids: BTreeSet<(ContentId, ContentId)>,
+    scene_checks: Vec<SceneCheckMemory>,
+    scene_check_ids: BTreeSet<(ContentId, String)>,
 }
 
 impl MemoryTrace {
@@ -227,6 +234,7 @@ impl MemoryTrace {
                     roll,
                     *recognized,
                 ),
+                GameEvent::AbilityCheckRolled { .. } => self.record_scene_check(events, index),
                 GameEvent::MagicItemIdentified {
                     item, definition, ..
                 } => {

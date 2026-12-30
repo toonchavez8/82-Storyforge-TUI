@@ -493,3 +493,17 @@ the event, and `memories/world.rs` formats the saved result for the journal.
 This keeps event-derived recall in core and presentation in the TUI. The
 event's exact DC and roll remain the source of truth; no persistent state or
 save schema changed.
+
+## Active scene-check memory module — 2026-12-30
+
+Added `memory/trace/checks.rs` for reconstructing the latest active check per
+authored scene choice. The event-walk coordinator routes `AbilityCheckRolled`
+events and the core public memory type remains in `memory.rs`. The TUI's
+`memories/world.rs` resolves the authored choice label and formats the saved
+result. Passive checks and check events without a linked scene choice are not
+recorded. Event history remains authoritative, with no serialized state or
+save-schema change. The line-oriented terminal transcript exercises the
+authored Arrival check and resumes into Memories; the interactive route remains
+available in the Phase 5.3 tasklist. The full all-feature suite passes with
+2,043 tests and three ignored, including all 108 terminal transcripts, and
+strict Clippy passes.

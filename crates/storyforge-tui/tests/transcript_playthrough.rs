@@ -1135,6 +1135,53 @@ fn academy_keen_mind_recalls_inspected_auras_after_concentration_ends() {
 }
 
 #[test]
+fn academy_keen_mind_recalls_scene_checks_after_resume() {
+    let temporary = TestDirectory::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
+    let pack = temporary.0.join("pack");
+    let settings = temporary.0.join("settings.ron");
+    copy_pack(&root.join("campaigns/academy-demo"), &pack);
+    let fixture =
+        include_str!("../../../scripts/fixtures/academy-revelio-cipher.ron").replace("\r\n", "\n");
+    assert_eq!(fixture.matches("                features: [").count(), 1);
+    let save = fixture.replacen(
+        "                features: [",
+        "                features: [\n                    \"ww.feature.feat.keen-mind\",",
+        1,
+    );
+    fs::write(pack.join(".storyforge-save.ron"), save).unwrap();
+
+    let arrival = transcript_stdout(&run_transcript(&pack, &settings, ":quit\n"));
+    let search = action_number(&arrival, "Search for another route.");
+    let check = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!("{search}\n:quit\n"),
+    ));
+    assert!(check.contains("AbilityCheckRolled"), "{check}");
+
+    let memories = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(
+        memories.contains("Scene check · Search for another route."),
+        "{memories}"
+    );
+    assert!(memories.contains("vs DC 12"), "{memories}");
+    let resumed = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        ":keys l ddddddd\n:quit\n",
+    ));
+    assert!(
+        resumed.contains("Scene check · Search for another route."),
+        "{resumed}"
+    );
+}
+
+#[test]
 fn academy_keen_mind_recalls_only_visible_observations_after_resume() {
     let temporary = TestDirectory::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");

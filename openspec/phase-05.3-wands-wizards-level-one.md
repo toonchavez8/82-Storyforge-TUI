@@ -1378,3 +1378,27 @@ The level-18 Transfiguration feature advances natural age at one tenth of the
 campaign clock's rate. Fractional aging time survives a save and resume.
 Age immunity takes precedence. The Stone, Elixir, and general natural-cause
 mortality require additional rules.
+
+## Keen Mind active scene-check recall - 2026-12-30
+
+Memories reconstructs the newest active check result for each authored scene
+choice from its `SceneChoiceResolved` and `AbilityCheckRolled` events. The
+entry retains the ability, selected d20, modifier, DC, total, outcome, optional
+dice record, and event-time clock value. Passive checks, unlinked check events,
+and opposed stealth checks with a separate outcome event are omitted. The
+existing Keen Mind feature and recall window apply. No save fields or migration
+are needed because the event log is authoritative.
+
+Core coverage checks latest-per-choice selection, multiple choices, passive,
+unlinked, and opposed-stealth omission, expiry, feature gating, and serialized
+event-log recovery.
+The TUI journal test checks the authored choice label and exact check details
+in a TestBackend rendering. An Academy terminal transcript plays the Arrival
+check, exits, resumes, and verifies the Memories entry. An isolated interactive
+Arrival route remains documented in the Phase 5.3 tasklist.
+
+Formatting, locked workspace check, strict Clippy, and the full all-feature
+workspace suite pass: 2,043 passed, three ignored, including 637 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and W&W validation report
+zero diagnostics, and Academy doctor reports `ok`. The implementation uses the
+existing event log and adds no save field or migration.

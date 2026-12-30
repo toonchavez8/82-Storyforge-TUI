@@ -210,6 +210,31 @@ pub struct DisguiseInspectionMemory {
     pub inspected_at: WorldClock,
 }
 
+/// The latest active scene check result for an authored choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneCheckMemory {
+    /// Scene containing the choice that called for the check.
+    pub scene: ContentId,
+    /// Authored choice identifier within that scene.
+    pub choice_id: String,
+    /// Ability used by the check.
+    pub ability: crate::Ability,
+    /// Difficulty class used by the check.
+    pub dc: u8,
+    /// Selected d20 face retained by the event.
+    pub roll: u8,
+    /// Modifier applied to the selected d20 face.
+    pub modifier: i8,
+    /// Final check total recorded by the event.
+    pub total: i16,
+    /// Whether the check met its difficulty class.
+    pub success: bool,
+    /// Full roll when it is present in the event log.
+    pub dice: Option<crate::DiceRoll>,
+    /// Time the choice's check resolved.
+    pub completed_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -247,6 +272,8 @@ pub struct RecentMemories {
     pub residence_invitations: Vec<ResidenceInvitationMemory>,
     /// Latest observer results for each inspected disguise, newest first.
     pub disguise_inspections: Vec<DisguiseInspectionMemory>,
+    /// Latest active check result for each authored scene choice, newest first.
+    pub scene_checks: Vec<SceneCheckMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.
@@ -1355,6 +1382,182 @@ mod tests {
                 .disguise_inspections
                 .is_empty()
         );
+    }
+
+    fn scene_check_events(
+        choice_id: &str,
+        ability: crate::Ability,
+        roll_value: u8,
+        modifier: i8,
+        dc: u8,
+        success: bool,
+    ) -> Vec<GameEvent> {
+        let total = i16::from(roll_value) + i16::from(modifier);
+        let roll = crate::DiceRoll {
+            request: crate::DiceRollRequest {
+                label: "Scene check".to_owned(),
+                dice: vec![crate::DiceGroup {
+                    count: 1,
+                    sides: 20,
+                }],
+                modifier: i16::from(modifier),
+                mode: crate::RollMode::Normal,
+                drop_lowest: 0,
+                drop_highest: 0,
+                d20_floor: None,
+            },
+            dice: vec![crate::RolledDie {
+                sides: 20,
+                value: roll_value,
+                kept: true,
+            }],
+            total,
+        };
+        vec![
+            GameEvent::SceneChoiceResolved {
+                choice_id: choice_id.to_owned(),
+            },
+            GameEvent::DiceRolled {
+                roll: Box::new(roll.clone()),
+            },
+            GameEvent::AbilityCheckRolled {
+                ability,
+                dc,
+                roll: roll_value,
+                modifier,
+                total,
+                success,
+                dice: Some(Box::new(roll)),
+            },
+        ]
+    }
+
+    fn active_scene_check_history(state: &mut GameState) {
+        state.world.as_mut().unwrap().clock.total_minutes = 15;
+        state.event_log = vec![GameEvent::AbilityCheckRolled {
+            ability: crate::Ability::Strength,
+            dc: 10,
+            roll: 15,
+            modifier: 0,
+            total: 15,
+            success: true,
+            dice: None,
+        }];
+        state.event_log.extend([
+            GameEvent::SceneChoiceResolved {
+                choice_id: "legacy_check".to_owned(),
+            },
+            GameEvent::AbilityCheckRolled {
+                ability: crate::Ability::Charisma,
+                dc: 10,
+                roll: 9,
+                modifier: 2,
+                total: 11,
+                success: true,
+                dice: None,
+            },
+        ]);
+        state.event_log.extend(scene_check_events(
+            "search_route",
+            crate::Ability::Intelligence,
+            7,
+            1,
+            12,
+            false,
+        ));
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 10 });
+        state.event_log.extend(scene_check_events(
+            "search_route",
+            crate::Ability::Intelligence,
+            16,
+            1,
+            12,
+            true,
+        ));
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 5 });
+        state.event_log.extend(scene_check_events(
+            "follow_bell",
+            crate::Ability::Wisdom,
+            8,
+            -1,
+            12,
+            false,
+        ));
+        state
+            .event_log
+            .push(GameEvent::PassiveAbilityCheckResolved(crate::CheckResult {
+                ability: crate::Ability::Wisdom,
+                dc: 12,
+                roll: 10,
+                modifier: 2,
+                total: 12,
+                success: true,
+                dice: None,
+            }));
+        state.event_log.extend([
+            GameEvent::SceneChoiceResolved {
+                choice_id: "stealth_opening".to_owned(),
+            },
+            GameEvent::AbilityCheckRolled {
+                ability: crate::Ability::Dexterity,
+                dc: 12,
+                roll: 15,
+                modifier: -2,
+                total: 13,
+                success: true,
+                dice: None,
+            },
+            GameEvent::StealthOpeningResolved {
+                approach_total: 13,
+                detection_total: 12,
+                outcome: crate::StealthOpeningOutcome::Partial,
+            },
+        ]);
+    }
+
+    #[test]
+    fn recall_keeps_the_latest_active_check_per_scene_choice() {
+        let (mut state, catalog) = fixture();
+        active_scene_check_history(&mut state);
+
+        let memories = recent_memories(&state, &catalog).scene_checks;
+        assert_eq!(memories.len(), 3);
+        assert_eq!(memories[0].choice_id, "follow_bell");
+        assert_eq!(memories[0].ability, crate::Ability::Wisdom);
+        assert_eq!(memories[0].roll, 8);
+        assert_eq!(memories[0].modifier, -1);
+        assert_eq!(memories[0].total, 7);
+        assert!(!memories[0].success);
+        assert_eq!(memories[0].completed_at.total_minutes, 15);
+        assert_eq!(memories[1].choice_id, "search_route");
+        assert_eq!(memories[1].roll, 16);
+        assert_eq!(memories[1].total, 17);
+        assert!(memories[1].success);
+        assert_eq!(memories[1].completed_at.total_minutes, 10);
+        assert!(memories[1].dice.is_some());
+        assert_eq!(memories[2].choice_id, "legacy_check");
+        assert_eq!(memories[2].dice, None);
+
+        let restored: GameState = ron::from_str(&ron::to_string(&state).unwrap()).unwrap();
+        assert_eq!(recent_memories(&restored, &catalog).scene_checks, memories);
+
+        let mut without_recall = state.clone();
+        without_recall.character.as_mut().unwrap().features.clear();
+        assert!(
+            recent_memories(&without_recall, &catalog)
+                .scene_checks
+                .is_empty()
+        );
+
+        state.world.as_mut().unwrap().clock.total_minutes += 43_201;
+        state
+            .event_log
+            .push(GameEvent::ClockAdvanced { minutes: 43_201 });
+        assert!(recent_memories(&state, &catalog).scene_checks.is_empty());
     }
 
     #[test]

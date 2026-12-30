@@ -9,8 +9,8 @@ use self::character::{
 };
 use self::world::{
     class_memory_entry, disguise_inspection_memory_entry, hunted_tracking_memory_entry,
-    observation_memory_entry, residence_invitation_memory_entry, scene_memory_entry,
-    track_study_memory_entry, travel_memory_entry,
+    observation_memory_entry, residence_invitation_memory_entry, scene_check_memory_entry,
+    scene_memory_entry, track_study_memory_entry, travel_memory_entry,
 };
 use super::{App, auras, reports};
 use storyforge_core::RecentMemories;
@@ -130,5 +130,11 @@ fn append_world_memories(entries: &mut Vec<(u64, String)>, app: &App, memories: 
             .disguise_inspections
             .iter()
             .map(disguise_inspection_memory_entry),
+    );
+    entries.extend(
+        memories
+            .scene_checks
+            .iter()
+            .filter_map(|memory| scene_check_memory_entry(app, memory)),
     );
 }

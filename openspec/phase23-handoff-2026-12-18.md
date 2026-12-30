@@ -1390,3 +1390,24 @@ the full all-feature workspace suite pass (2,040 passed, three ignored; 636
 TUI unit tests and 107 terminal transcripts). Strict Academy and isolated
 playtest validation report zero diagnostics, strict W&W ruleset validation
 passes, and Academy doctor reports `ok`.
+
+## Phase 5.3 Keen Mind active scene-check recall — 2026-12-30
+
+The Memories journal now reconstructs the latest ordinary active check per
+authored scene choice from the saved event timeline. It retains the ability,
+selected d20, modifier, DC, total, outcome, optional dice record, and event-time
+clock value. Passive checks, unlinked check events, and opposed stealth checks
+with a separate outcome event stay out of this generic entry. No save field or
+migration changed.
+
+Core coverage checks latest-per-choice selection, repeated attempts, multiple
+choices, omission cases, expiry, feature gating, and event-log serialization.
+The TUI TestBackend checks the choice label and check details. An Academy
+terminal transcript performs the Arrival check, exits, resumes, and opens
+Memories. `cargo fmt --all --check`, locked workspace check, strict Clippy, and
+the full all-feature workspace suite pass (2,043 passed, three ignored; 637 TUI
+unit tests and 108 terminal transcripts). Strict Academy `0.1.228` and
+standalone W&W `1.4-storyforge.229` validation report zero warnings and errors;
+Academy doctor reports `ok`. The interactive route remains documented but was
+not run. No external D&D rules material was used; edition-specific work waits
+for the user's source material.

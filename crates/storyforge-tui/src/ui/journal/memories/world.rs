@@ -87,6 +87,37 @@ pub(super) fn disguise_inspection_memory_entry(
     )
 }
 
+pub(super) fn scene_check_memory_entry(
+    app: &App,
+    memory: &storyforge_core::SceneCheckMemory,
+) -> Option<(u64, String)> {
+    let campaign = app.campaign.as_ref()?;
+    let scene = campaign.scene(&memory.scene)?;
+    if app.settings.preference(&scene.content_tags) == crate::accessibility::ContentPreference::Skip
+        && scene.skip_choice.is_some()
+    {
+        return None;
+    }
+    let choice = scene
+        .choices
+        .iter()
+        .find(|choice| choice.id == memory.choice_id)
+        .map_or(memory.choice_id.as_str(), |choice| choice.label.as_str());
+    let outcome = if memory.success { "success" } else { "failure" };
+    Some((
+        memory.completed_at.total_minutes,
+        format!(
+            "Scene check · {choice} [{}]\n{:?}: {} {:+} = {} vs DC {} · {outcome}",
+            memory.completed_at.display(),
+            memory.ability,
+            memory.roll,
+            memory.modifier,
+            memory.total,
+            memory.dc
+        ),
+    ))
+}
+
 pub(super) fn observation_memory_entry(
     app: &App,
     memory: &storyforge_core::ObservationMemory,
