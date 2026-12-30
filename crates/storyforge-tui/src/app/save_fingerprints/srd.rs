@@ -414,8 +414,8 @@ pub(crate) const SRD_2024: [(&str, &str); 58] = [
 // Standalone .1.57 was published after the embedded Wizard .1.53 release.
 // Retain it as an exact standalone predecessor without inventing a campaign
 // release that paired with that standalone-only catalog.
-const SRD_2024_STANDALONE_PREVIOUS_RULESETS: [(&str, &str); 64] = {
-    let mut history = [("", ""); 64];
+const SRD_2024_STANDALONE_PREVIOUS_RULESETS: [(&str, &str); 65] = {
+    let mut history = [("", ""); 65];
     let mut index = 0;
     while index < SRD_2024.len() {
         history[index] = SRD_2024[index];
@@ -445,11 +445,19 @@ const SRD_2024_STANDALONE_PREVIOUS_RULESETS: [(&str, &str); 64] = {
         "0.1.62",
         "b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42",
     );
+    history[64] = (
+        "0.1.63",
+        "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86",
+    );
     history
 };
 
 pub(crate) const SRD_2024_WIZARD_CAMPAIGN: &str =
+    "33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60";
+pub(crate) const SRD_2024_WIZARD_PREVIOUS_029_CAMPAIGN: &str =
     "a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca";
+const SRD_2024_WIZARD_PREVIOUS_029_RULESET: &str =
+    "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe";
 pub(crate) const SRD_2024_WIZARD_PREVIOUS_028_CAMPAIGN: &str =
     "a2ca6a57d39944a774104a59add2bd144ab1613d08c0ab1d2cc4c6db5cf0412c";
 const SRD_2024_WIZARD_PREVIOUS_028_RULESET: &str =
@@ -512,7 +520,11 @@ pub(crate) const SRD_2024_WIZARD_PREVIOUS_CAMPAIGN: &str =
     "56493c3e4009ac860cf8e68e87a45d93548169567fd1af7b815604375fedcc55";
 const SRD_2024_WIZARD_PREVIOUS_013_CAMPAIGN: &str =
     "27d5fafb8bcddb974bc69cd4a2a79f0e804d012c7f006fdc55628d5263112770";
-const SRD_2024_WIZARD_RECENT_PREVIOUS_CAMPAIGNS: [(&str, &str); 15] = [
+const SRD_2024_WIZARD_RECENT_PREVIOUS_CAMPAIGNS: [(&str, &str); 16] = [
+    (
+        SRD_2024_WIZARD_PREVIOUS_029_RULESET,
+        SRD_2024_WIZARD_PREVIOUS_029_CAMPAIGN,
+    ),
     (
         SRD_2024_WIZARD_PREVIOUS_028_RULESET,
         SRD_2024_WIZARD_PREVIOUS_028_CAMPAIGN,
@@ -756,9 +768,9 @@ const SRD_2024_WIZARD_PREVIOUS_CAMPAIGNS: [&str; 45] = [
 ];
 
 // Preserve the shared SRD history through .43 and append exact embedded
-// releases .44 through .55. Later standalone-only versions were not embedded.
-const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 60] = {
-    let mut history = [("", ""); 60];
+// releases .44 through .59. Later standalone-only versions were not embedded.
+const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 61] = {
+    let mut history = [("", ""); 61];
     let mut index = 0;
     while index < 45 {
         history[index] = SRD_2024[index];
@@ -793,6 +805,10 @@ const SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS: [(&str, &str); 60] = {
     history[59] = (
         "0.1.58",
         "fb8591188c6037582272a79e0e057e9be5431fbce5aba15b2b136e1135fd2a83",
+    );
+    history[60] = (
+        "0.1.59",
+        "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe",
     );
     history
 };
@@ -928,6 +944,12 @@ pub(crate) fn previous_srd_fingerprints(
         && ruleset.manifest.version == "0.1.59"
         && ruleset.fingerprint == "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe"
     {
+        return Some(&SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS[..60]);
+    }
+    if id == "storyforge.dnd5e-2024-srd"
+        && ruleset.manifest.version == "0.1.60"
+        && ruleset.fingerprint == "3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57"
+    {
         return Some(&SRD_2024_WIZARD_EMBEDDED_PREVIOUS_RULESETS);
     }
     let (previous, current_version, current_fingerprint): (SrdFingerprints, &str, &str) = match id {
@@ -938,8 +960,8 @@ pub(crate) fn previous_srd_fingerprints(
         ),
         "storyforge.dnd5e-2024-srd" => (
             &SRD_2024_STANDALONE_PREVIOUS_RULESETS,
-            "0.1.63",
-            "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86",
+            "0.1.64",
+            "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1",
         ),
         _ => return None,
     };

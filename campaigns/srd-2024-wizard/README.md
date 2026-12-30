@@ -330,8 +330,9 @@ exchange during the same rest. Backspace clears staged exchanges. Finish with
 r and check the spellbook after resume. The line-oriented terminal also lists
 these actions when run with `--transcript`.
 
-The fixture exercises the feature directly. The current bundled spell catalog
-does not yet supply enough spells for natural progression to level 18.
+The fixture exercises the feature directly. The bundled Wizard spell catalog
+has 41 spells eligible for level 18, which is enough for its 40 known spells;
+it remains three choices short of the level-20 total of 44.
 
 ## Signature Spells playtest
 
@@ -353,8 +354,8 @@ target point. A short rest with R restores that spell's free cast. A long rest
 with r also restores it. Each spell has its own use. Quit and relaunch the
 same pack to check that both spells remain prepared.
 
-The fixture exercises the feature directly. The bundled spell catalog still
-needs additional spells for natural progression to level 20.
+The fixture exercises the feature directly. The bundled spell catalog remains
+three eligible choices short of natural progression to level 20.
 
 ## Dispel Magic playtest
 
@@ -404,7 +405,11 @@ cargo run -p storyforge-tui -- play --pack target/2024-wizard-circle-of-death-pl
 ~~~
 
 The script also accepts `ChillTouch`, `Disintegrate`, `FingerOfDeath`,
-`Sunbeam`, `GreaterInvisibility`, `BlindnessDeafness`, and `HideousLaughter`.
+`Sunbeam`, `GreaterInvisibility`, `BlindnessDeafness`, `HideousLaughter`, and
+`DisguiseSelf`. For Disguise Self, cast on yourself, press `L` in the story
+view, and describe the appearance; the description and condition persist on
+resume. Authored observers can investigate against the saved spell DC. The
+source's touch and physical inspection interaction is not modeled.
 In the practice duel, open the spellbook with `p`, select the named spell,
 press `z`, then confirm the cast and target. The isolated opponent has high
 Hit Points, a reliable failed save, and no effective attack. Chill Touch starts
@@ -423,6 +428,8 @@ follows the
 [SRD 5.2.1 spell entry (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
 Hideous Laughter follows the [Wizard spell list, page 80](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [spell entry, page 140](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=140).
+Disguise Self follows the [Wizard spell list, page 80](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [spell entry, page 124](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
 
 Chill Touch uses the current spell-attack effect in the duel. Melee-specific
 attack interactions and preventing Hit Point recovery are not modeled.
@@ -432,7 +439,7 @@ spent slot after resume. This route demonstrates the level-thirteen choices
 and individual casts. Blindness/Deafness resumes with 9 rounds of Blinded
 remaining after the Echo's repeat save. Hideous Laughter failed the Echo's
 Wisdom save and end-of-turn repeat save, spent a first-level slot, and resumed
-in round 2 at 15 feet with the condition active. The grant has 35 leveled
-spells; the level-eighteen and level-twenty natural progression playthrough
-remains open because it is five and nine choices short of the 40 and 44
-required by those progression rows.
+in round 2 at 15 feet with the condition active. The grant now has 41 leveled
+spells. Tier eligibility at levels 12–17 is 34, 35, 35, 38, 38, and 41. Level
+18 has enough choices for its 40 known spells; level 20 remains three choices
+short of its 44-spell progression row.

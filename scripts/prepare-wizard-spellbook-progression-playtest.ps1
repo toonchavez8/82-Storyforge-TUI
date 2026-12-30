@@ -12,7 +12,8 @@ param(
         "PowerWordKill",
         "Web",
         "Foresight",
-        "MindBlank"
+        "MindBlank",
+        "DisguiseSelf"
     )]
     [string]$Spell = "FingerOfDeath",
     [ValidateRange(1, 10000)]
@@ -38,6 +39,7 @@ $spellId = switch ($Spell) {
     "Web" { "srd2024.spell.web" }
     "Foresight" { "srd2024.spell.foresight" }
     "MindBlank" { "srd2024.spell.mind-blank" }
+    "DisguiseSelf" { "srd2024.spell.disguise-self" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"

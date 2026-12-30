@@ -57,6 +57,12 @@ the threshold it kills the primary duel opponent; above it, the opponent takes
 player death, so this spell's instant-death effect currently supports the
 primary duel opponent only. Page 81 lists the spell for Wizards.
 
+Disguise Self on page 124 is a one-hour, self-only illusion that changes the
+appearance of the caster and carried belongings. The rules data records its
+height and weight changes and preserved limb arrangement. Authored scene
+observers can use Investigation against the spell DC; physical inspection and
+touch are not modeled. Page 80 lists the spell for Wizards.
+
 Mind Blank on page 149 models 24-hour immunity to Psychic damage and the
 Charmed condition. The engine does not resolve mental detection, emotion or
 thought reading, remote observation, or control protections. Page 81 lists the

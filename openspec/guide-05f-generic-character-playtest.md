@@ -612,3 +612,32 @@ cargo test -p storyforge-tui srd_2024_mind_blank --locked
 
 Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
 and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).
+
+## 2024 Wizard Disguise Self terminal route (2026-12-30)
+
+Prepare an isolated level-fifteen Wizard fixture with Disguise Self prepared:
+
+```powershell
+./scripts/prepare-wizard-spellbook-progression-playtest.ps1 -Spell DisguiseSelf -Destination target/2024-wizard-disguise-self
+cargo run --locked -p storyforge-tui -- validate --pack target/2024-wizard-disguise-self --strict
+cargo run --locked -p storyforge-tui -- doctor --pack target/2024-wizard-disguise-self
+cargo run --locked -p storyforge-tui -- play --pack target/2024-wizard-disguise-self --transcript
+```
+
+Open the spellbook with `:keys p`, choose Disguise Self, then cast with
+`:keys z Enter`. Confirm the self-targeted condition is active and the
+first-level slot is spent. Close the spellbook with `:keys Esc`, open the
+appearance screen with `:keys L`, choose the condition, and enter edit mode.
+Type a description with `:type A silver-haired academy archivist`, then press
+Enter to save it. Quit with `:quit`, reopen the same fixture, and confirm
+the description resumes with the active condition. Authored scene observers can
+Study the illusion against the saved spell DC. The source's touch and physical
+inspection interaction is not represented.
+
+```powershell
+cargo test -p storyforge-content disguise_self_is_a_granted_level_one_wizard_spell_with_describable_illusion --locked
+cargo test -p storyforge-tui disguise_self_casts_edits_appearance_and_resumes --locked
+```
+
+Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).

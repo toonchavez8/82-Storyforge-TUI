@@ -1313,3 +1313,41 @@ through level 20 remains open.
 
 Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
 and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).
+
+## 2024 Wizard Disguise Self — 2026-12-30
+
+- [x] Add the source-backed level-one Illusion to both 2024 SRD catalogs, the
+  Wizard grant, the starting spellbook choices, and the level-one Spell Mastery
+  choices. Its self condition lasts 600 rounds and supports a described
+  appearance plus authored Investigation checks against the saved spell DC.
+- [x] Document the source-backed apparent height, weight, and carried-gear
+  appearance. Physical inspection and touch remain unsupported.
+- [x] Add cross-pack validation for the spell, duration, target, grant, initial
+  choice, Spell Mastery option, and appearance condition tags.
+- [x] Add terminal cast, appearance edit, save, and resume coverage. The
+  isolated playthrough spent a first-level slot, advanced to round two with 599
+  rounds remaining, saved “A silver-haired academy archivist”, and showed that
+  description after reopening the same fixture.
+- [x] Advance standalone `.1.63` to `.1.64`, embedded `.1.59` to `.1.60`, and
+  campaign `.1.29` to `.1.30` with exact fingerprint predecessors. Save schema
+  12 is unchanged. Current fingerprints are standalone
+  `b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1`, embedded
+  `3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57`, and
+  campaign `33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60`.
+  The exact predecessor fingerprints are standalone
+  `63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86`, embedded
+  `621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe`, and
+  campaign `a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca`.
+- [x] Finish `cargo fmt --all`, locked workspace check, strict all-target and
+  all-feature Clippy, and the full all-feature workspace suite. The TUI suite
+  passes 621 tests with one ignored; all 107 terminal transcripts pass,
+  including the Windows accessibility snapshot. Strict validation reports zero
+  diagnostics for all 12 campaigns and all three rulesets; Academy and Wizard
+  doctor report `ok`.
+
+The grant now has five cantrips and 41 leveled spells. Tier-eligible totals at
+levels 12–17 are 34, 35, 35, 38, 38, and 41. The level-18 row has enough choices
+for its 40 spells known; level 20 remains three eligible choices short.
+
+Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).

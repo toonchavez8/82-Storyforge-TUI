@@ -284,7 +284,7 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
 
         assert_eq!(cantrips, 5);
-        assert_eq!(leveled, 40);
+        assert_eq!(leveled, 41);
         assert_eq!(level_ten.cantrips_known, 5);
         assert_eq!(level_twelve.spells_known, 28);
         assert_eq!(max_level(level_twelve), 6);
@@ -314,14 +314,86 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
                 .filter(|spell| spell.level > 0 && spell.level <= level)
                 .count()
         };
-        assert_eq!(eligible_through(max_level(level_twelve)), 33);
-        assert_eq!(eligible_through(max_level(level_thirteen)), 34);
-        assert_eq!(eligible_through(max_level(level_fourteen)), 34);
-        assert_eq!(eligible_through(max_level(level_fifteen)), 37);
-        assert_eq!(eligible_through(max_level(level_sixteen)), 37);
-        assert_eq!(eligible_through(max_level(level_seventeen)), 40);
-        assert_eq!(eligible_through(max_level(level_eighteen)), 40);
-        assert_eq!(eligible_through(max_level(level_twenty)), 40);
+        assert_eq!(eligible_through(max_level(level_twelve)), 34);
+        assert_eq!(eligible_through(max_level(level_thirteen)), 35);
+        assert_eq!(eligible_through(max_level(level_fourteen)), 35);
+        assert_eq!(eligible_through(max_level(level_fifteen)), 38);
+        assert_eq!(eligible_through(max_level(level_sixteen)), 38);
+        assert_eq!(eligible_through(max_level(level_seventeen)), 41);
+        assert_eq!(eligible_through(max_level(level_eighteen)), 41);
+        assert_eq!(eligible_through(max_level(level_twenty)), 41);
+    }
+}
+
+#[test]
+fn disguise_self_is_a_granted_level_one_wizard_spell_with_describable_illusion() {
+    for path in PACKS {
+        let catalog = load_pack(path);
+        let spell = catalog
+            .spells
+            .iter()
+            .find(|spell| spell.id.as_str() == "srd2024.spell.disguise-self")
+            .expect("Disguise Self is present in both catalogs");
+
+        assert_eq!(spell.level, 1);
+        assert_eq!(spell.school, "Illusion");
+        assert_eq!(spell.casting.targets, SpellTargets::SelfOnly);
+        assert!(matches!(
+            spell.effects.as_slice(),
+            [SpellEffect::ApplyCondition {
+                condition,
+                rounds: 600,
+                ends_on_save: None,
+                ..
+            }] if condition.as_str() == "srd2024.condition.disguise-self"
+        ));
+
+        let condition = catalog
+            .conditions
+            .iter()
+            .find(|condition| condition.id.as_str() == "srd2024.condition.disguise-self")
+            .expect("Disguise Self's appearance condition is present");
+        assert!(
+            condition
+                .tags
+                .contains(&storyforge_core::ConditionTag::DescribableAppearance)
+        );
+        assert!(
+            condition
+                .tags
+                .contains(&storyforge_core::ConditionTag::InspectableDisguise)
+        );
+
+        let wizard = catalog
+            .magic_profiles
+            .iter()
+            .find(|profile| profile.class_id.as_str() == "srd2024.class.wizard")
+            .expect("the Wizard profile exists");
+        assert!(
+            wizard.spell_grants.iter().any(|grant| {
+                grant.source == wizard.class_id && grant.spells.contains(&spell.id)
+            })
+        );
+        let spellbook = catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id.as_str() == "srd2024.category.spellbook")
+            .expect("the initial spellbook choice exists");
+        assert!(spellbook.options.iter().any(|option| {
+            catalog.options.iter().any(|definition| {
+                definition.id == *option
+                    && definition.effects.iter().any(|effect| {
+                        matches!(effect, storyforge_core::AtomicEffect::LearnSpell(id)
+                            if id == &spell.id)
+                    })
+            })
+        }));
+        let mastery = catalog
+            .creation_categories
+            .iter()
+            .find(|category| category.id.as_str() == "srd2024.category.mastery-1")
+            .expect("the level-one Spell Mastery choice exists");
+        assert!(mastery.options.contains(&spell.id));
     }
 }
 

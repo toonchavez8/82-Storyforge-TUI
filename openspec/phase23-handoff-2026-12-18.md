@@ -1179,3 +1179,36 @@ transcripts pass.
 Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
 and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).
 Source: [SRD 5.2.1 Power Word Kill (page 153)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=153).
+
+## Phase 5.2 Wizard Disguise Self — 2026-12-30
+
+The 2024 Wizard catalogs add source-backed Disguise Self as a level-one
+Illusion. The spell applies its one-hour self condition and supports a player
+description through the existing terminal appearance editor. Authored scene
+observers can investigate against the captured spell DC; physical inspection
+and touch remain outside the current model. Starting spellbook choices and
+level-one Spell Mastery now include it.
+
+Standalone `.1.64`, embedded `.1.60`, and campaign `.1.30` accept exact `.1.63`,
+`.1.59`, and `.1.29` saves. Current fingerprints are standalone
+`b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1`, embedded
+`3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57`, and
+campaign `33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60`.
+Save schema 12 is unchanged. The Wizard grant now has 41 leveled spells. The
+level-18 pool has 41 choices for 40 known spells; level 20 remains three
+choices short.
+
+Cross-pack content validation and focused terminal cast/edit/save/resume tests
+pass. Strict fixture validation reports zero diagnostics and doctor reports
+`ok`. The isolated transcript spent the first-level slot, reached round two
+with 599 rounds remaining, and showed “A silver-haired academy archivist” after
+resuming. The current code also strips carriage returns before accessibility
+snapshot comparison; `accessibility_layout_snapshots` passes on this Windows
+checkout. `cargo fmt --all`, locked workspace check, strict all-target and
+all-feature Clippy, and the full all-feature workspace suite pass. The TUI
+suite has 621 passing tests and one ignored test; all 107 terminal transcripts
+pass. Strict validation reports zero diagnostics for all 12 campaigns and all
+three rulesets; Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).

@@ -13,15 +13,15 @@ use super::super::{App, CampaignLaunchMode, campaign_engine, load_campaign};
 const SPELL_ID: &str = "srd2024.spell.power-word-kill";
 
 #[test]
-fn mind_blank_release_registers_exact_predecessors() {
+fn current_2024_wizard_release_registers_exact_predecessors() {
     let standalone_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let standalone =
         storyforge_content::load_ruleset(&standalone_path).expect("the standalone 2024 SRD loads");
-    assert_eq!(standalone.manifest.version, "0.1.63");
+    assert_eq!(standalone.manifest.version, "0.1.64");
     assert_eq!(
         standalone.fingerprint,
-        "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86"
+        "b1a4fdfe19f9c005370b3f978e27f49812e2937e02d7e164794ba0c82fd65ab1"
     );
     let standalone_predecessor =
         super::super::previous_srd_fingerprints(standalone.manifest.id.as_str(), &standalone)
@@ -32,23 +32,23 @@ fn mind_blank_release_registers_exact_predecessors() {
     assert_eq!(
         standalone_predecessor,
         (
-            "0.1.62",
-            "b8ba0ceeb9df805209ca01e34b13ea76fb49bef76433266b2c04a096e540ca42"
+            "0.1.63",
+            "63780960f7835132d4b9a961766ea020d37a4ca9306c19875a87e8c46a990a86"
         )
     );
 
     let campaign_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/srd-2024-wizard");
     let campaign = load_campaign(&campaign_path).expect("the Wizard campaign loads");
-    assert_eq!(campaign.manifest.version, "0.1.29");
+    assert_eq!(campaign.manifest.version, "0.1.30");
     assert_eq!(
         campaign.fingerprint,
-        "a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca"
+        "33d5a90b703b34540b2a9fd96317b96f0b0142669c46d075bee2404e361e1b60"
     );
-    assert_eq!(campaign.ruleset.manifest.version, "0.1.59");
+    assert_eq!(campaign.ruleset.manifest.version, "0.1.60");
     assert_eq!(
         campaign.ruleset.fingerprint,
-        "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe"
+        "3c1bdea518cc23a9bb4ef7baaff3c042917690b70b922a364babd456d77e6a57"
     );
     let embedded_predecessor = super::super::previous_srd_fingerprints(
         campaign.ruleset.manifest.id.as_str(),
@@ -61,13 +61,13 @@ fn mind_blank_release_registers_exact_predecessors() {
     assert_eq!(
         embedded_predecessor,
         (
-            "0.1.58",
-            "fb8591188c6037582272a79e0e057e9be5431fbce5aba15b2b136e1135fd2a83"
+            "0.1.59",
+            "621747b7be55f5e4cc2ce079340353e192f45b7f5b5755ca180f3d2faa3c2fbe"
         )
     );
     assert_eq!(
         super::super::previous_srd_campaign_fingerprint(&campaign, embedded_predecessor.1,),
-        "a2ca6a57d39944a774104a59add2bd144ab1613d08c0ab1d2cc4c6db5cf0412c"
+        "a5b7c71f25231a25e79df9fbdd6651f9e0dce34d91d3a26016226bd75b1222ca"
     );
 }
 

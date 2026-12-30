@@ -4415,3 +4415,26 @@ ruleset passes strict validation; Academy and Wizard doctor report `ok`.
 
 Source: [SRD 5.2.1 Mind Blank (page 149)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=149)
 and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=81).
+
+## 2024 Wizard Disguise Self — 2026-12-30
+
+Added source-backed Disguise Self to both 2024 SRD catalogs, the Wizard spell
+grant, level-one starting spell choices, and Spell Mastery options. The one-hour
+self condition stores an editable appearance description. Authored scene
+observers can investigate against the captured spell DC; touch and physical
+inspection remain unsupported. Standalone `.1.64`, embedded `.1.60`, and
+campaign `.1.30` register exact `.1.63`, `.1.59`, and `.1.29` predecessors.
+Save schema 12 is unchanged.
+
+Focused catalog and terminal cast/edit/save/resume tests pass. The isolated
+terminal playthrough spent a first-level slot, advanced to round two with 599
+rounds remaining, and resumed with “A silver-haired academy archivist”.
+`cargo fmt --all`, `cargo check --workspace --locked`, strict all-target and
+all-feature Clippy, and `cargo test --workspace --all-features --locked` pass.
+The TUI suite has 621 passing tests and one ignored; all 107 terminal
+transcripts pass, including the Windows accessibility snapshot. Strict
+validation reports zero diagnostics for all 12 campaigns and all three
+rulesets. Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
