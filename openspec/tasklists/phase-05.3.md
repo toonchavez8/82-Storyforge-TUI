@@ -1093,7 +1093,9 @@ then Left. Quit and resume to check that the school remains visible.
   other recalled knowledge.
 - [x] Verify core serialization/resume, feature gating and expiry, the journal
   TestBackend rendering, and an Academy transcript that resumes into Memories.
-- [ ] Run the interactive Academy route from the command above.
+- [x] Run the interactive Academy route from the command above. The recorded
+  80x24 check inspected Crinus Muto at Investigation 9 vs DC 10, then resumed
+  into Memories with the same result and event time.
 
 Autonomous combatant inspections and persistent NPC knowledge remain open.
 The event timeline adds no saved fields or schema migration.
@@ -1104,7 +1106,7 @@ Clippy, and the full all-feature suite pass: 2,040 passed, three ignored,
 including 636 TUI unit tests and all 107 terminal transcripts. Strict Academy
 and playtest-copy validation report zero diagnostics; W&W ruleset validation
 and Academy doctor pass. The focused interactive inspection and Memories
-save/resume check are complete.
+save/resume check are complete, as recorded in the guide and review ledger.
 
 ## Keen Mind active scene-check recall - 2026-12-30
 
