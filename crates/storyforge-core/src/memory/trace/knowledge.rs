@@ -156,6 +156,7 @@ impl MemoryTrace {
         previous: Option<&GameEvent>,
     ) {
         match event {
+            GameEvent::CompanionWorld(event) => self.record_companion_return(event, state),
             GameEvent::CipherAccessGranted { cipher, .. }
             | GameEvent::CipherSpellCast { cipher, .. }
             | GameEvent::CipherDeciphered {

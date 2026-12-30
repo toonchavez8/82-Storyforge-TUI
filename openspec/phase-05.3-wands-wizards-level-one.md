@@ -1408,3 +1408,26 @@ workspace suite pass: 2,043 passed, three ignored, including 637 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and W&W validation report
 zero diagnostics, and Academy doctor reports `ok`. The implementation uses the
 existing event log and adds no save field or migration.
+
+## Keen Mind companion return recall — 2026-12-30
+
+Memories now reconstructs a companion return report when the player reads it
+through the Guide 27 acknowledge command. The event must match the saved
+unread-to-read summary, assignment, companion, activity, and event-time clock;
+stale, mismatched, or still-unread reports are excluded. The entry keeps the
+recorded outcome and optional d20 result inside the existing Keen Mind window.
+No save fields or migration were added.
+
+Core tests cover event validation, feature gating, expiry, and save
+reconstruction. The journal TestBackend test checks the authored companion and
+activity labels and the report result. The companion-world terminal transcript
+performs the read action and confirms the report stays acknowledged after
+resume. Interactive recall in a combined Keen Mind and Guide 27 campaign is
+still pending because the current Guide 27 demo does not contain a Keen Mind
+character route; the standalone journal rendering is covered by the focused
+TestBackend test. The broader authored-information recall task remains open.
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the full all-feature test suite pass (2,047 passed, three ignored;
+899 core tests, 638 TUI unit tests, and all 108 terminal transcripts). Strict
+Academy and W&W validation report zero warnings and errors; Academy doctor
+reports `ok`.

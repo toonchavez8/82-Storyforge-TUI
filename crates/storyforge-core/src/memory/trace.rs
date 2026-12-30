@@ -1,6 +1,7 @@
 //! Reconstructs recent player knowledge from the saved event timeline.
 
 mod checks;
+mod companions;
 mod hunting;
 mod inspections;
 mod invitations;
@@ -10,11 +11,11 @@ mod school;
 use std::collections::BTreeSet;
 
 use super::{
-    AuraMemory, CipherMemory, ClassMemory, ContentId, DisguiseInspectionMemory, ExamMemory,
-    HeardRumorMemory, HuntedTrackingMemory, MagicItemMemory, ObservationMemory, PuzzleHintMemory,
-    QuestMemory, RecentMemories, RecipeMemory, ResidenceInvitationMemory, RulesetCatalog,
-    SceneCheckMemory, SceneMemory, TestimonyMemory, TrackStudyMemory, TravelEventMemory,
-    scene_recall_days,
+    AuraMemory, CipherMemory, ClassMemory, CompanionReturnMemory, ContentId,
+    DisguiseInspectionMemory, ExamMemory, HeardRumorMemory, HuntedTrackingMemory, MagicItemMemory,
+    ObservationMemory, PuzzleHintMemory, QuestMemory, RecentMemories, RecipeMemory,
+    ResidenceInvitationMemory, RulesetCatalog, SceneCheckMemory, SceneMemory, TestimonyMemory,
+    TrackStudyMemory, TravelEventMemory, scene_recall_days,
 };
 use crate::{GameEvent, GameState, WorldClock};
 
@@ -40,6 +41,7 @@ pub fn recent_memories(state: &GameState, catalog: &RulesetCatalog) -> RecentMem
         residence_invitations: trace.residence_invitations,
         disguise_inspections: trace.disguise_inspections,
         scene_checks: trace.scene_checks,
+        companion_returns: trace.companion_returns,
     })
 }
 
@@ -106,6 +108,8 @@ fn recent_trace(state: &GameState, catalog: &RulesetCatalog) -> Option<MemoryTra
         disguise_inspection_ids: BTreeSet::new(),
         scene_checks: Vec::new(),
         scene_check_ids: BTreeSet::new(),
+        companion_returns: Vec::new(),
+        companion_return_ids: BTreeSet::new(),
     };
     trace.record();
     trace.walk_back(&state.event_log, state);
@@ -153,6 +157,8 @@ pub(super) struct MemoryTrace {
     disguise_inspection_ids: BTreeSet<(ContentId, ContentId)>,
     scene_checks: Vec<SceneCheckMemory>,
     scene_check_ids: BTreeSet<(ContentId, String)>,
+    companion_returns: Vec<CompanionReturnMemory>,
+    companion_return_ids: BTreeSet<u64>,
 }
 
 impl MemoryTrace {

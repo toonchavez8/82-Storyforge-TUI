@@ -235,6 +235,23 @@ pub struct SceneCheckMemory {
     pub completed_at: WorldClock,
 }
 
+/// A companion return summary personally read by the character.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanionReturnMemory {
+    /// Assignment whose return summary was read.
+    pub assignment: u64,
+    /// Companion who performed the activity.
+    pub actor: ContentId,
+    /// Activity recorded in the summary.
+    pub activity: ContentId,
+    /// Whether the activity succeeded.
+    pub success: bool,
+    /// Optional d20 result recorded for the activity.
+    pub roll: Option<u8>,
+    /// Time the player acknowledged the return summary.
+    pub read_at: WorldClock,
+}
+
 /// Recent information available to the character's recall feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentMemories {
@@ -274,6 +291,8 @@ pub struct RecentMemories {
     pub disguise_inspections: Vec<DisguiseInspectionMemory>,
     /// Latest active check result for each authored scene choice, newest first.
     pub scene_checks: Vec<SceneCheckMemory>,
+    /// Companion return summaries the character personally read, newest first.
+    pub companion_returns: Vec<CompanionReturnMemory>,
 }
 
 /// Returns the longest scene recall window granted by active features.

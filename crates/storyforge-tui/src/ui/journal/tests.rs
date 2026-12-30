@@ -2,11 +2,13 @@ use std::{collections::BTreeSet, path::Path};
 
 use ratatui::{Terminal, backend::TestBackend};
 use storyforge_core::{
-    Ability, CharacterAggregate, ContentId, CraftingCheckResult, CreatureDirection,
+    Ability, AssignmentStatus, AtomicEffect, CharacterAggregate, CompanionWorldChanges,
+    CompanionWorldCommand, CompanionWorldEvent, ContentId, CraftingCheckResult, CreatureDirection,
     CreatureLocation, CreatureSize, CreatureTrackKind, CreatureTracks, DiceGroup, DiceRoll,
-    DiceRollRequest, GameEngine, GameEvent, GameState, HuntedTracking, ItemInstance,
-    ItemInstanceId, ItemQuality, MagicRules, PotionDeconstructionResolution, ResidenceDefinition,
-    RollMode, RolledDie, WorldState,
+    DiceRollRequest, DowntimeAssignment, DowntimeSummary, FeatureDefinition, GameEngine, GameEvent,
+    GameState, HuntedTracking, ItemInstance, ItemInstanceId, ItemQuality, MagicRules,
+    PotionDeconstructionResolution, ResidenceDefinition, RollMode, RolledDie, SummaryUpdate,
+    WorldState,
 };
 
 use crate::app::{App, JournalTab};
@@ -489,4 +491,111 @@ fn memories_journal_displays_the_latest_active_scene_check() {
     let screen = rendered_journal_text(&app);
     assert!(screen.contains("Search for another route."), "{screen}");
     assert!(screen.contains("Intelligence: 16 +1 = 17"), "{screen}");
+}
+
+#[test]
+fn memories_journal_displays_a_read_companion_return_summary() {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/companion-world-demo");
+    let mut campaign =
+        storyforge_content::load_campaign(&pack).expect("the companion campaign loads");
+    let feature = id("test.feature.recall");
+    campaign.ruleset.catalog.features.push(FeatureDefinition {
+        id: feature.clone(),
+        title: "Recall".into(),
+        description: String::new(),
+        prerequisites: vec![],
+        effects: vec![AtomicEffect::RecallSeenScenes { days: 30 }],
+    });
+
+    let actor = id("lantern.actor.keeper");
+    let activity = id("lantern.downtime.ward");
+    let summary = DowntimeSummary {
+        assignment: 4,
+        actor: actor.clone(),
+        activity: activity.clone(),
+        success: true,
+        roll: Some(14),
+        acknowledged: true,
+    };
+    let mut state = GameState::new(campaign.manifest.entry_scene.clone());
+    let mut world = WorldState::new(
+        campaign.world.locations[0].id.clone(),
+        campaign.world.locations[0].can_rest,
+        Vec::new(),
+    );
+    world.clock.total_minutes = 10;
+    state.world = Some(world);
+    state.companion_world.assignments.insert(
+        4,
+        DowntimeAssignment {
+            id: 4,
+            actor,
+            activity,
+            location: id("lantern.location.hall"),
+            goal: None,
+            starts: 0,
+            ends: 5,
+            return_location: id("lantern.location.hall"),
+            arc: None,
+            return_at: Some(10),
+            interrupted: false,
+            status: AssignmentStatus::Completed,
+            pending_effects: Vec::new(),
+        },
+    );
+    state.companion_world.summaries.insert(4, summary.clone());
+    state
+        .event_log
+        .push(GameEvent::CompanionWorld(Box::new(CompanionWorldEvent {
+            command: CompanionWorldCommand::Acknowledge { assignment: 4 },
+            at: 10,
+            changes: CompanionWorldChanges {
+                summary: Some(SummaryUpdate {
+                    previous: Some(DowntimeSummary {
+                        acknowledged: false,
+                        ..summary
+                    }),
+                    current: state.companion_world.summaries[&4].clone(),
+                }),
+                ..Default::default()
+            },
+        })));
+    let mut character = CharacterAggregate::new(
+        campaign.ruleset.manifest.id.clone(),
+        campaign.ruleset.fingerprint.clone(),
+    );
+    character.features.insert(feature);
+    state.character = Some(character);
+
+    let engine = GameEngine::new_with_crafting_rules(
+        state,
+        42,
+        campaign
+            .ruleset
+            .inventory_rules()
+            .expect("the campaign inventory rules load"),
+        campaign.ruleset.catalog.clone(),
+        campaign.loot_rules().expect("the campaign loot rules load"),
+        MagicRules::default(),
+        campaign
+            .crafting_rules()
+            .expect("the campaign crafting rules load"),
+    )
+    .with_social_rules(campaign.social_rules().expect("the social rules load"));
+    let app = App {
+        engine,
+        campaign: Some(campaign),
+        journal_tab: JournalTab::Memories,
+        ..App::default()
+    };
+
+    let journal = memory_journal(&app);
+    assert!(
+        journal.contains("Read companion return · Iona · Survey the ward [Day 1 00:10]"),
+        "{journal}"
+    );
+    assert!(journal.contains("Succeeded · d20 14"), "{journal}");
+    let screen = rendered_journal_text(&app);
+    assert!(screen.contains("Read companion return · Iona"), "{screen}");
+    assert!(screen.contains("Succeeded · d20 14"), "{screen}");
 }

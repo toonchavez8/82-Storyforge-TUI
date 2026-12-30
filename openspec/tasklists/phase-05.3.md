@@ -621,11 +621,26 @@ Recall of information delivered outside scene narratives remains open.
     observer. Preserve its DC, Investigation roll, outcome, and time without
     adding save fields; verify latest-per-pair ordering, expiry, gating,
     journal rendering, save resume, and the terminal route.
+  - [x] Recall a companion's recorded return summary only after the player
+    acknowledges it. Preserve the activity, result, optional roll, and read
+    time from the event timeline; reject stale or mismatched transitions and
+    verify the Keen Mind gate, expiry, save reconstruction, journal rendering,
+    and the Guide 27 read/resume path.
 
 Manual playtest: deconstruct a potion successfully with a Keen Mind character,
 then open Journal → Memories and confirm the recipe and learning time appear.
 Save and resume to confirm it remains available. A failed analysis should not
 add a recipe.
+
+Guide 27 report read/resume playtest: copy `campaigns/companion-world-demo` as
+described in its README and launch the copy with
+`cargo run -p storyforge-tui -- play --pack <isolated-copy>`. Assign a reserve
+companion, advance until the companion returns, then open the planner and
+choose `Read return summary`. Quit and resume; the report should remain
+acknowledged and no longer appear as an available planner action. The current
+Guide 27 demo does not include Keen Mind, so its Memories entry is verified by
+the focused TestBackend test; interactive recall needs a combined Keen Mind
+and Guide 27 campaign route.
 
 For Monster Hunting, prepare a fresh pack with
 `scripts/prepare-monster-hunting-playtest.ps1`, play the copy, take the service

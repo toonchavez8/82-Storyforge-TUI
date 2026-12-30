@@ -3476,6 +3476,19 @@ fn companion_goal_and_downtime_return_survive_resume() {
         "{stdout}"
     );
     assert!(stdout.contains("Read return summary"), "{stdout}");
+
+    let read_summary = action_number(&stdout, "Read return summary");
+    let acknowledged = transcript_stdout(&run_transcript(
+        &pack,
+        &settings,
+        &format!(":keys Z\n{read_summary}\n:quit\n"),
+    ));
+    assert!(acknowledged.contains("Acknowledge"), "{acknowledged}");
+    let resumed = transcript_stdout(&run_transcript(&pack, &settings, ":keys Z\n:quit\n"));
+    assert!(
+        !resumed.contains("Read return summary"),
+        "the acknowledged report remains read after resume: {resumed}"
+    );
 }
 
 #[test]

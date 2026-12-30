@@ -1431,3 +1431,24 @@ ruleset, and Wizard campaign validation pass with zero diagnostics; Academy
 doctor reports `ok`. The living-world wait/resume transcript passes. This
 source-independent architecture slice uses no external D&D rules material.
 The broader guide sequence and workspace file audit remain open.
+
+## Phase 5.3 Keen Mind companion return recall — 2026-12-30
+
+Keen Mind Memories now reconstructs a companion return report after the player
+reads it in the Guide 27 planner. The transition is accepted only when the
+saved event records the matching unread-to-read summary at the event-time
+clock, for the matching completed or interrupted assignment. Activity, result,
+optional d20 roll, and read time remain event-derived; save fields and schema
+were unchanged.
+
+Focused core tests cover valid reconstruction, mismatched and unread events,
+feature gating, expiry, and RON round-trip. A TestBackend journal test checks
+the Iona / Survey the ward result. The Guide 27 terminal transcript reads the
+real report and confirms the acknowledged state after resume. Interactive
+recall in a combined Keen Mind and Guide 27 campaign remains open because the
+current Guide 27 demo does not expose Keen Mind. No external D&D rules material
+was used. `cargo fmt --all --check`, locked workspace check, strict
+all-target/all-feature Clippy, and the full all-feature suite pass (2,047
+passed, three ignored; 899 core tests, 638 TUI unit tests, and all 108 terminal
+transcripts). Strict Academy and W&W validation report zero diagnostics;
+Academy doctor reports `ok`.

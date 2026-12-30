@@ -118,6 +118,42 @@ pub(super) fn scene_check_memory_entry(
     ))
 }
 
+pub(super) fn companion_return_memory_entry(
+    app: &App,
+    memory: &storyforge_core::CompanionReturnMemory,
+) -> (u64, String) {
+    let social = app.engine.social_rules();
+    let actor = social
+        .relationships
+        .actor(&memory.actor)
+        .map_or_else(|| memory.actor.to_string(), |actor| actor.name.clone());
+    let activity = social
+        .companion_world
+        .catalog()
+        .activities
+        .iter()
+        .find(|activity| activity.id == memory.activity)
+        .map_or_else(
+            || memory.activity.to_string(),
+            |activity| activity.title.clone(),
+        );
+    let outcome = if memory.success {
+        "Succeeded"
+    } else {
+        "Failed"
+    };
+    let roll = memory
+        .roll
+        .map_or_else(String::new, |roll| format!(" · d20 {roll}"));
+    (
+        memory.read_at.total_minutes,
+        format!(
+            "Read companion return · {actor} · {activity} [{}]\n{outcome}{roll}",
+            memory.read_at.display()
+        ),
+    )
+}
+
 pub(super) fn observation_memory_entry(
     app: &App,
     memory: &storyforge_core::ObservationMemory,

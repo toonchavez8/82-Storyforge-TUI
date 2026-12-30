@@ -4748,3 +4748,25 @@ all-target/all-feature Clippy, and `cargo test --workspace --all-features
 terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset, and Wizard
 campaign validation report zero warnings and errors. Academy doctor reports
 `ok`; the living-world wait/resume transcript passes.
+
+## Phase 5.3 Keen Mind companion return recall — 2026-12-30
+
+The Memories journal now reconstructs a companion return summary only after
+the player acknowledges it. The event must agree with the saved unread-to-read
+transition and current completed or interrupted assignment, including the
+assignment ID and companion. The entry keeps the authored activity ID, outcome,
+optional roll, and read time within the existing Keen Mind window. Unread,
+stale, mismatched, expired, and featureless cases are excluded. No save field
+or migration changed.
+
+Core tests verify event validation, expiry, feature gating, and RON
+reconstruction. The journal TestBackend test checks the Iona / Survey the ward
+entry. The Guide 27 transcript performs the actual acknowledge command and
+confirms the cleared option after resume. A combined Keen Mind and Guide 27
+interactive recall route remains pending because the current Guide 27 demo
+does not expose Keen Mind. Edition-specific work remains deferred until the
+user supplies the 2014 and 2024 rules material. `cargo fmt --all --check`,
+locked workspace check, strict all-target/all-feature Clippy, and the full
+all-feature test suite pass (2,047 passed, three ignored; 899 core tests, 638
+TUI unit tests, and 108 terminal transcripts). Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.

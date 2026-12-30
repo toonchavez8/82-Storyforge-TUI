@@ -1719,3 +1719,20 @@ diagnostics; Academy doctor reports `ok`. See the
 [maintainability ledger](maintainability-modularization.md) for the module
 map. Additional edition-specific rules work waits for the user's source
 materials; source-independent guide work continues.
+
+## Keen Mind companion return recall — 2026-12-30
+
+Keen Mind Memories now includes companion return summaries after the player
+reads them in the Guide 27 planner. The event timeline preserves the activity,
+outcome, optional d20 result, and read time. Core checks reject unread, stale,
+or mismatched transitions and cover feature gating, expiry, and save
+reconstruction; a TestBackend journal test checks the rendered entry. The
+companion-world transcript reads the summary and verifies the acknowledged
+state after resume. The combined Keen Mind and Guide 27 interactive route
+remains pending because the current Guide 27 demo does not expose Keen Mind.
+No D&D source material or save-schema changes were used.
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the full all-feature test suite pass (2,047 passed, three ignored;
+899 core tests, 638 TUI unit tests, and all 108 terminal transcripts). Strict
+Academy and W&W validation report zero warnings and errors; Academy doctor
+reports `ok`.
