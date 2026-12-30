@@ -1370,6 +1370,7 @@ mod tests {
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
     mod srd_2024_charm_phantasmal_killer;
+    mod srd_2024_darkness;
     mod srd_2024_disguise_self;
     mod srd_2024_fighter_action_surge;
     mod srd_2024_fighter_creation;
@@ -13485,7 +13486,7 @@ mod tests {
         assert_eq!(cast.area_center_feet_from_player, Some(0));
         assert!(matches!(
             cast.applications.as_slice(),
-            [storyforge_core::SpellEffectApplication::CombatAreaCreated { area }]
+            [storyforge_core::SpellEffectApplication::CombatAreaCreated { area, .. }]
                 if area.radius_feet == 20
                     && area.center_feet_from_player == 0
                     && area.rounds_remaining == 600
@@ -25309,7 +25310,7 @@ mod tests {
                 super::previous_srd_fingerprints(current_id.as_str(), &campaign.ruleset)
                     .expect("the current SRD packs should list exact predecessors");
             let expected_predecessors = if current_id.as_str() == "storyforge.dnd5e-2024-srd" {
-                66
+                67
             } else {
                 43
             };

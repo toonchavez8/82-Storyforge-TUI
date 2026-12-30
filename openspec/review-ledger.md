@@ -4133,23 +4133,27 @@ support a normal progression. Phase 5.2 requires a deterministic tier-eligible
 path through both levels, capstone choices, and save/resume. The audit itself
 changed only the guide and OpenSpec acceptance criteria.
 
-## 2024 Wizard Darkness — 2026-12-29
+## 2024 Wizard Darkness — 2026-12-30
 
-Added SRD 5.2.1 Darkness to both 2024 catalogs and Wizard grants, with a
-point-centered 15-foot heavy-obscurement area, 60-foot range, concentration,
-and a 100-round maximum. The rulesets advanced to `.50` and `.46`; the Wizard
-campaign advanced to `.16`. Exact predecessor fingerprints and campaign
-version migration remain covered, with save schema 11 unchanged.
-
-The focused catalog and migration tests passed. Formatting, locked workspace
-check, strict all-target Clippy, and the full all-feature workspace suite
-passed, including the accessibility layout snapshot and all 107 terminal
-transcripts. Strict Wizard campaign and standalone ruleset validation reported
-zero diagnostics; the Wizard campaign doctor reported `ok`. A prepared terminal
-fixture cast Darkness in the practice duel and confirmed the area and spent
-slot after resume. The playtest script and campaign README record the route.
-Object targeting, opaque covering, overlapping magical-light dispelling, and
-natural level-20 spellbook progression remain open in Phase 5.2.
+The follow-up slice models the SRD's level-two-or-lower magical-light dispel
+for authored light-emitting conditions whose affected combatant lies inside
+Darkness. The application records removed conditions and replay recomputes the
+snapshot. Standalone SRD `.66`, embedded Wizard ruleset `.62`, and campaign
+`.32` accept exact `.65` / `.61` / `.31` predecessors. Save schema 12 is
+unchanged. The source permits Darkness to dispel spell-created bright or dim
+light from spells through level two when their areas overlap ([SRD 5.2.1,
+Darkness, page 122](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122)). The duel currently anchors an emitting condition to its
+combatant and resolves the guaranteed-overlap case when that combatant is
+inside Darkness. The deterministic core test covers in-area and outside light
+sources, the level threshold, replay, and save restoration. Strict standalone
+and campaign validation report zero diagnostics; campaign doctor reports
+`ok`. Object-mounted light, opaque coverings, and overlap from an emitter
+outside the area remain open. `cargo fmt --all`, locked workspace check, and
+strict all-target/all-feature Clippy pass. The full all-feature workspace suite
+passes, including 626 TUI unit tests (one ignored), all 107 terminal transcripts,
+and the Windows accessibility snapshot. Strict Academy, Wands & Wizards, 2024
+SRD, and Wizard campaign validation report zero warnings or errors; Academy and
+Wizard doctor report `ok`.
 
 ## 2024 Wizard Longstrider — 2026-12-29
 

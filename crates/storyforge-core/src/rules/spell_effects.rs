@@ -201,6 +201,13 @@ pub enum SpellEffect {
         disperses_at_wind_speed_mph: Option<u16>,
         /// Maximum distance from the caster for the selected point.
         range_feet: u16,
+        /// Dispel spell-created light at or below this source level when its
+        /// emitting combatant is inside the new area.
+        ///
+        /// The duel tracks light-emitting conditions on combatants, not light
+        /// attached to separate carried or unattended objects.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dispel_light_up_to_spell_level: Option<u8>,
     },
     /// Roll one shared hit-point budget through a caster-originating duel area
     /// and paralyze creatures from nearest to farthest while the budget permits.

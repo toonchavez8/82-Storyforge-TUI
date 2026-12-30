@@ -399,7 +399,7 @@ playtest for either edition.
 - [x] Verify successful and failed saves, replay, exact 0.1.22 migration,
   and isolated terminal casting and resume.
 
-The duel does not model dispelling Darkness.
+The duel does not model Sunburst dispelling Darkness.
 
 ## 2014 Wizard Sunburst
 
@@ -860,7 +860,7 @@ Shield reaction with that slot still spent. Save schema 12 is unchanged. The
 all-feature workspace suite, formatting, locked check, strict Clippy, and
 strict content checks pass, including the Windows accessibility snapshot.
 
-## 2024 Wizard Darkness - 2026-12-29
+## 2024 Wizard Darkness - 2026-12-30
 
 - [x] Add level-two Darkness to the standalone and embedded 2024 SRD catalogs
   and the Wizard spell grants.
@@ -871,13 +871,22 @@ strict content checks pass, including the Windows accessibility snapshot.
   and embedded predecessor fingerprints without changing save schema 11.
 - [x] Prepare and play the Darkness fixture, then resume with the area and
   spent slot preserved.
-- [ ] Model Darkness cast on an object, opaque covering, and the source-defined
-  dispelling of overlapping magical light.
+- [x] Remove spell-created light through level two when its emitting combatant
+  is inside the Darkness area; record the removed conditions and verify replay.
+- [ ] Model object-mounted Darkness, opaque coverings, and light whose source
+  lies outside Darkness while its emitted area overlaps.
 
-Standalone SRD is 0.1.50; the embedded Wizard ruleset and campaign are 0.1.46
-and 0.1.16. Object-centered Darkness, opaque coverings, and dispelling
-overlapping magical light remain open. Natural level-20 progression is covered
-in the acceptance section above.
+Standalone SRD is 0.1.66; the embedded Wizard ruleset and campaign are 0.1.62
+and 0.1.32. Exact predecessor fingerprints cover the prior .65/.61/.31
+release, and save schema 12 is unchanged. The duel locates light-emitting
+conditions at their affected combatant; separate object locations, opaque
+coverings, and overlap from an emitter outside the Darkness area remain open.
+Natural level-20 progression is covered in the acceptance section above.
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the full all-feature workspace test suite pass. All 107 terminal transcripts
+pass, including the Windows accessibility snapshot. Strict Academy, Wands &
+Wizards, 2024 SRD, and Wizard campaign validation report zero diagnostics;
+Academy and Wizard doctor report `ok`.
 
 ## 2024 Wizard Longstrider - 2026-12-29
 

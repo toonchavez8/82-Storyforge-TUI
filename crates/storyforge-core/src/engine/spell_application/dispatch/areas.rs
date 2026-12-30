@@ -31,9 +31,13 @@ pub(super) fn apply(
                 duration_rounds,
                 disperses_at_wind_speed_mph,
                 range_feet,
+                dispel_light_up_to_spell_level,
                 ..
             },
-            SpellEffectApplication::CombatAreaCreated { area },
+            SpellEffectApplication::CombatAreaCreated {
+                area,
+                dispelled_conditions,
+            },
         ) => {
             let expected_radius = spell_area_radius_for_cast_with_features(
                 state,
@@ -60,12 +64,32 @@ pub(super) fn apply(
             }
             let combat = state
                 .combat
-                .as_mut()
+                .as_ref()
                 .filter(|combat| combat.outcome.is_none())
                 .ok_or_else(|| "persistent combat areas require an active duel".to_owned())?;
             if combat.setup.opponent.is_none() {
                 return Err("persistent combat areas require a modeled duel opponent".to_owned());
             }
+            let expected_dispelled_conditions =
+                super::super::super::spell_areas::light_conditions_removed_by_area(
+                    combat,
+                    ruleset_catalog,
+                    area,
+                    *dispel_light_up_to_spell_level,
+                );
+            if *dispelled_conditions != expected_dispelled_conditions {
+                return Err(
+                    "Darkness light-dispel snapshot does not match active light sources".to_owned(),
+                );
+            }
+            let combat = state
+                .combat
+                .as_mut()
+                .filter(|combat| combat.outcome.is_none())
+                .ok_or_else(|| "persistent combat areas require an active duel".to_owned())?;
+            combat
+                .conditions
+                .retain(|active| !dispelled_conditions.contains(active));
             combat.areas.push(area.clone());
         }
         (

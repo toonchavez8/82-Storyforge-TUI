@@ -1094,16 +1094,19 @@ at each later level,
 ending with both capstone choices and save/resume checks. Source spell data is
 grounded in the [SRD 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 
-## 2024 Wizard Darkness - 2026-12-29
+## 2024 Wizard Darkness - 2026-12-30
 
-Darkness is available in the standalone and embedded Wizard catalogs as a
-level-two point-targeted spell. In the duel it creates a 15-foot
+Darkness is a level-two point-targeted Wizard spell that creates a 15-foot
 heavy-obscurement area within 60 feet for up to 100 rounds while concentration
-lasts. It is selectable for level-two Spell Mastery. Rulesets are 0.1.50 and
-0.1.46; the Wizard campaign is 0.1.16, with exact predecessor migrations and
-save schema 11 unchanged. The isolated terminal route cast Darkness at the
-Practice Echo and resumed with the area and spent slot saved. Object-mounted
-darkness, opaque covering, and overlapping-light dispelling remain open.
+lasts. It is selectable for level-two Spell Mastery. The isolated terminal
+route casts Darkness at the Practice Echo and resumes with the area and spent
+slot saved. The 2026-12-30 release advances the standalone SRD, embedded Wizard
+ruleset, and campaign to `.1.66`, `.1.62`, and `.1.32`, accepting exact
+`.1.65`, `.1.61`, and `.1.31` predecessors. Darkness removes spell-created
+light through level two when the emitting combatant is inside the area; event
+replay validates the removed condition snapshot. Save schema 12 remains
+unchanged. Object-mounted light, opaque coverings, and overlap where the
+emitter is outside the area remain open.
 
 ## 2024 Wizard Longstrider - 2026-12-29
 

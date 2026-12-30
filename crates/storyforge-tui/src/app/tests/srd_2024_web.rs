@@ -98,7 +98,7 @@ fn web_restrains_the_target_and_resumes_its_area_and_repeat_save() {
         cast.applications.as_slice(),
         [
             SpellEffectApplication::Area { targets, .. },
-            SpellEffectApplication::CombatAreaCreated { area }
+            SpellEffectApplication::CombatAreaCreated { area, .. }
         ] if targets.iter().any(|target| target.target == CombatTarget::Enemy
             && matches!(target.effects.as_slice(),
                 [SpellEffectApplication::SavingThrow {

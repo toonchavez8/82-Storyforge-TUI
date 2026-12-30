@@ -58,13 +58,19 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
             duration_rounds,
             range_feet,
             disperses_at_wind_speed_mph,
+            dispel_light_up_to_spell_level,
             ..
-        } => format!(
-            "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft; lasts {duration_rounds} combat rounds{}",
-            disperses_at_wind_speed_mph.map_or_else(String::new, |speed| format!(
-                "; disperses at {speed} mph wind"
-            ))
-        ),
+        } => {
+            let wind = disperses_at_wind_speed_mph.map_or_else(String::new, |speed| {
+                format!("; disperses at {speed} mph wind")
+            });
+            let light_dispel = dispel_light_up_to_spell_level.map_or_else(String::new, |level| {
+                format!("; dispels spell light through level {level} from sources in the area")
+            });
+            format!(
+                "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft; lasts {duration_rounds} combat rounds{wind}{light_dispel}"
+            )
+        }
         SpellEffect::HitPointBudgetAreaCondition {
             radius_feet,
             include_caster,

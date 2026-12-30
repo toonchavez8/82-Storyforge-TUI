@@ -155,6 +155,12 @@ pub enum SpellEffectApplication {
     CombatAreaCreated {
         /// Area snapshot applied to combat state and verified during replay.
         area: crate::CombatArea,
+        /// Light-emitting combatant conditions removed by this area.
+        ///
+        /// Replay recomputes this list from the pre-cast conditions and the
+        /// authored spell-level threshold.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        dispelled_conditions: Vec<CombatCondition>,
     },
     /// Saving throws and effects resolved for each creature represented in a
     /// duel-centered area.

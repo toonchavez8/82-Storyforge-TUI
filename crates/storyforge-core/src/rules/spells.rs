@@ -225,6 +225,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             duration_rounds,
             disperses_at_wind_speed_mph,
             range_feet,
+            dispel_light_up_to_spell_level,
             ..
         } => {
             let maximum_higher_levels = u16::from(9_u8.saturating_sub(spell_level));
@@ -236,6 +237,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
                 && *duration_rounds > 0
                 && *range_feet > 0
                 && disperses_at_wind_speed_mph.is_none_or(|speed| speed > 0)
+                && (*dispel_light_up_to_spell_level).is_none_or(|level| level <= 9)
         }
         SpellEffect::ApplyCondition {
             rounds,

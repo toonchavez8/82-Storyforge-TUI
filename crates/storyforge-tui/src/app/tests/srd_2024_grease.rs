@@ -94,7 +94,7 @@ fn grease_applies_its_save_and_terrain_then_resumes() {
         cast.applications.as_slice(),
         [
             storyforge_core::SpellEffectApplication::Area { targets, .. },
-            storyforge_core::SpellEffectApplication::CombatAreaCreated { area }
+            storyforge_core::SpellEffectApplication::CombatAreaCreated { area, .. }
         ] if targets.iter().any(|target| target.target == CombatTarget::Enemy
             && matches!(target.effects.as_slice(),
                 [storyforge_core::SpellEffectApplication::SavingThrow {

@@ -4,7 +4,7 @@ use super::{
     AreaPushApplication, AreaTargetApplication, ChaCha8Rng, CombatTarget, DiceRoll, GameState,
     RulesetCatalog, SpellCastSource, SpellEffect, SpellEffectApplication,
     SpellEffectResolutionContext, SpellSavingThrow, apply_spell_effect_application,
-    is_concentration_spell, player_spell_targets, resolve_saving_throw,
+    condition_has_tag, is_concentration_spell, player_spell_targets, resolve_saving_throw,
     resolve_spell_effect_application, roll_spell_effect, take_spell_damage_bonus_dice,
     target_hit_points,
 };
@@ -223,6 +223,7 @@ pub(super) fn resolve_combat_area_creation(
         duration_rounds,
         disperses_at_wind_speed_mph,
         range_feet,
+        dispel_light_up_to_spell_level,
         ..
     } = effect
     else {
@@ -254,17 +255,104 @@ pub(super) fn resolve_combat_area_creation(
         &context.resolution.spell,
         context.resolution.slot_level,
     );
+    let area = crate::CombatArea {
+        kind: *kind,
+        source_spell: context.resolution.spell.clone(),
+        center_feet_from_player: center_position,
+        radius_feet,
+        rounds_remaining: *duration_rounds,
+        requires_concentration,
+        disperses_at_wind_speed_mph: *disperses_at_wind_speed_mph,
+    };
+    let combat = state
+        .combat
+        .as_ref()
+        .ok_or_else(|| "persistent combat areas require an active duel".to_owned())?;
+    let dispelled_conditions = light_conditions_removed_by_area(
+        combat,
+        context.ruleset_catalog,
+        &area,
+        *dispel_light_up_to_spell_level,
+    );
     Ok(SpellEffectApplication::CombatAreaCreated {
-        area: crate::CombatArea {
-            kind: *kind,
-            source_spell: context.resolution.spell.clone(),
-            center_feet_from_player: center_position,
-            radius_feet,
-            rounds_remaining: *duration_rounds,
-            requires_concentration,
-            disperses_at_wind_speed_mph: *disperses_at_wind_speed_mph,
-        },
+        area,
+        dispelled_conditions,
     })
+}
+
+/// Returns light-emitting spell conditions removed when a Darkness area is
+/// created. The current encounter model locates a light source at its affected
+/// combatant; separate held and unattended objects have no spatial position.
+pub(super) fn light_conditions_removed_by_area(
+    combat: &crate::CombatState,
+    ruleset_catalog: &RulesetCatalog,
+    area: &crate::CombatArea,
+    maximum_spell_level: Option<u8>,
+) -> Vec<crate::CombatCondition> {
+    let Some(maximum_spell_level) = maximum_spell_level else {
+        return Vec::new();
+    };
+
+    let mut light_sources = Vec::new();
+    for active in &combat.conditions {
+        if active.rounds_remaining == 0
+            || active
+                .source_spell_level
+                .is_none_or(|level| level > maximum_spell_level)
+            || !condition_emits_light(ruleset_catalog, &active.condition)
+        {
+            continue;
+        }
+        let (Some(source_spell), Some(position)) = (
+            active.source_spell.as_ref(),
+            combat.combatant_position_feet(active.target),
+        ) else {
+            continue;
+        };
+        if position.abs_diff(area.center_feet_from_player) > u32::from(area.radius_feet) {
+            continue;
+        }
+
+        let source = (active.target, source_spell.clone());
+        if !light_sources.contains(&source) {
+            light_sources.push(source);
+        }
+    }
+
+    let mut dispelled = Vec::new();
+    for active in &combat.conditions {
+        // A spell may own multiple conditions on one target. Remove that
+        // target-local spell bundle together, preserving persistent forms.
+        let persistent_form = condition_has_tag(
+            ruleset_catalog,
+            &active.condition,
+            crate::ConditionTag::PersistentForm,
+        );
+        let source_is_inside = active
+            .source_spell
+            .as_ref()
+            .is_some_and(|spell| light_sources.contains(&(active.target, spell.clone())));
+        if !persistent_form && source_is_inside {
+            dispelled.push(active.clone());
+        }
+    }
+    dispelled
+}
+
+fn condition_emits_light(ruleset_catalog: &RulesetCatalog, condition: &crate::ContentId) -> bool {
+    ruleset_catalog
+        .conditions
+        .iter()
+        .find(|definition| definition.id == *condition)
+        .is_some_and(|definition| {
+            definition.tags.iter().any(|tag| {
+                matches!(
+                    tag,
+                    crate::ConditionTag::EmitsLight { .. }
+                        | crate::ConditionTag::EmitsLightRadius { .. }
+                )
+            })
+        })
 }
 
 pub(super) fn resolve_hit_point_budget_area_condition(

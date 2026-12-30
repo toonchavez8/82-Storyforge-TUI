@@ -971,6 +971,7 @@ mod tests {
     mod action_surge_tests;
     mod additional_opponent_turn_tests;
     mod combat_opponent_movement_tests;
+    mod darkness_area_tests;
     mod draught_of_peace_tests;
     mod level_up_style_replacement_tests;
     mod longstrider_tests;
@@ -33584,6 +33585,7 @@ mod tests {
             duration_rounds: 600,
             disperses_at_wind_speed_mph: Some(10),
             range_feet: 120,
+            dispel_light_up_to_spell_level: None,
         }];
         state
             .character
@@ -33663,7 +33665,7 @@ mod tests {
             .expect("the cast event should be recorded");
         assert!(matches!(
             cast.applications.as_slice(),
-            [SpellEffectApplication::CombatAreaCreated { area }]
+            [SpellEffectApplication::CombatAreaCreated { area, .. }]
                 if area.center_feet_from_player == 30
                     && area.radius_feet == 40
                     && area.rounds_remaining == 600

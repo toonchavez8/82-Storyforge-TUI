@@ -108,10 +108,12 @@ cargo run -p storyforge-tui -- play --pack target/darkness-playtest
 
 Enter the practice circle, press `p`, select **Darkness**, press `z`, then
 press `o` to choose a point within 60 feet and confirm. The 15-foot area blocks
-sight while concentration lasts. Quit and relaunch the same copy to verify the
-saved area. The duel currently models the point-centered casting option;
-darkness attached to an object, opaque covering, and overlapping-light
-dispelling remain open.
+sight while concentration lasts. It also dispels spell-created light through
+level two when the emitting combatant is itself inside the area. Quit and
+relaunch the same copy to verify the saved area. The duel currently models the
+point-centered casting option and combatant-positioned light conditions;
+separate carried or unattended light objects, opaque coverings, and light
+whose source remains outside the area are not tracked.
 
 For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
 
@@ -283,7 +285,8 @@ Run `./scripts/prepare-sunburst-playtest.ps1 -Edition 2024`, then
 Open the spellbook with `p`, select Sunburst, and confirm the target point.
 Check the Constitution save and radiant damage. A failed save also applies
 Blinded with a repeat save at the end of each turn. Quit and resume the same
-copy to check the spent eighth-level slot. Dispelling Darkness is unmodeled.
+copy to check the spent eighth-level slot. Sunburst-driven dispelling of
+Darkness is unmodeled.
 
 
 ## Ice Storm playtest
