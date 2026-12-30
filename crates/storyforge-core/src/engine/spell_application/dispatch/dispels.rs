@@ -1,10 +1,13 @@
 //! Validate dispels spell application snapshots.
 
+mod combat_areas;
+
 use super::super::super::{
     CombatTarget, GameState, RulesetCatalog, SpellCastSource, SpellDamageApplication, SpellEffect,
     SpellEffectApplication, apply_all_spell_dispels, apply_dispel_spell_effect,
     apply_tagged_spell_dispel_effect,
 };
+use combat_areas::apply_combat_area_dispel;
 
 pub(super) fn apply(
     state: &mut GameState,
@@ -88,6 +91,17 @@ pub(super) fn apply(
                 previous,
                 current,
             )?;
+        }
+        (
+            SpellEffect::DispelCombatAreasBySpellTag { tag },
+            SpellEffectApplication::CombatAreasDispelled {
+                target: actual_target,
+                tag: actual_tag,
+                previous,
+                current,
+            },
+        ) if target == *actual_target && tag == actual_tag => {
+            apply_combat_area_dispel(state, ruleset_catalog, target, *tag, previous, current)?;
         }
         _ => return Err("spell effect application does not match its typed effect".to_owned()),
     }

@@ -37,7 +37,7 @@ ideas need player evidence and an explicit design decision before implementation
 | --- | --- | --- |
 | [Guides 00–12](storyforge-phases-0-13.md) | Foundation, first playable route, persistence, and exploration have implemented slices. | Preserve the existing route and migration regressions as later work lands. |
 | [Phase 5.2](tasklists/phase-05.2.md) and [5.3](tasklists/phase-05.3.md) / Guide 07 | Ruleset-driven creation works, including the 2014 Great Weapon Fighting flow, a dedicated level-one 2024 Fighter route, level-two Tactical Mind, and Action Surge with saved extra-action and terminal resume coverage. All eight 2024 weapon mastery properties, including Cleave, have runtime and replay paths. Stable-ID spellbook, direct weapon, unarmed, and mastery targeting can select added opponents. Acid Arrow has typed hit/miss outcomes, delayed damage, upcasting, replay checks, exact migration, and playable 2014/2024 Wizard routes. Hideous Laughter, Power Word Stun, Foresight, Power Word Kill, Mind Blank, Disguise Self, Charm Person, Charm Monster, and Phantasmal Killer are in both 2024 Wizard catalogs. Current standalone SRD, embedded Wizard, and campaign versions are `.1.66`, `.1.62`, and `.1.32`; the grant has five cantrips and 44 leveled spells. Tests show 37, 38, 38, 41, 41, 44, 44, 44, and 44 tier-eligible choices at levels 12–20. Sequential chooser acceptance reaches level 20 with 44 distinct leveled spells, checks per-level ceilings and cantrip totals, completes both capstones, and verifies prepared choices after save reload. Charm and Phantasmal Killer have terminal cast/save-resume evidence. Positive player spell damage now ends Charmed; deterministic replay and save/resume checks cover the transition. Phantasmal Killer's repeat-save damage and some fear interactions remain unsupported and documented. Full baseline adapters and remaining class/school rules remain open. | Complete source-backed rules and edition fixtures; validate and resume characters for the affected profiles. |
-| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its separate indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield now reacts to a hit or a direct Magic Missile target in both SRD profiles. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, and Shield's typed reaction are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
+| [Phase 6](tasklists/phase-06.md) / Guide 13 | Inventory, commerce, crafting, spellbook, many duel effects, and individual short-rest Hit Dice work. Draught of Peace restores suppressed charm/fear conditions after its hour and ends its indifference overlay on a player attack, positive spell damage to the player, or positive damage to a modeled encounter ally. Shield reacts to hits and direct Magic Missile targets in both SRD profiles. Protego Totalum now blocks attacks and qualifying spells from outside its fixed self-centered barrier; Omnifracto can dispel it. Broader actors, areas, spells, brewing, and manual checks remain open. | Finish the remaining supported source-backed rules and playable checks. Potioneer recipe choices, special stock, deferred choices, Murtlap Essence brewing, Draught restoration/indifference, Shield's typed reaction, and Protego Totalum are covered. Continue with remaining source-backed Phase 5.2/5.3 and Phase 6 rules. |
 | [Phase 7](tasklists/phase-07.md) / Guide 14 | The bundled Academy route connects quests, classes, training, cohort standings, four puzzle kinds, and a weighted exam. Timed quests retain an isolated fixture. | The integrated route and its prior-release save have automated and terminal coverage. Review the remaining guide requirements alongside the active Phase 5 and 6 work. |
 | [Phase 8](tasklists/phase-08.md) / Guide 15 | The Lantern Council fixture connects memories, factions, recruitment, approval, departure, testimony, companion conversations, movement, and limited aid resources. Arc previews also offer companion conversations. | Broader companion actions remain in Guide 16. |
 | [Phase 9](tasklists/phase-09.md) / Guide 16 | The tactical duel supports cover, movement, reaction prompts, counters, hazards, reach or disable objectives, legal-action scoring, surrender, boss phases with cumulative action changes, and companion snapshots and resources. Encounter allies now have stable IDs, saved hit points and positions, terminal snapshots, primary-opponent attack targeting, and a tested 2014 Protection reaction. | The tactical-demo Courtyard partner route was played and resumed manually; round 2 and the partner's 8 HP / 5-foot position returned. Continue the remaining multi-actor combat work. |
@@ -101,6 +101,38 @@ Its transcript run entered the practice ring, selected Shield when the Practice
 Echo cast Magic Missile, recorded spell-specific immunity at 8 damage, kept HP
 at 6, spent one level-one slot, and resumed in round two. The detailed route
 and focused coverage are in the [Phase 6 tasklist](tasklists/phase-06.md).
+
+## Phase 6 Protego Totalum barrier — 2026-12-30
+
+Protego Totalum creates a fixed 10-foot barrier around its caster for ten duel
+rounds and requires concentration. From outside, it blocks attacks and spells
+through base level 5; each slot above level 6 raises that ceiling by one. A
+lower-level spell upcast into a slot the barrier blocks still fails to cross.
+Area spells omit creatures inside the barrier from an outside caster's target
+snapshot. Omnifracto removes the barrier when cast on a creature it protects.
+
+Both W&W catalogs validate. Core covers attack and spell blocking, upcasting,
+area filtering, replay, and save round trips. TUI coverage casts each spell,
+blocks hostile Impedimenta, and saves and resumes before and after the dispel.
+The checked-in standalone `.228` ruleset fingerprint is
+`630fab6cbfb332e53f279247fa0aa3f0d10ca892589a6ad2773ed40fda9cf8ff`; standalone
+`.229` is `42278115e32fa2d96126da0287dfd83a47d971d09c9a68448487eba7c0b276c0`.
+Academy `.243` migrates only from ruleset fingerprint
+`9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba` and
+campaign fingerprint
+`96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16` to
+`.244` / `.228`. Save schema 12 is unchanged.
+
+The isolated transcript route entered the practice ring, cast Protego Totalum,
+and saved at round 2 with the hostile Impedimenta blocked. After resuming, Tab
+selected Mira as Omnifracto's target and the event recorded the barrier removal.
+The Rain Wraith then cast Impedimenta again; Mira saved, and the next resume
+opened round 3. `doctor` reported `ok`. The one-opponent duel still has no
+object geometry or complete battlefield map. See the
+[Phase 6 tasklist](tasklists/phase-06.md) for the repeatable route.
+The full workspace suite passed with 630 TUI unit tests and 107 terminal
+transcripts; formatting, the locked workspace check, strict Clippy, and both
+strict content validations passed as well.
 
 ## Delivery checklist
 

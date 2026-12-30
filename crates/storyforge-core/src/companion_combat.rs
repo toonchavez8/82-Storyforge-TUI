@@ -1318,6 +1318,7 @@ mod tests {
             rounds_remaining: 3,
             requires_concentration: false,
             disperses_at_wind_speed_mph: None,
+            blocks_spell_levels_through: None,
         });
         assert!(!engine.can_use_companion_foresight(&actor));
         let hidden = engine.state().clone();
@@ -1431,6 +1432,7 @@ mod tests {
             rounds_remaining: 2,
             requires_concentration: false,
             disperses_at_wind_speed_mph: None,
+            blocks_spell_levels_through: None,
         });
         assert_eq!(movement(combat, &actor, 30), Some((0, 20)));
         let mut mirrored = combat.clone();

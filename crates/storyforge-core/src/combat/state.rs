@@ -668,6 +668,24 @@ impl CombatState {
                 && area.intersects_sight_segment(from_position, to_position)
         })
     }
+
+    /// Whether an active area barrier blocks an effect from an outside source.
+    pub(crate) fn barrier_blocks_effect_from(
+        &self,
+        source: CombatTarget,
+        target: CombatTarget,
+        spell_level: Option<u8>,
+    ) -> bool {
+        let (Some(source_position), Some(target_position)) = (
+            self.combatant_position_feet(source),
+            self.combatant_position_feet(target),
+        ) else {
+            return false;
+        };
+        self.areas.iter().any(|area| {
+            area.blocks_effect_from_outside(source_position, target_position, spell_level)
+        })
+    }
 }
 
 /// A saved Cleave choice tied to the weapon and target that triggered it.

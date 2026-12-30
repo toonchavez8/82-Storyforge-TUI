@@ -208,6 +208,12 @@ pub enum SpellEffect {
         /// attached to separate carried or unattended objects.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dispel_light_up_to_spell_level: Option<u8>,
+        /// Highest spell level blocked by this barrier at its base casting.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocks_spell_levels_through: Option<u8>,
+        /// Additional spell levels blocked per slot above the spell's base.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocks_spell_levels_per_slot_above_base: Option<u8>,
     },
     /// Roll one shared hit-point budget through a caster-originating duel area
     /// and paralyze creatures from nearest to farthest while the budget permits.
@@ -384,6 +390,11 @@ pub enum SpellEffect {
     DispelSpellsByConditionTag {
         /// Typed condition tag identifying the defensive effects to end.
         tag: ConditionTag,
+    },
+    /// Remove active areas sourced by spells with this ruleset tag.
+    DispelCombatAreasBySpellTag {
+        /// Source spell classification used to select an area.
+        tag: super::SpellTag,
     },
     /// Increase the separation between the characters in a one-opponent duel.
     Knockback {

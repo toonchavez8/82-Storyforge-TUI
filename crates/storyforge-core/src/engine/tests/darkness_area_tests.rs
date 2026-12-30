@@ -42,6 +42,8 @@ fn darkness_catalog(
         disperses_at_wind_speed_mph: None,
         range_feet: 60,
         dispel_light_up_to_spell_level: Some(2),
+        blocks_spell_levels_through: None,
+        blocks_spell_levels_per_slot_above_base: None,
     }];
     ruleset.spells.extend([
         SpellDefinition {

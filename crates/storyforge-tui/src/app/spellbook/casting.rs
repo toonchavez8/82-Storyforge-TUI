@@ -726,6 +726,12 @@ impl App {
     pub(crate) fn spellbook_can_cycle_area_center(&self) -> bool {
         self.spellbook_cast_pending
             && !self.spellbook_cast_ritual
+            && self
+                .spellbook_entries()
+                .get(self.spellbook_selected)
+                .is_some_and(|spell| {
+                    spell.casting.targets != storyforge_core::SpellTargets::SelfOnly
+                })
             && self.engine.state().combat.as_ref().is_some_and(|combat| {
                 combat.setup.opponent.as_ref().is_some_and(|opponent| {
                     self.spellbook_cast_preview()

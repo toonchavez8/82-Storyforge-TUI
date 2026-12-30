@@ -1226,6 +1226,50 @@ Handoff context for moving this work to another account is recorded in
   hazards and willing allies remain unsupported. Extra Attack is
   implemented through the bundled D&D 2014/2024 SRD Fighter progressions; W&W
   remains unchanged because its source does not define that feature.
+
+## Protego Totalum barrier — Guide 13
+
+Source: the user-provided W&W rules reference, PDF page 84. Keep this release
+inside the existing one-opponent duel model.
+
+- [x] Store a fixed, concentration-bound 10-foot barrier around the caster.
+  From outside, it blocks attacks and base-level spells through level 5;
+  slots above 6 raise the ceiling by one per slot. Upcasting a lower-level
+  spell does not bypass it. Area spells omit protected creatures inside the
+  barrier from their target snapshot. Old saved combat areas decode with a
+  serde-default absent threshold. The one-opponent duel tracks combatants,
+  not objects or complete spatial areas.
+- [x] Make Omnifracto remove active Protego Totalum barriers as well as tagged
+  defensive conditions. The area removal records before/after snapshots and
+  checks deterministic event replay while leaving unrelated areas intact.
+- [x] Verify both W&W catalogs and core attack, spell, upcast, area-target,
+  dispel, replay, and save round-trip cases. The standalone W&W `.228` and
+  `.229` ruleset fingerprints are
+  `630fab6cbfb332e53f279247fa0aa3f0d10ca892589a6ad2773ed40fda9cf8ff` and
+  `42278115e32fa2d96126da0287dfd83a47d971d09c9a68448487eba7c0b276c0`.
+  Academy `.243` migration requires the exact predecessor pair
+  `9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba` /
+  `96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16`.
+  The spellbook integration test saves and resumes both casts; save schema 12
+  remains current. The one-opponent duel has no object geometry or complete map.
+- [x] Play the isolated level-17 terminal fixture. Protego Totalum blocked the
+  round-two hostile Impedimenta and saved a fixed self-centered barrier. After
+  resume, Tab switched Omnifracto's target to Mira; the spell removed the
+  barrier, and the round-three Impedimenta resolved. A second resume returned
+  to round three with the dispel saved; `doctor` reported `ok`.
+
+Run `./scripts/prepare-protego-totalum-playtest.ps1 -Destination
+target/protego-totalum-playtest`, then launch the printed isolated pack with
+`cargo run -p storyforge-tui -- play --pack <path>`. The fixture starts at the
+route map, gives Mira level-17 spell slots, and makes the Practice Echo cast an
+upcast low-level Impedimenta at the player. Select `Step into the practice
+ring`, cast Protego Totalum from the spellbook, and confirm the hostile spell
+cannot affect you. Quit and resume to inspect the active barrier. Cast
+Omnifracto with its target switched to yourself using Tab; it removes the
+barrier, and a second resume keeps it removed. The automated spellbook test
+checks self-targeting, target cycling, protected hostile spells, and both
+save/resume states.
+
 - [x] Persist finite player conditions with supported noncombat behavior in
   `WorldState`, default the field for schema-11 saves, and age it by ten
   six-second rounds per advanced world minute. Transfer supported conditions

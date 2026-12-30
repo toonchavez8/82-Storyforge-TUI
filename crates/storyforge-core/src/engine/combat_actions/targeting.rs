@@ -1,8 +1,8 @@
 //! Validate stable-ID targets for player combat actions.
 
 use super::{
-    CombatAction, CombatTarget, GameState, RulesetCatalog, duel_cover, equipped_weapon_profile,
-    within_melee_duel_range_at_target, within_weapon_duel_range_at_target,
+    CombatAction, CombatTarget, GameState, RulesetCatalog, duel_attack_cover,
+    equipped_weapon_profile, within_melee_duel_range_at_target, within_weapon_duel_range_at_target,
 };
 
 /// Rejects targets that lack encounter identity, reach, or supported effects.
@@ -81,7 +81,7 @@ pub(super) fn validate_direct_strike_target(
     if !exists_in_setup || runtime_target.is_none_or(|opponent| opponent.hit_points <= 0) {
         return Err("the selected opponent is not a living encounter member".to_owned());
     }
-    if duel_cover(combat, target) == crate::Cover::Full {
+    if duel_attack_cover(combat, CombatTarget::Player, target) == crate::Cover::Full {
         return Err("the selected opponent has full cover from the player".to_owned());
     }
     let in_range = if action == CombatAction::UnarmedStrike {

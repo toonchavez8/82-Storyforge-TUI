@@ -2,7 +2,7 @@
 
 use super::{
     CombatState, CombatTarget, GameEvent, GameState, InventoryRules, RulesetCatalog,
-    condition_prevents_actions, duel_cover, equipped_weapon_item_in_slot,
+    condition_prevents_actions, duel_attack_cover, equipped_weapon_item_in_slot,
 };
 use crate::{DroppedDuelObject, DuelObjectDirection, HeldDuelObject};
 
@@ -61,7 +61,8 @@ pub(super) fn thrown_weapon_throw_available(
             .player_character
             .as_ref()
             .is_some_and(|character| character.hp > 0)
-        && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+        && duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+            != crate::Cover::Full
         && !condition_prevents_actions(combat, CombatTarget::Player, ruleset_catalog)
         && removable
         && within_thrown_weapon_range(combat, profile)
@@ -160,7 +161,8 @@ pub(super) fn throw_is_valid(
         Some(combat)
             if combat.outcome.is_none()
                 && state.player_character.as_ref().is_some_and(|character| character.hp > 0)
-                && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+                && duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+                    != crate::Cover::Full
                 && equipped_weapon_item_in_slot(
                     state,
                     ruleset_catalog,

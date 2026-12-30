@@ -59,6 +59,7 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
             range_feet,
             disperses_at_wind_speed_mph,
             dispel_light_up_to_spell_level,
+            blocks_spell_levels_through,
             ..
         } => {
             let wind = disperses_at_wind_speed_mph.map_or_else(String::new, |speed| {
@@ -67,8 +68,11 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
             let light_dispel = dispel_light_up_to_spell_level.map_or_else(String::new, |level| {
                 format!("; dispels spell light through level {level} from sources in the area")
             });
+            let barrier = blocks_spell_levels_through.map_or_else(String::new, |level| {
+                format!("; blocks attacks and spells through level {level} from outside")
+            });
             format!(
-                "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft; lasts {duration_rounds} combat rounds{wind}{light_dispel}"
+                "Create a {kind:?} area with a {radius_feet}-ft radius within {range_feet} ft; lasts {duration_rounds} combat rounds{wind}{light_dispel}{barrier}"
             )
         }
         SpellEffect::HitPointBudgetAreaCondition {
@@ -207,6 +211,9 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
         }
         SpellEffect::DispelSpellsByConditionTag { tag } => {
             format!("Dispel all active spells tagged {tag:?}")
+        }
+        SpellEffect::DispelCombatAreasBySpellTag { tag } => {
+            format!("Dispel active areas from spells tagged {tag:?} that cover the target")
         }
         SpellEffect::Knockback {
             base_feet,

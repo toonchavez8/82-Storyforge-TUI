@@ -47,6 +47,7 @@ pub(super) fn apply_targeted_spell_effects(
     let resolution_context = SpellEffectResolutionContext {
         ruleset_catalog: context.ruleset_catalog,
         resolution: context.resolution,
+        caster: CombatTarget::Player,
         target: context.target,
         save_dc_override: None,
         spell_attack_bonus_override: None,
@@ -156,6 +157,7 @@ pub(super) fn apply_targeted_spell_effects(
             false,
             SpellCastSource {
                 spell: &context.resolution.spell,
+                caster: CombatTarget::Player,
                 level: context.resolution.effective_spell_level(),
                 slot_level: context.resolution.slot_level,
                 resistant_level: context.resolution.resistant_spell_level(),
@@ -311,6 +313,7 @@ pub(super) fn resolve_ranged_spell_attack(
                 false,
                 SpellCastSource {
                     spell: &context.resolution.spell,
+                    caster: context.caster,
                     level: context.resolution.effective_spell_level(),
                     slot_level: context.resolution.slot_level,
                     resistant_level: context.resolution.resistant_spell_level(),
@@ -348,6 +351,7 @@ pub(super) fn resolve_ranged_spell_attack(
                 half_damage_on_miss,
                 SpellCastSource {
                     spell: &context.resolution.spell,
+                    caster: context.caster,
                     level: context.resolution.effective_spell_level(),
                     slot_level: context.resolution.slot_level,
                     resistant_level: context.resolution.resistant_spell_level(),

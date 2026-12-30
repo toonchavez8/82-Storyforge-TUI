@@ -222,6 +222,7 @@ pub(super) fn hostile_spell_cast_source<'a>(
 ) -> SpellCastSource<'a> {
     SpellCastSource {
         spell: &resolution.spell,
+        caster: CombatTarget::Enemy,
         level: resolution.effective_spell_level(),
         slot_level: resolution.slot_level,
         resistant_level: resolution.resistant_spell_level(),
@@ -243,12 +244,24 @@ pub(super) fn resolve_hostile_spell_applications(
     ruleset_catalog: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<(Vec<SpellEffectApplication>, Vec<DiceRoll>), String> {
+    let spell_level = ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| spell.id == resolution.spell)
+        .map(|spell| spell.level)
+        .ok_or_else(|| "the hostile spell is missing from its ruleset".to_owned())?;
+    if state.combat.as_ref().is_some_and(|combat| {
+        combat.barrier_blocks_effect_from(CombatTarget::Enemy, resolution_target, Some(spell_level))
+    }) {
+        return Ok((Vec::new(), Vec::new()));
+    }
     let heightened_save_pending = Cell::new(false);
     let forceful_magic_bonus_dice: Vec<crate::DiceGroup> = Vec::new();
     let forceful_magic_bonus_pending = Cell::new(false);
     let context = SpellEffectResolutionContext {
         ruleset_catalog,
         resolution,
+        caster: CombatTarget::Enemy,
         target: resolution_target,
         save_dc_override: Some(action.save_dc),
         spell_attack_bonus_override: action.spell_attack_bonus.map(i16::from),

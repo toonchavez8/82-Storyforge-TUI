@@ -238,6 +238,7 @@ pub(super) fn apply_academy_market_upgrade(
                 | "1.4-storyforge.241"
                 | "1.4-storyforge.242"
                 | "1.4-storyforge.243"
+                | "1.4-storyforge.244"
         )
     {
         return Ok(());
@@ -321,7 +322,7 @@ fn needs_academy_inscription_shop_upgrade(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (160..=243).contains(&number))
+                    .is_ok_and(|number| (160..=244).contains(&number))
         })
 }
 
@@ -422,7 +423,7 @@ pub(super) fn apply_academy_experience_upgrade(
                 && suffix.bytes().all(|byte| byte.is_ascii_digit())
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (27..=243).contains(&number))
+                    .is_ok_and(|number| (27..=244).contains(&number))
         });
     if campaign.manifest.id != "academy-demo"
         || !supported_version

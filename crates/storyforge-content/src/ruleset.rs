@@ -1035,6 +1035,7 @@ fn missing_reference(label: &str, id: &ContentId, diagnostics: &mut Vec<Diagnost
 
 #[cfg(test)]
 mod tests {
+    mod protego_totalum_tests;
     mod starting_equipment_tests;
     mod thrown_weapon_tests;
     mod weapon_mastery_tests;
@@ -9831,14 +9832,22 @@ mod tests {
             assert_eq!(spell.school, "Jinxes");
             assert_eq!(
                 spell.casting.targets,
-                SpellTargets::OpponentWithin { feet: 90 }
+                SpellTargets::CreatureWithin { feet: 90 }
             );
-            assert!(matches!(
-                spell.effects.as_slice(),
-                [SpellEffect::DispelSpellsByConditionTag {
-                    tag: storyforge_core::ConditionTag::DefensiveMagic
-                }]
-            ));
+            assert!(
+                spell
+                    .effects
+                    .contains(&SpellEffect::DispelSpellsByConditionTag {
+                        tag: storyforge_core::ConditionTag::DefensiveMagic,
+                    })
+            );
+            assert!(
+                spell
+                    .effects
+                    .contains(&SpellEffect::DispelCombatAreasBySpellTag {
+                        tag: storyforge_core::SpellTag::Defensive,
+                    })
+            );
             for condition_id in ["ww.condition.protego", "ww.condition.protego-maxima"] {
                 let condition = ruleset
                     .catalog
@@ -10964,6 +10973,7 @@ mod tests {
                     disperses_at_wind_speed_mph: None,
                     range_feet: 60,
                     dispel_light_up_to_spell_level: Some(2),
+                    ..
                 }]
             ));
         }

@@ -61,6 +61,24 @@ pub(super) fn resolve_area_spell_effect(
         center_feet_from_player,
         context.use_player_casting_features,
     )?;
+    // A barrier protects each creature independently. Keep its interior out of
+    // the target snapshot when the caster is outside and the spell is within
+    // the barrier's blocked level ceiling.
+    let base_spell_level = context
+        .ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| spell.id == context.resolution.spell)
+        .map(|spell| spell.level)
+        .ok_or_else(|| "the area spell is missing from its ruleset".to_owned())?;
+    let targets: Vec<_> = targets
+        .into_iter()
+        .filter(|target| {
+            !state.combat.as_ref().is_some_and(|combat| {
+                combat.barrier_blocks_effect_from(context.caster, *target, Some(base_spell_level))
+            })
+        })
+        .collect();
     if targets.is_empty() {
         return Ok((
             SpellEffectApplication::Area {
@@ -101,6 +119,7 @@ pub(super) fn resolve_area_spell_effect(
         let target_context = SpellEffectResolutionContext {
             ruleset_catalog: context.ruleset_catalog,
             resolution: context.resolution,
+            caster: context.caster,
             target,
             save_dc_override: context.save_dc_override,
             spell_attack_bonus_override: context.spell_attack_bonus_override,
@@ -139,6 +158,7 @@ pub(super) fn resolve_area_spell_effect(
             false,
             SpellCastSource {
                 spell: &context.resolution.spell,
+                caster: context.caster,
                 level: context.resolution.effective_spell_level(),
                 slot_level: context.resolution.slot_level,
                 resistant_level: context.resolution.resistant_spell_level(),
@@ -224,6 +244,7 @@ pub(super) fn resolve_combat_area_creation(
         disperses_at_wind_speed_mph,
         range_feet,
         dispel_light_up_to_spell_level,
+        blocks_spell_levels_through,
         ..
     } = effect
     else {
@@ -263,6 +284,7 @@ pub(super) fn resolve_combat_area_creation(
         rounds_remaining: *duration_rounds,
         requires_concentration,
         disperses_at_wind_speed_mph: *disperses_at_wind_speed_mph,
+        blocks_spell_levels_through: *blocks_spell_levels_through,
     };
     let combat = state
         .combat
@@ -398,6 +420,7 @@ pub(super) fn resolve_hit_point_budget_area_condition(
     let mut applications = Vec::with_capacity(targets.len());
     let cast_source = SpellCastSource {
         spell: &context.resolution.spell,
+        caster: context.caster,
         level: context.resolution.effective_spell_level(),
         slot_level: context.resolution.slot_level,
         resistant_level: context.resolution.resistant_spell_level(),
@@ -424,6 +447,7 @@ pub(super) fn resolve_hit_point_budget_area_condition(
             let target_context = SpellEffectResolutionContext {
                 ruleset_catalog: context.ruleset_catalog,
                 resolution: context.resolution,
+                caster: context.caster,
                 target,
                 save_dc_override: context.save_dc_override,
                 spell_attack_bonus_override: context.spell_attack_bonus_override,

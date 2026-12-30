@@ -14,7 +14,7 @@ use super::{
     combat_check_event, condition_action_removal_event, condition_prevents_actions,
     configured_ability_modifier, configured_derived_value, counter_ability_modifier,
     damage_after_typed_adjustments, derive_current_character, disarm_action_available,
-    duel_armor_class, duel_cover, duel_observation_seconds, duel_stand_cost,
+    duel_armor_class, duel_attack_cover, duel_cover, duel_observation_seconds, duel_stand_cost,
     effective_exhaustion_levels, equipped_weapon_attack_bonus_in_slot,
     equipped_weapon_item_in_slot, equipped_weapon_profile, exhaustion_effects_for_target,
     foresight_combat, grapple_action_available, grapple_condition_definition,
@@ -267,6 +267,14 @@ pub(super) fn resolve_combat_action_at_target(
             rng,
         );
     }
+    let full_cover = if matches!(
+        action,
+        CombatAction::CastCantrip | CombatAction::CastLeveledSpell
+    ) {
+        duel_cover(combat, target)
+    } else {
+        duel_attack_cover(combat, CombatTarget::Player, target)
+    };
     if matches!(
         action,
         CombatAction::UseInteractable { .. }
@@ -426,7 +434,7 @@ pub(super) fn resolve_combat_action_at_target(
             | CombatAction::MartialDisarm { .. }
             | CombatAction::UseCharmAction
             | CombatAction::CalmBeast
-    ) && duel_cover(combat, target) == crate::Cover::Full
+    ) && full_cover == crate::Cover::Full
     {
         return rejected_command("the opponent has full cover from the player".to_owned());
     }

@@ -33,6 +33,8 @@ pub(super) struct TargetedSpellCastRequest {
 pub(super) struct SpellEffectResolutionContext<'a> {
     pub(super) ruleset_catalog: &'a RulesetCatalog,
     pub(super) resolution: &'a SpellCastResolution,
+    /// Combatant who cast the spell, used for directional barrier rules.
+    pub(super) caster: CombatTarget,
     pub(super) target: CombatTarget,
     /// Explicit caster DC for effects resolved on behalf of another combatant.
     pub(super) save_dc_override: Option<u8>,
@@ -57,6 +59,8 @@ pub(super) struct SpellEffectResolutionContext<'a> {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct SpellCastSource<'a> {
     pub(super) spell: &'a crate::ContentId,
+    /// Combatant whose cast determines which side of a barrier is protected.
+    pub(super) caster: CombatTarget,
     pub(super) level: u8,
     pub(super) slot_level: Option<u8>,
     pub(super) resistant_level: u8,

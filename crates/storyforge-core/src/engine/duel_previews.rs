@@ -5,8 +5,8 @@ use super::{
     action_removable_conditions, active_dedications, active_sustained_action,
     active_sustaining_spell, attack_action_attack_count, bonus_action_excludes_action,
     calm_beast_feature, charm_action_available, combat_conditions, condition_has_tag,
-    condition_is_removable, condition_prevents_actions, disarm_action_available, duel_cover,
-    duel_stabilization_available, duel_stand_cost, equipped_weapon_profile,
+    condition_is_removable, condition_prevents_actions, disarm_action_available, duel_attack_cover,
+    duel_cover, duel_stabilization_available, duel_stand_cost, equipped_weapon_profile,
     grapple_action_available, is_prone, martial_disarm_available, martial_pin_available,
     martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
     player_spell_targets, recoverable_thrown_weapon, removable_conditions,
@@ -212,7 +212,8 @@ impl GameEngine {
                         .any(|opponent| opponent.id == *id && opponent.hit_points > 0),
                 };
                 living
-                    && duel_cover(combat, *target) != crate::Cover::Full
+                    && duel_attack_cover(combat, CombatTarget::Player, *target)
+                        != crate::Cover::Full
                     && within_melee_duel_range_at_target(combat, *target)
             })
             .collect()
@@ -386,7 +387,8 @@ impl GameEngine {
                         .any(|opponent| opponent.id == *id && opponent.hit_points > 0),
                 };
                 living
-                    && duel_cover(combat, *target) != crate::Cover::Full
+                    && duel_attack_cover(combat, CombatTarget::Player, *target)
+                        != crate::Cover::Full
                     && within_weapon_duel_range_at_target(combat, profile, *target)
             })
             .collect()

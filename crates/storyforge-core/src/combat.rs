@@ -96,6 +96,7 @@ mod tests {
             rounds_remaining: 10,
             requires_concentration: true,
             disperses_at_wind_speed_mph: Some(10),
+            blocks_spell_levels_through: None,
         };
 
         assert!(area.contains_combatant(CombatTarget::Enemy, 45));

@@ -213,6 +213,7 @@ pub(in crate::engine) fn apply_deferred_nonverbal_hostile_spell_condition(
     };
     let cast_source = SpellCastSource {
         spell: &resolution.spell,
+        caster: CombatTarget::Player,
         level: resolution.effective_spell_level(),
         slot_level: resolution.slot_level,
         resistant_level: resolution.resistant_spell_level(),

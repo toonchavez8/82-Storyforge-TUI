@@ -220,12 +220,15 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             spell_level,
         ),
         SpellEffect::CreateCombatArea {
+            kind,
             radius_feet,
             radius_feet_per_slot_above,
             duration_rounds,
             disperses_at_wind_speed_mph,
             range_feet,
             dispel_light_up_to_spell_level,
+            blocks_spell_levels_through,
+            blocks_spell_levels_per_slot_above_base,
             ..
         } => {
             let maximum_higher_levels = u16::from(9_u8.saturating_sub(spell_level));
@@ -235,9 +238,28 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             *radius_feet > 0
                 && maximum_radius.is_some()
                 && *duration_rounds > 0
-                && *range_feet > 0
+                && (*range_feet > 0 || *kind == crate::CombatAreaKind::SpellBarrier)
                 && disperses_at_wind_speed_mph.is_none_or(|speed| speed > 0)
                 && (*dispel_light_up_to_spell_level).is_none_or(|level| level <= 9)
+                && match (
+                    kind,
+                    blocks_spell_levels_through,
+                    blocks_spell_levels_per_slot_above_base,
+                ) {
+                    (crate::CombatAreaKind::SpellBarrier, Some(base), Some(per_slot)) => {
+                        spell_level > 0
+                            && *base <= 9
+                            && *per_slot > 0
+                            && base
+                                .checked_add(
+                                    per_slot.saturating_mul(9_u8.saturating_sub(spell_level)),
+                                )
+                                .is_some_and(|maximum| maximum <= 9)
+                    }
+                    (crate::CombatAreaKind::SpellBarrier, _, _) => false,
+                    (_, None, None) => true,
+                    _ => false,
+                }
         }
         SpellEffect::ApplyCondition {
             rounds,
@@ -317,6 +339,7 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
         SpellEffect::SceneFlag { key, .. } => !key.trim().is_empty(),
         SpellEffect::RemoveCondition { .. }
         | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::DispelCombatAreasBySpellTag { .. }
         | SpellEffect::Stabilize
         | SpellEffect::KillTarget
         | SpellEffect::PointWandNorth

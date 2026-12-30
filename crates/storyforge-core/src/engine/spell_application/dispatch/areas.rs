@@ -32,6 +32,7 @@ pub(super) fn apply(
                 disperses_at_wind_speed_mph,
                 range_feet,
                 dispel_light_up_to_spell_level,
+                blocks_spell_levels_through,
                 ..
             },
             SpellEffectApplication::CombatAreaCreated {
@@ -57,6 +58,7 @@ pub(super) fn apply(
                         cast_source.slot_level,
                     )
                 || area.disperses_at_wind_speed_mph != *disperses_at_wind_speed_mph
+                || area.blocks_spell_levels_through != *blocks_spell_levels_through
                 || area.center_feet_from_player < 0
                 || area.center_feet_from_player > i32::from(*range_feet)
             {
@@ -127,10 +129,25 @@ pub(super) fn apply(
                 *center_feet_from_player,
                 cast_source.use_player_casting_features,
             )?;
+            let base_spell_level = ruleset_catalog
+                .spells
+                .iter()
+                .find(|spell| spell.id == *cast_source.spell)
+                .map(|spell| spell.level)
+                .ok_or_else(|| "the area spell is missing from its ruleset".to_owned())?;
+            let expected_targets = expected_targets.into_iter().filter(|area_target| {
+                !state.combat.as_ref().is_some_and(|combat| {
+                    combat.barrier_blocks_effect_from(
+                        cast_source.caster,
+                        *area_target,
+                        Some(base_spell_level),
+                    )
+                })
+            });
             if targets
                 .iter()
                 .map(|area_target| area_target.target)
-                .ne(expected_targets.iter().copied())
+                .ne(expected_targets)
             {
                 return Err(
                     "area spell snapshot does not match the current duel geometry".to_owned(),

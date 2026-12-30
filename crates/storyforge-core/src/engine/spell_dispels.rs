@@ -267,6 +267,57 @@ pub(super) fn resolve_tagged_spell_dispel_effect(
     ))
 }
 
+pub(super) fn resolve_combat_area_tag_dispel_effect(
+    state: &GameState,
+    context: &SpellEffectResolutionContext<'_>,
+    tag: crate::SpellTag,
+) -> Result<(SpellEffectApplication, Option<DiceRoll>), String> {
+    let (previous, current) = if let Some(combat) = state.combat.as_ref() {
+        let target_position = combat
+            .combatant_position_feet(context.target)
+            .ok_or_else(|| "the area-dispel target has no encounter position".to_owned())?;
+        let previous = combat.areas.clone();
+        let current = tagged_combat_area_dispel_snapshot(
+            &previous,
+            context.ruleset_catalog,
+            target_position,
+            tag,
+        );
+        (previous, current)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    Ok((
+        SpellEffectApplication::CombatAreasDispelled {
+            target: context.target,
+            tag,
+            previous,
+            current,
+        },
+        None,
+    ))
+}
+
+pub(super) fn tagged_combat_area_dispel_snapshot(
+    areas: &[crate::CombatArea],
+    ruleset_catalog: &RulesetCatalog,
+    target_position: i32,
+    tag: crate::SpellTag,
+) -> Vec<crate::CombatArea> {
+    areas
+        .iter()
+        .filter(|area| {
+            !area.contains_axis_position(target_position)
+                || !ruleset_catalog
+                    .spells
+                    .iter()
+                    .find(|spell| spell.id == area.source_spell)
+                    .is_some_and(|spell| spell.tags.contains(&tag))
+        })
+        .cloned()
+        .collect()
+}
+
 pub(super) fn tagged_spell_dispel_snapshot(
     conditions: &[CombatCondition],
     ruleset_catalog: &RulesetCatalog,

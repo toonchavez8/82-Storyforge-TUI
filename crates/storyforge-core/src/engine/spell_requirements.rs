@@ -19,6 +19,7 @@ pub(super) fn spell_effects_require_duel(
         | SpellEffect::DispelSpell { .. }
         | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::DispelCombatAreasBySpellTag { .. }
         | SpellEffect::Knockback { .. }
         | SpellEffect::PullTogether { .. }
         | SpellEffect::DropHeldObject { .. }

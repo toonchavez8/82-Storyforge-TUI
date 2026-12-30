@@ -1366,6 +1366,7 @@ mod tests {
     mod encounter_allies;
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
+    mod protego_totalum_migration;
     mod save_schema_12;
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
@@ -1391,6 +1392,7 @@ mod tests {
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
     mod two_weapon_fighting;
+    mod wands_wizards_protego_totalum;
     mod weapon_mastery_cleave;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;

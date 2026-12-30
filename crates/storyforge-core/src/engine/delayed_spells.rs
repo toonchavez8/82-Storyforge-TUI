@@ -62,6 +62,17 @@ pub(super) fn validate_delayed_spell_target(
     {
         return Err("the opponent has full cover from the player".to_owned());
     }
+    let base_spell_level = ruleset
+        .spells
+        .iter()
+        .find(|spell| spell.id == resolution.spell)
+        .map(|spell| spell.level)
+        .ok_or_else(|| "the delayed spell is missing from its ruleset".to_owned())?;
+    if state.combat.as_ref().is_some_and(|combat| {
+        combat.barrier_blocks_effect_from(CombatTarget::Player, cast.target, Some(base_spell_level))
+    }) {
+        return Err("the delayed spell target is protected by a spell barrier".to_owned());
+    }
     validate_condition_cure_selection(
         state,
         ruleset,
@@ -189,6 +200,7 @@ pub(super) fn apply_delayed_spell_completion(
             false,
             SpellCastSource {
                 spell: &resolution.spell,
+                caster: CombatTarget::Player,
                 level: resolution.effective_spell_level(),
                 slot_level: resolution.slot_level,
                 resistant_level: resolution.resistant_spell_level(),

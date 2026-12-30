@@ -9,7 +9,7 @@ use super::{
     append_movement_condition_saves, append_round_advance, append_tactical_objectives,
     apply_enemy_movement, available_reaction_spells, clear_harm_bound_conditions, combat_ai,
     condition_action_removal_event, condition_has_tag, condition_prevents_actions, cover_bonus,
-    delayed_action_spell_minimum, duel_cover, enemy_zone_move, event_batch_downed_target,
+    delayed_action_spell_minimum, duel_attack_cover, enemy_zone_move, event_batch_downed_target,
     has_living_additional_opponents, hostile_spell_cast_resolution,
     hostile_spell_was_used_in_current_duel, prepare_tactical_turn, rejected_command,
     resolve_hostile_spell_cast, resolve_hostile_spellcasting_save, roll_attack_with_mode,
@@ -400,12 +400,10 @@ pub(super) fn append_enemy_action(
     {
         return Ok((events, None, false));
     }
-    let player_has_full_cover = duel_cover(turn_combat, CombatTarget::Player) == crate::Cover::Full;
+    let player_cover = duel_attack_cover(turn_combat, CombatTarget::Enemy, CombatTarget::Player);
+    let player_has_full_cover = player_cover == crate::Cover::Full;
     let player_ac = {
-        let bonus = cover_bonus(
-            duel_cover(turn_combat, CombatTarget::Player),
-            ruleset_catalog,
-        )?;
+        let bonus = cover_bonus(player_cover, ruleset_catalog)?;
         player_ac
             .checked_add(i16::from(bonus))
             .ok_or_else(|| "cover-adjusted armor class exceeds the supported range".to_owned())?

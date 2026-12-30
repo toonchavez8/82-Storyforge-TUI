@@ -356,6 +356,17 @@ pub enum SpellEffectApplication {
         /// Duel conditions after the effect.
         current: Vec<CombatCondition>,
     },
+    /// Active tagged combat areas covering the dispel target were removed.
+    CombatAreasDispelled {
+        /// Combatant whose position selects covered areas.
+        target: CombatTarget,
+        /// Source spell tag used to select areas.
+        tag: crate::SpellTag,
+        /// Combat areas before the effect.
+        previous: Vec<crate::CombatArea>,
+        /// Combat areas after the effect.
+        current: Vec<crate::CombatArea>,
+    },
     /// Knockback changed the distance recorded for the duel opponent.
     KnockbackResolved {
         /// Combatant pushed away from the caster.

@@ -95,6 +95,29 @@ pub(super) fn handle_game_targeted_spell_cast(
     }) else {
         return rejected_command("the spell did not produce a cast resolution".to_owned());
     };
+    let Some(base_spell_level) = ruleset_catalog
+        .spells
+        .iter()
+        .find(|spell| spell.id == resolution.spell)
+        .map(|spell| spell.level)
+    else {
+        return rejected_command("the selected spell is not in the active ruleset".to_owned());
+    };
+    let spell_has_area_effect = resolution
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, SpellEffect::Area { .. }));
+    if !spell_has_area_effect
+        && state.combat.as_ref().is_some_and(|combat| {
+            combat.barrier_blocks_effect_from(
+                CombatTarget::Player,
+                request.target,
+                Some(base_spell_level),
+            )
+        })
+    {
+        return rejected_command("the target is protected by a spell barrier".to_owned());
+    }
     if let Err(reason) = validate_casting_components(state, ruleset_catalog, resolution) {
         return rejected_command(reason);
     }

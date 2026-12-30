@@ -193,6 +193,7 @@ pub(super) fn resolve_saving_throw(
             effect_damage,
             SpellCastSource {
                 spell: &context.resolution.spell,
+                caster: context.caster,
                 level: context.resolution.effective_spell_level(),
                 slot_level: context.resolution.slot_level,
                 resistant_level: context.resolution.resistant_spell_level(),

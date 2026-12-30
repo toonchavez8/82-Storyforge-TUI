@@ -187,6 +187,20 @@ pub(super) fn duel_cover(combat: &CombatState, target: CombatTarget) -> crate::C
     combat.cover_against(target)
 }
 
+/// Returns physical cover from a named attacker, including directional barriers.
+/// Spell attack calculations use geometric cover and check barriers by level.
+pub(super) fn duel_attack_cover(
+    combat: &CombatState,
+    source: CombatTarget,
+    target: CombatTarget,
+) -> crate::Cover {
+    if combat.barrier_blocks_effect_from(source, target, None) {
+        crate::Cover::Full
+    } else {
+        combat.cover_between_actors(&source.into(), &target.into())
+    }
+}
+
 pub(super) fn duel_armor_class(
     base: u8,
     combat: &CombatState,

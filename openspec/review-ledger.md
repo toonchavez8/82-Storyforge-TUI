@@ -43,6 +43,38 @@ pass, including 627 TUI unit tests and all 107 terminal transcripts. All 12
 campaigns and three rulesets pass strict validation with zero diagnostics;
 Academy and Wizard doctor report `ok`.
 
+## Phase 6 Protego Totalum barrier — 2026-12-30
+
+Protego Totalum from W&W page 84 creates a fixed, concentration-bound 10-foot
+barrier around the caster for ten duel rounds. It blocks attacks and spells
+through base level 5 from outside; slots above level 6 raise the ceiling by
+one. Upcasting a lower-level spell does not bypass the barrier. Outside area
+casts filter protected creatures from their target snapshot. Omnifracto from
+page 82 removes the ward when its chosen target is inside it. The existing
+one-opponent duel uses a line-distance model and does not include object
+geometry or a complete battlefield map.
+
+Both W&W catalogs validate. Six core tests cover attack and spell blocking,
+upcasting, area filtering, replay, and a save round trip. The content test
+checks both catalogs, and three TUI tests cover spellbook casts, hostile spell
+blocking, and saves before and after the dispel. Standalone W&W `.228` and
+`.229` fingerprints are
+`630fab6cbfb332e53f279247fa0aa3f0d10ca892589a6ad2773ed40fda9cf8ff` and
+`42278115e32fa2d96126da0287dfd83a47d971d09c9a68448487eba7c0b276c0`.
+Academy `.243` migration accepts only predecessor fingerprints
+`9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba` and
+`96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16` before
+upgrading to `.244` / campaign `.228`. Save schema 12 remains current.
+
+In the isolated transcript playthrough, Protego Totalum blocked the Rain
+Wraith's round-two Impedimenta and saved the barrier. After resume, Tab changed
+Omnifracto's target to Mira and the spell removed the ward. Impedimenta then
+resolved again; Mira saved, and another resume opened round 3. Academy and
+standalone W&W strict validation pass. The full workspace suite passed with
+630 TUI unit tests and 107 terminal transcripts; formatting, the locked
+workspace check, and strict Clippy passed. Academy and the isolated fixture's
+`doctor` checks report `ok`.
+
 Source: [SRD 5.2.1, Darkness (page
 122)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).
 

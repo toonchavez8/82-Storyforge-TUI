@@ -1,9 +1,10 @@
 //! Replays items magic events.
 
 use super::super::super::{
-    CombatAction, GameEvent, SpellCastSource, apply_deferred_nonverbal_hostile_spell_condition,
-    apply_delayed_spell_check, apply_delayed_spell_completion, apply_hazard_condition,
-    apply_hazard_reaction, apply_hostile_spell_casting_check, apply_hostile_spell_deflection_event,
+    CombatAction, CombatTarget, GameEvent, SpellCastSource,
+    apply_deferred_nonverbal_hostile_spell_condition, apply_delayed_spell_check,
+    apply_delayed_spell_completion, apply_hazard_condition, apply_hazard_reaction,
+    apply_hostile_spell_casting_check, apply_hostile_spell_deflection_event,
     apply_hostile_spell_interruption_application_with_condition_timing,
     apply_spell_effect_application, break_sustaining_effects_on_cast, magic_rules_for_state,
     player_spell_effects, resolve_flexible_casting, scene_flag_spell_updates,
@@ -358,6 +359,7 @@ pub(super) fn apply(
                 );
                 let cast_source = SpellCastSource {
                     spell: &resolution.spell,
+                    caster: CombatTarget::Player,
                     level: resolution.effective_spell_level(),
                     slot_level: resolution.slot_level,
                     resistant_level: resolution.resistant_spell_level(),

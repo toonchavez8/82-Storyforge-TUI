@@ -94,6 +94,7 @@ pub(super) fn effects_apply_condition_tag_filter(
         | SpellEffect::DispelSpell { .. }
         | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::DispelCombatAreasBySpellTag { .. }
         | SpellEffect::Knockback { .. }
         | SpellEffect::PullTogether { .. }
         | SpellEffect::DropHeldObject { .. }

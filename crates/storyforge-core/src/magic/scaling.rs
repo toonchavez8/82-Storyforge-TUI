@@ -245,6 +245,8 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         SpellEffect::CreateCombatArea {
             radius_feet,
             radius_feet_per_slot_above,
+            blocks_spell_levels_through,
+            blocks_spell_levels_per_slot_above_base,
             ..
         } => {
             let higher_levels = effective_level.saturating_sub(spell_level);
@@ -252,6 +254,12 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
                 radius_feet_per_slot_above.saturating_mul(u16::from(higher_levels)),
             );
             *radius_feet_per_slot_above = 0;
+            if let (Some(maximum), Some(per_slot)) = (
+                blocks_spell_levels_through.as_mut(),
+                blocks_spell_levels_per_slot_above_base.take(),
+            ) {
+                *maximum = maximum.saturating_add(per_slot.saturating_mul(higher_levels));
+            }
         }
         SpellEffect::HitPointBudgetAreaCondition {
             dice,
@@ -314,6 +322,7 @@ fn apply_effect_slot_upcast(effect: &mut SpellEffect, effective_level: u8, spell
         | SpellEffect::DispelSpell { .. }
         | SpellEffect::DispelAllSpells
         | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::DispelCombatAreasBySpellTag { .. }
         | SpellEffect::Stabilize
         | SpellEffect::Knockback { .. }
         | SpellEffect::PullTogether { .. }

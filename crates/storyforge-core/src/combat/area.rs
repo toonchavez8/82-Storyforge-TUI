@@ -29,6 +29,11 @@ pub struct CombatArea {
     /// Wind speed in miles per hour that disperses the area, if applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disperses_at_wind_speed_mph: Option<u16>,
+    /// Highest spell level an active barrier blocks when cast from outside.
+    ///
+    /// Older saves omit this field; non-barrier areas leave it unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks_spell_levels_through: Option<u8>,
 }
 
 /// Spatial behavior supported by a persistent combat area.
@@ -38,6 +43,8 @@ pub enum CombatAreaKind {
     HeavyObscurement,
     /// Costs one extra foot per foot of ground movement within the area.
     DifficultTerrain,
+    /// Blocks attacks and qualifying spells from outside the area.
+    SpellBarrier,
 }
 
 impl CombatArea {
@@ -85,8 +92,30 @@ impl CombatArea {
         segment_start <= center + radius && center - radius <= segment_end
     }
 
-    fn contains_axis_position(&self, position_feet: i32) -> bool {
+    pub(crate) fn contains_axis_position(&self, position_feet: i32) -> bool {
         let distance = (i64::from(position_feet) - i64::from(self.center_feet_from_player)).abs();
         distance <= i64::from(self.radius_feet) && self.rounds_remaining > 0
+    }
+
+    /// Whether this barrier protects a target inside it from the source outside.
+    ///
+    /// Basic attacks pass `None`; spells pass their authored base spell level,
+    /// so spending a higher slot does not change whether this barrier blocks it.
+    #[must_use]
+    pub(crate) fn blocks_effect_from_outside(
+        &self,
+        source_feet: i32,
+        target_feet: i32,
+        spell_level: Option<u8>,
+    ) -> bool {
+        if self.kind != CombatAreaKind::SpellBarrier || self.rounds_remaining == 0 {
+            return false;
+        }
+        let Some(maximum_spell_level) = self.blocks_spell_levels_through else {
+            return false;
+        };
+        !self.contains_axis_position(source_feet)
+            && self.contains_axis_position(target_feet)
+            && spell_level.is_none_or(|level| level <= maximum_spell_level)
     }
 }

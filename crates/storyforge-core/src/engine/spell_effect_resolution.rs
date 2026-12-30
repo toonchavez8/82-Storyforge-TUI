@@ -4,8 +4,8 @@ use super::{
     ChaCha8Rng, DiceRoll, GameState, SpellDamageApplication, SpellDamageParameters, SpellEffect,
     SpellEffectApplication, SpellEffectResolutionContext, condition_duration_for_target,
     resolve_all_spell_dispels, resolve_casting_ability_healing,
-    resolve_condition_cure_spell_effect, resolve_condition_spell_effect,
-    resolve_dispel_spell_effect, resolve_exhaustion_spell_effect,
+    resolve_combat_area_tag_dispel_effect, resolve_condition_cure_spell_effect,
+    resolve_condition_spell_effect, resolve_dispel_spell_effect, resolve_exhaustion_spell_effect,
     resolve_held_object_disarm_protection, resolve_held_object_drop,
     resolve_hostile_spell_interruption, resolve_knockback_spell_effect,
     resolve_pull_together_spell_effect, resolve_resource_spell_effect,
@@ -313,6 +313,9 @@ pub(super) fn resolve_spell_effect_application_with_damage_override(
         SpellEffect::DispelAllSpells => resolve_all_spell_dispels(state, context, rng),
         SpellEffect::DispelSpellsByConditionTag { tag } => {
             resolve_tagged_spell_dispel_effect(state, context, *tag)
+        }
+        SpellEffect::DispelCombatAreasBySpellTag { tag } => {
+            resolve_combat_area_tag_dispel_effect(state, context, *tag)
         }
         SpellEffect::Knockback {
             base_feet,

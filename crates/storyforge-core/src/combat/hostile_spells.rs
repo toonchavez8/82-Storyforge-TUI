@@ -192,6 +192,7 @@ fn hostile_spell_effect_supported(
         | crate::SpellEffect::DispelSpell { .. }
         | crate::SpellEffect::DispelAllSpells
         | crate::SpellEffect::DispelSpellsByConditionTag { .. }
+        | crate::SpellEffect::DispelCombatAreasBySpellTag { .. }
         | crate::SpellEffect::Knockback { .. }
         | crate::SpellEffect::PullTogether { .. }
         | crate::SpellEffect::DropHeldObject { .. }

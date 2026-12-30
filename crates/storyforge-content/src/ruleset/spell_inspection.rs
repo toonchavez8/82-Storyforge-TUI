@@ -93,6 +93,7 @@ pub(super) fn spell_effect_condition_ids(effects: &[SpellEffect], ids: &mut Vec<
             | SpellEffect::DispelSpell { .. }
             | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
+            | SpellEffect::DispelCombatAreasBySpellTag { .. }
             | SpellEffect::SceneFlag { .. }
             | SpellEffect::CreateCombatArea { .. }
             | SpellEffect::PointWandNorth
@@ -229,6 +230,7 @@ pub(super) fn spell_effect_automatic_success_feature_ids(
             | SpellEffect::DispelSpell { .. }
             | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
+            | SpellEffect::DispelCombatAreasBySpellTag { .. }
             | SpellEffect::Knockback { .. }
             | SpellEffect::PullTogether { .. }
             | SpellEffect::DropHeldObject { .. }
@@ -308,6 +310,7 @@ pub(super) fn spell_effect_ability_ids(effects: &[SpellEffect], ids: &mut Vec<Co
             | SpellEffect::DispelSpell { .. }
             | SpellEffect::DispelAllSpells
             | SpellEffect::DispelSpellsByConditionTag { .. }
+            | SpellEffect::DispelCombatAreasBySpellTag { .. }
             | SpellEffect::Knockback { .. }
             | SpellEffect::PullTogether { .. }
             | SpellEffect::DropHeldObject { .. }

@@ -114,7 +114,8 @@ pub(in crate::engine) fn apply_spell_effect_application_with_damage_override(
         ),
         SpellEffect::DispelSpell { .. }
         | SpellEffect::DispelAllSpells
-        | SpellEffect::DispelSpellsByConditionTag { .. } => dispels::apply(
+        | SpellEffect::DispelSpellsByConditionTag { .. }
+        | SpellEffect::DispelCombatAreasBySpellTag { .. } => dispels::apply(
             state,
             ruleset_catalog,
             target,

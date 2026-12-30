@@ -232,8 +232,8 @@ use condition_rules::{
     apply_save_disadvantage, armor_class_with_conditions, clear_conditions_ended_by_player_harm,
     clear_harm_bound_conditions, clear_player_harmed_conditions, combat_save_roll_mode,
     combat_save_roll_mode_excluding, condition_save_roll_factors, conditions_after_player_harm,
-    decrement_timed_conditions, duel_armor_class, duel_armor_class_with_cover, duel_cover,
-    lunar_save_disadvantage,
+    decrement_timed_conditions, duel_armor_class, duel_armor_class_with_cover, duel_attack_cover,
+    duel_cover, lunar_save_disadvantage,
 };
 mod spell_parameters;
 pub(crate) use spell_parameters::spell_save_dc;
@@ -269,7 +269,9 @@ use stabilization::{
 mod spell_dispels;
 use spell_dispels::{
     active_dispel_candidates, conditions_after_spell_dispel, resolve_all_spell_dispels,
-    resolve_dispel_spell_effect, resolve_tagged_spell_dispel_effect, tagged_spell_dispel_snapshot,
+    resolve_combat_area_tag_dispel_effect, resolve_dispel_spell_effect,
+    resolve_tagged_spell_dispel_effect, tagged_combat_area_dispel_snapshot,
+    tagged_spell_dispel_snapshot,
 };
 mod journeys;
 use journeys::{
@@ -981,6 +983,7 @@ mod tests {
     mod power_word_kill_tests;
     mod power_word_stun_tests;
     mod protection_reaction_tests;
+    mod protego_totalum_tests;
     mod spell_save_advantage_tests;
     mod starting_money_tests;
     mod thrown_weapon_tests;
@@ -3231,6 +3234,7 @@ mod tests {
             rounds_remaining: 5,
             requires_concentration: false,
             disperses_at_wind_speed_mph: None,
+            blocks_spell_levels_through: None,
         });
         engine
     }
@@ -11420,6 +11424,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell_id,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -11447,6 +11452,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell_id,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -11478,6 +11484,7 @@ mod tests {
                 false,
                 super::SpellCastSource {
                     spell: &spell_id,
+                    caster: CombatTarget::Player,
                     level: 0,
                     slot_level: None,
                     resistant_level: 0,
@@ -11612,6 +11619,7 @@ mod tests {
         let context = super::SpellEffectResolutionContext {
             ruleset_catalog: &ruleset,
             resolution: &resolution,
+            caster: CombatTarget::Player,
             target: CombatTarget::Enemy,
             save_dc_override: Some(hostile_dc),
             spell_attack_bonus_override: None,
@@ -11657,6 +11665,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell_id,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -11686,6 +11695,7 @@ mod tests {
                 false,
                 super::SpellCastSource {
                     spell: &spell_id,
+                    caster: CombatTarget::Player,
                     level: 0,
                     slot_level: None,
                     resistant_level: 0,
@@ -11766,6 +11776,7 @@ mod tests {
         let context = super::SpellEffectResolutionContext {
             ruleset_catalog: &ruleset,
             resolution: &resolution,
+            caster: CombatTarget::Enemy,
             target: CombatTarget::Player,
             save_dc_override: Some(18),
             spell_attack_bonus_override: None,
@@ -11816,6 +11827,7 @@ mod tests {
             };
             let source = super::SpellCastSource {
                 spell: &spell,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -11950,6 +11962,7 @@ mod tests {
         let context = super::SpellEffectResolutionContext {
             ruleset_catalog: &ruleset,
             resolution: &resolution,
+            caster: CombatTarget::Player,
             target: CombatTarget::Player,
             save_dc_override: Some(18),
             spell_attack_bonus_override: None,
@@ -12014,6 +12027,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell_id,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -12044,6 +12058,7 @@ mod tests {
                 false,
                 super::SpellCastSource {
                     spell: &spell_id,
+                    caster: CombatTarget::Player,
                     level: 0,
                     slot_level: None,
                     resistant_level: 0,
@@ -12070,6 +12085,7 @@ mod tests {
                 false,
                 super::SpellCastSource {
                     spell: &spell_id,
+                    caster: CombatTarget::Player,
                     level: 0,
                     slot_level: None,
                     resistant_level: 0,
@@ -15041,6 +15057,7 @@ mod tests {
                 rounds_remaining: 10,
                 requires_concentration: true,
                 disperses_at_wind_speed_mph: None,
+                blocks_spell_levels_through: None,
             });
         }
         assert!(
@@ -15142,6 +15159,7 @@ mod tests {
             .unwrap();
         let source = super::SpellCastSource {
             spell: spell_id,
+            caster: CombatTarget::Player,
             level: 3,
             slot_level: Some(3),
             resistant_level: 3,
@@ -15492,6 +15510,7 @@ mod tests {
             application,
             super::SpellCastSource {
                 spell: &resolution.spell,
+                caster: CombatTarget::Player,
                 level: resolution.effective_spell_level(),
                 slot_level: resolution.slot_level,
                 resistant_level: resolution.resistant_spell_level(),
@@ -16429,6 +16448,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell_id,
+                caster: CombatTarget::Player,
                 level: 8,
                 slot_level: Some(7),
                 resistant_level: 8,
@@ -16493,6 +16513,7 @@ mod tests {
         let context = super::SpellEffectResolutionContext {
             ruleset_catalog: &ruleset,
             resolution: &resolution,
+            caster: CombatTarget::Player,
             target: CombatTarget::Player,
             save_dc_override: None,
             spell_attack_bonus_override: None,
@@ -22680,6 +22701,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &spell,
+                caster: CombatTarget::Player,
                 level: 1,
                 slot_level: Some(1),
                 resistant_level: 1,
@@ -27775,6 +27797,7 @@ mod tests {
             false,
             super::SpellCastSource {
                 spell: &anapneo_id,
+                caster: CombatTarget::Player,
                 level: 0,
                 slot_level: None,
                 resistant_level: 0,
@@ -33431,6 +33454,7 @@ mod tests {
             rounds_remaining: rounds,
             requires_concentration: false,
             disperses_at_wind_speed_mph: None,
+            blocks_spell_levels_through: None,
         }
     }
 
@@ -33528,6 +33552,7 @@ mod tests {
             rounds_remaining: 10,
             requires_concentration: true,
             disperses_at_wind_speed_mph: Some(10),
+            blocks_spell_levels_through: None,
         };
         engine.state.combat.as_mut().unwrap().areas.push(area);
         let before = engine.state().clone();
@@ -33588,6 +33613,8 @@ mod tests {
             disperses_at_wind_speed_mph: Some(10),
             range_feet: 120,
             dispel_light_up_to_spell_level: None,
+            blocks_spell_levels_through: None,
+            blocks_spell_levels_per_slot_above_base: None,
         }];
         state
             .character

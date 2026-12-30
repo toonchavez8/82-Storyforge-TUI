@@ -7,9 +7,10 @@ use super::{
     apply_exhaustion_roll_mode, apply_save_disadvantage, armor_impairs_ability,
     condition_check_disadvantage, condition_has_tag, condition_prevents_actions,
     condition_skill_check_disadvantage, configured_ability_modifier, derive_current_character,
-    duel_cover, equipped_skill_disadvantage, exhaustion_effects_for_target, foresight_combat,
-    player_has_condition_tag, proficient_ability_check_d20_floor, roll_dice, scene_check_advantage,
-    scene_check_feature_modifier, scene_check_skill_modifier, within_melee_duel_range,
+    duel_attack_cover, equipped_skill_disadvantage, exhaustion_effects_for_target,
+    foresight_combat, player_has_condition_tag, proficient_ability_check_d20_floor, roll_dice,
+    scene_check_advantage, scene_check_feature_modifier, scene_check_skill_modifier,
+    within_melee_duel_range,
 };
 
 pub(super) fn combat_conditions(state: &GameState) -> &[CombatCondition] {
@@ -112,7 +113,8 @@ pub(super) fn martial_grapple_available(state: &GameState, ruleset: &RulesetCata
     state.combat.as_ref().is_some_and(|combat| {
         !combat.bonus_action_used
             && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::ActionOrBonusAction)
-            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            && duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+                != crate::Cover::Full
     }) && grapple_action_available(state, ruleset)
         && active_character_features(state, ruleset)
             .flat_map(|feature| &feature.effects)
@@ -160,7 +162,8 @@ pub(super) fn martial_pin_available(state: &GameState, ruleset: &RulesetCatalog)
             && combat.enemy_hp > 0
             && combat.pending_enemy_attack.is_none()
             && combat.pending_enemy_spell.is_none()
-            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            && duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+                != crate::Cover::Full
             && owned_grapple(combat, ruleset).is_some()
             && !combat.conditions.iter().any(|active| {
                 active.rounds_remaining > 0
@@ -190,7 +193,8 @@ pub(super) fn martial_takedown_available(state: &GameState, ruleset: &RulesetCat
             && combat.enemy_hp > 0
             && combat.pending_enemy_attack.is_none()
             && combat.pending_enemy_spell.is_none()
-            && duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            && duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+                != crate::Cover::Full
             && within_melee_duel_range(combat)
             && owned_grapple(combat, ruleset).is_some()
             && opponent_strength_or_dexterity_check(&combat.setup, ruleset).is_some()
@@ -376,7 +380,8 @@ pub(super) fn martial_disarm_available(
 ) -> bool {
     disarm_action_available(state, ruleset, object_index)
         && state.combat.as_ref().is_some_and(|combat| {
-            duel_cover(combat, CombatTarget::Enemy) != crate::Cover::Full
+            duel_attack_cover(combat, CombatTarget::Player, CombatTarget::Enemy)
+                != crate::Cover::Full
                 && owned_grapple(combat, ruleset).is_some()
                 && (!take
                     || combat
