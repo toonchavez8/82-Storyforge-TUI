@@ -82,7 +82,7 @@ fn exact_previous_wizard_campaign_save_migrates_and_unknown_fingerprint_is_rejec
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.32");
+    assert_eq!(envelope.campaign_version, "0.1.33");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
@@ -136,9 +136,9 @@ fn exact_previous_mind_blank_campaign_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.32");
+    assert_eq!(envelope.campaign_version, "0.1.33");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.62");
+    assert_eq!(envelope.ruleset_version, "0.1.63");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -186,9 +186,9 @@ fn exact_previous_disguise_self_campaign_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.32");
+    assert_eq!(envelope.campaign_version, "0.1.33");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.62");
+    assert_eq!(envelope.ruleset_version, "0.1.63");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -200,17 +200,17 @@ fn exact_previous_wizard_release_save_migrates_to_current_release() {
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), ruleset)
             .expect("the current SRD has exact predecessor history")
             .iter()
-            .find(|(version, _)| *version == "0.1.61")
+            .find(|(version, _)| *version == "0.1.62")
             .expect("the immediately preceding embedded release is recorded");
-    assert_eq!(*version, "0.1.61");
+    assert_eq!(*version, "0.1.62");
     assert_eq!(
         *fingerprint,
-        "ee2e6bd62eb838f4d7f672a3949cf76e2fe2667eb0f071ec55bf452cf1eef0e5"
+        "f0306f34d6592ab0df9e3359dfc2ec8f189dd1abf77611de1d731b944723a084"
     );
     let previous_campaign = super::super::previous_srd_campaign_fingerprint(&campaign, fingerprint);
     assert_eq!(
         previous_campaign,
-        "0a75f0352cbfbed69979c86f187492ad7c9b9584de34044688c325d2cf80fc3b"
+        "a0fae0af98dfbe5145595c743ca1939f58e16b1c8eec67f6331b6ee7203d8ab5"
     );
 
     let mut envelope = save_envelope(
@@ -218,7 +218,7 @@ fn exact_previous_wizard_release_save_migrates_to_current_release() {
         &previous_campaign,
     );
     envelope.campaign_id.clone_from(&campaign.manifest.id);
-    envelope.campaign_version = "0.1.31".into();
+    envelope.campaign_version = "0.1.32".into();
     envelope.ruleset_id = ruleset.manifest.id.to_string();
     envelope.ruleset_version = (*version).to_owned();
     envelope.ruleset_fingerprint = (*fingerprint).to_owned();
@@ -241,9 +241,9 @@ fn exact_previous_wizard_release_save_migrates_to_current_release() {
         &mut envelope,
         compatibility
     ));
-    assert_eq!(envelope.campaign_version, "0.1.32");
+    assert_eq!(envelope.campaign_version, "0.1.33");
     assert_eq!(envelope.content_fingerprint, campaign.fingerprint);
-    assert_eq!(envelope.ruleset_version, "0.1.62");
+    assert_eq!(envelope.ruleset_version, "0.1.63");
     assert_eq!(envelope.ruleset_fingerprint, ruleset.fingerprint);
 }
 
@@ -252,10 +252,10 @@ fn standalone_2024_ruleset_tracks_exact_latest_predecessor() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/dnd-5e-2024-srd");
     let ruleset = storyforge_content::load_ruleset(&path).expect("standalone SRD loads");
 
-    assert_eq!(ruleset.manifest.version, "0.1.66");
+    assert_eq!(ruleset.manifest.version, "0.1.67");
     assert_eq!(
         ruleset.fingerprint,
-        "f3e72b262dcdfa444611f601e7b5efde1443c1c112c31d4bdab5772d876bcafe"
+        "f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d"
     );
     let predecessor =
         super::super::previous_srd_fingerprints(ruleset.manifest.id.as_str(), &ruleset)
@@ -266,8 +266,8 @@ fn standalone_2024_ruleset_tracks_exact_latest_predecessor() {
     assert_eq!(
         predecessor,
         (
-            "0.1.65",
-            "3e518060fe725bf5bb3e7ef5d8eae2ed9d90dede92422f4e04c37987036ef525"
+            "0.1.66",
+            "f3e72b262dcdfa444611f601e7b5efde1443c1c112c31d4bdab5772d876bcafe"
         )
     );
 }

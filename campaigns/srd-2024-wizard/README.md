@@ -108,12 +108,12 @@ cargo run -p storyforge-tui -- play --pack target/darkness-playtest
 
 Enter the practice circle, press `p`, select **Darkness**, press `z`, then
 press `o` to choose a point within 60 feet and confirm. The 15-foot area blocks
-sight while concentration lasts. It also dispels spell-created light through
-level two when the emitting combatant is itself inside the area. Quit and
-relaunch the same copy to verify the saved area. The duel currently models the
-point-centered casting option and combatant-positioned light conditions;
-separate carried or unattended light objects, opaque coverings, and light
-whose source remains outside the area are not tracked.
+sight while concentration lasts. It dispels level-two-or-lower spell-created
+light when any part of the light's bright or dim reach overlaps Darkness, even
+if its emitting combatant is outside the area. The current combat axis treats
+light reach symmetrically because facing is not persisted. Quit and relaunch
+the same copy to verify the saved area. Object-centered Darkness and opaque
+coverings remain unmodeled.
 
 For a focused Longstrider playtest, prepare an isolated level-three Wizard save.
 

@@ -1101,12 +1101,14 @@ heavy-obscurement area within 60 feet for up to 100 rounds while concentration
 lasts. It is selectable for level-two Spell Mastery. The isolated terminal
 route casts Darkness at the Practice Echo and resumes with the area and spent
 slot saved. The 2026-12-30 release advances the standalone SRD, embedded Wizard
-ruleset, and campaign to `.1.66`, `.1.62`, and `.1.32`, accepting exact
-`.1.65`, `.1.61`, and `.1.31` predecessors. Darkness removes spell-created
-light through level two when the emitting combatant is inside the area; event
-replay validates the removed condition snapshot. Save schema 12 remains
-unchanged. Object-mounted light, opaque coverings, and overlap where the
-emitter is outside the area remain open.
+ruleset, and campaign to `.1.67`, `.1.63`, and `.1.33`, accepting exact
+`.1.66`, `.1.62`, and `.1.32` predecessors. Darkness removes level-two-or-lower
+spell-created light when its bright or dim emission overlaps the Darkness
+area, including when the emitter is outside it. Replay validates the removed
+condition snapshot, and deterministic tests cover overlap and non-overlap.
+Save schema 12 remains unchanged. Object-centered Darkness and opaque
+coverings remain open; the duel treats cone reach symmetrically because it does
+not persist facing.
 
 ## 2024 Wizard Longstrider - 2026-12-29
 

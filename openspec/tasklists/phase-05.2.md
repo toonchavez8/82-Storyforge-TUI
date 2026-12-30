@@ -868,19 +868,20 @@ strict content checks pass, including the Windows accessibility snapshot.
   concentration, and 100-round maximum; make it eligible for level-two Spell
   Mastery.
 - [x] Validate the authored data in both packs and preserve exact standalone
-  and embedded predecessor fingerprints without changing save schema 11.
+  and embedded predecessor fingerprints without changing save schema 12.
 - [x] Prepare and play the Darkness fixture, then resume with the area and
   spent slot preserved.
-- [x] Remove spell-created light through level two when its emitting combatant
-  is inside the Darkness area; record the removed conditions and verify replay.
-- [ ] Model object-mounted Darkness, opaque coverings, and light whose source
-  lies outside Darkness while its emitted area overlaps.
+- [x] Remove spell-created light through level two when its bright or dim
+  emission overlaps the Darkness area, including an emitter outside it; record
+  removed conditions and verify replay, non-overlap, and save restoration.
+- [ ] Model Darkness centered on unattended objects and opaque coverings.
 
-Standalone SRD is 0.1.66; the embedded Wizard ruleset and campaign are 0.1.62
-and 0.1.32. Exact predecessor fingerprints cover the prior .65/.61/.31
-release, and save schema 12 is unchanged. The duel locates light-emitting
-conditions at their affected combatant; separate object locations, opaque
-coverings, and overlap from an emitter outside the Darkness area remain open.
+Standalone SRD is 0.1.67; the embedded Wizard ruleset and campaign are 0.1.63
+and 0.1.33. Exact predecessor fingerprints cover .66/.62/.32, and save schema
+12 is unchanged. The duel locates light-emitting conditions at their affected
+combatant and checks their authored bright-plus-dim reach against the Darkness
+area on the shared encounter axis. It does not persist cone facing or separate
+object locations and coverings.
 Natural level-20 progression is covered in the acceptance section above.
 Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 the full all-feature workspace test suite pass. All 107 terminal transcripts

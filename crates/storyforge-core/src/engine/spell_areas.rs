@@ -281,8 +281,9 @@ pub(super) fn resolve_combat_area_creation(
 }
 
 /// Returns light-emitting spell conditions removed when a Darkness area is
-/// created. The current encounter model locates a light source at its affected
-/// combatant; separate held and unattended objects have no spatial position.
+/// created. The duel reduces each emitter to its authored reach on the shared
+/// one-dimensional combat axis; facing-aware cone geometry remains a scene
+/// lighting limitation.
 pub(super) fn light_conditions_removed_by_area(
     combat: &crate::CombatState,
     ruleset_catalog: &RulesetCatalog,
@@ -299,17 +300,23 @@ pub(super) fn light_conditions_removed_by_area(
             || active
                 .source_spell_level
                 .is_none_or(|level| level > maximum_spell_level)
-            || !condition_emits_light(ruleset_catalog, &active.condition)
         {
             continue;
         }
+        let Some(light_extent_feet) =
+            condition_light_extent_feet(ruleset_catalog, &active.condition)
+        else {
+            continue;
+        };
         let (Some(source_spell), Some(position)) = (
             active.source_spell.as_ref(),
             combat.combatant_position_feet(active.target),
         ) else {
             continue;
         };
-        if position.abs_diff(area.center_feet_from_player) > u32::from(area.radius_feet) {
+        let overlap_distance =
+            u32::from(area.radius_feet).saturating_add(u32::from(light_extent_feet));
+        if position.abs_diff(area.center_feet_from_player) > overlap_distance {
             continue;
         }
 
@@ -339,19 +346,30 @@ pub(super) fn light_conditions_removed_by_area(
     dispelled
 }
 
-fn condition_emits_light(ruleset_catalog: &RulesetCatalog, condition: &crate::ContentId) -> bool {
+fn condition_light_extent_feet(
+    ruleset_catalog: &RulesetCatalog,
+    condition: &crate::ContentId,
+) -> Option<u16> {
     ruleset_catalog
         .conditions
         .iter()
         .find(|definition| definition.id == *condition)
-        .is_some_and(|definition| {
-            definition.tags.iter().any(|tag| {
-                matches!(
-                    tag,
-                    crate::ConditionTag::EmitsLight { .. }
-                        | crate::ConditionTag::EmitsLightRadius { .. }
-                )
-            })
+        .and_then(|definition| {
+            definition
+                .tags
+                .iter()
+                .filter_map(|tag| match tag {
+                    crate::ConditionTag::EmitsLight {
+                        bright_cone_feet,
+                        dim_extension_feet,
+                    } => Some(bright_cone_feet.saturating_add(*dim_extension_feet)),
+                    crate::ConditionTag::EmitsLightRadius {
+                        bright_radius_feet,
+                        dim_extension_feet,
+                    } => Some(bright_radius_feet.saturating_add(*dim_extension_feet)),
+                    _ => None,
+                })
+                .max()
         })
 }
 

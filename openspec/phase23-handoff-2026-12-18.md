@@ -1146,6 +1146,34 @@ Windows accessibility snapshot. Academy, Wands & Wizards, both D&D SRDs, and
 the Wizard campaign pass strict validation with zero diagnostics. Academy and
 Wizard doctor report `ok`.
 
+## Phase 5.2 Darkness dispels overlapping spell light — 2026-12-30
+
+Darkness now removes level-two-or-lower spell-created light when the source's
+bright or dim reach overlaps its 15-foot area, even when the emitting
+combatant stands outside Darkness. The duel-axis check uses each condition's
+authored light reach and remains symmetric because combat facing is not
+persisted. Object-centered Darkness and opaque coverings remain open.
+
+Core tests cover outside-source overlap, a nearby source with no overlap, the
+level-three light threshold, event replay, and serialized combat state. The
+terminal spellbook test seeds an outside Lumos cone at 40 feet, casts Darkness
+at the player, saves, and resumes with the light condition removed and the
+area active. The documented manual terminal route also casts Darkness in a
+disposable campaign copy, spends the level-two slot, then quits and relaunches
+with the area still active. Save schema 12 is unchanged. Standalone SRD `.1.67`, embedded
+Wizard `.1.63`, and campaign `.1.33` accept exact `.1.66`, `.1.62`, and `.1.32`
+predecessors.
+
+Current fingerprints are standalone
+`f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d`, embedded
+`0b36225a798237b3c89853396f9551784cea1a1da2d243899fc5fa09b4c627cb`, and
+campaign `672cc3a966128b8cfe1485768749f718228c8e968f2a8f0eaaff7bf8059795b7`.
+Formatting, locked workspace check, strict Clippy, and the full all-feature
+suite pass, including 627 TUI unit tests and all 107 terminal transcripts. All
+12 campaigns and three rulesets pass strict validation with zero diagnostics;
+Academy and Wizard doctor report `ok`. The source rules are in [SRD 5.2.1,
+Darkness, page 122](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).
+
 ## Phase 5.2 Wizard Mind Blank — 2026-12-30
 
 Mind Blank is now a level-eight Abjuration spell in both 2024 Wizard catalogs

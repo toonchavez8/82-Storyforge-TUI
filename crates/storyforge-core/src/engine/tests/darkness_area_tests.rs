@@ -84,7 +84,12 @@ fn darkness_catalog(
     ruleset
 }
 
-fn darkness_state(darkness: ContentId, low_light: &ContentId, high_light: &ContentId) -> GameState {
+fn darkness_state(
+    darkness: ContentId,
+    low_light: &ContentId,
+    high_light: &ContentId,
+    enemy_distance_feet: u16,
+) -> GameState {
     let mut character = super::character_with_known_spell(darkness).unwrap();
     character.spellcasting.slots.insert(
         2,
@@ -106,7 +111,7 @@ fn darkness_state(darkness: ContentId, low_light: &ContentId, high_light: &Conte
         hostile: true,
         attracted_to_character: false,
         kind: crate::DuelCreatureKind::Living,
-        distance_feet: 40,
+        distance_feet: enemy_distance_feet,
         magical_resistance: false,
         size: None,
         on_ground: None,
@@ -142,10 +147,19 @@ fn darkness_state(darkness: ContentId, low_light: &ContentId, high_light: &Conte
 }
 
 fn darkness_engine() -> GameEngine {
+    darkness_engine_at_distance(40)
+}
+
+fn darkness_engine_at_distance(enemy_distance_feet: u16) -> GameEngine {
     let darkness = ContentId::new("test.spell.darkness").unwrap();
     let low_light = ContentId::new("test.spell.low-light").unwrap();
     let high_light = ContentId::new("test.spell.high-light").unwrap();
-    let state = darkness_state(darkness.clone(), &low_light, &high_light);
+    let state = darkness_state(
+        darkness.clone(),
+        &low_light,
+        &high_light,
+        enemy_distance_feet,
+    );
     let ruleset = darkness_catalog(&darkness, &low_light, &high_light);
     GameEngine::new_with_magic_rules(
         state,
@@ -159,7 +173,7 @@ fn darkness_engine() -> GameEngine {
 }
 
 #[test]
-fn darkness_dispels_low_level_light_inside_its_area_and_replays() {
+fn darkness_dispels_low_level_light_when_its_emission_overlaps_and_replays() {
     let mut engine = darkness_engine();
     let before = engine.state().clone();
     let events = engine.dispatch(GameCommand::CastSpellAtAreaPoint {
@@ -194,9 +208,10 @@ fn darkness_dispels_low_level_light_inside_its_area_and_replays() {
         [SpellEffectApplication::CombatAreaCreated {
             dispelled_conditions,
             ..
-        }] if dispelled_conditions.len() == 1
-            && dispelled_conditions[0].target == CombatTarget::Player
-            && dispelled_conditions[0].source_spell.as_ref().is_some_and(|spell| spell.as_str() == "test.spell.low-light")
+        }] if dispelled_conditions.len() == 2
+            && dispelled_conditions.iter().any(|condition| condition.target == CombatTarget::Player)
+            && dispelled_conditions.iter().any(|condition| condition.target == CombatTarget::Enemy)
+            && dispelled_conditions.iter().all(|condition| condition.source_spell.as_ref().is_some_and(|spell| spell.as_str() == "test.spell.low-light"))
     ));
 
     let combat = engine.state().combat.as_ref().unwrap();
@@ -211,8 +226,8 @@ fn darkness_dispels_low_level_light_inside_its_area_and_replays() {
                 .is_some_and(|spell| { spell.as_str() == "test.spell.low-light" }))
             .map(|condition| condition.target)
             .collect::<Vec<_>>(),
-        [CombatTarget::Enemy],
-        "the outside source remains active, while the player source is dispelled"
+        [],
+        "both the in-area source and the outside source whose light reaches Darkness are dispelled"
     );
     assert!(combat.conditions.iter().any(|condition| {
         condition
@@ -234,4 +249,38 @@ fn darkness_dispels_low_level_light_inside_its_area_and_replays() {
     let serialized = ron::to_string(engine.state()).expect("Darkness encounter serializes");
     let restored: GameState = ron::from_str(&serialized).expect("Darkness encounter restores");
     assert_eq!(restored.combat, engine.state().combat);
+}
+
+#[test]
+fn darkness_preserves_low_level_light_when_its_emission_does_not_overlap() {
+    let mut engine = darkness_engine_at_distance(50);
+    let events = engine.dispatch(GameCommand::CastSpellAtAreaPoint {
+        spell: ContentId::new("test.spell.darkness").unwrap(),
+        slot_level: Some(2),
+        free_cast_resource: None,
+        character_level: 1,
+        target: CombatTarget::Player,
+        center_feet_from_player: 0,
+        metamagic_options: Vec::new(),
+        fierce_spell_level_increase: 0,
+        resistant_spell_level_increase: 0,
+        condition_to_remove: None,
+        held_object_target: None,
+        object_drop_direction: None,
+    });
+
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CommandRejected { .. }))
+    );
+    assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|condition| {
+            condition.target == CombatTarget::Enemy
+                && condition
+                    .source_spell
+                    .as_ref()
+                    .is_some_and(|spell| spell.as_str() == "test.spell.low-light")
+        })
+    }));
 }

@@ -17,6 +17,35 @@ and all 107 terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014/2024
 Wizard campaign, and fixture validation report zero diagnostics; Academy and
 Wizard doctor report `ok`.
 
+## Phase 5.2 Darkness overlapping light area — 2026-12-30
+
+The previous Darkness dispel check required the light-emitting combatant to
+sit inside the new area. It now checks overlap between the area radius and the
+emitter's authored bright-plus-dim reach, so a source outside can still be
+dispelled. Light conditions above the authored level-two threshold remain
+active. The duel uses its one-dimensional encounter axis and treats cone reach
+symmetrically; persistent facing and object-centered Darkness remain open.
+
+Core tests cover overlap from a 40-foot source, the 50-foot non-overlap edge,
+the level-three exception, event replay, and state serialization. The TUI
+spellbook test casts Darkness at the player with the light source on the
+outside opponent, saves, and resumes with the area active and source condition
+removed. The documented disposable-campaign terminal playtest also casts
+Darkness, spends its slot, and resumes with the area active. Content releases
+are standalone SRD `.1.67`, embedded Wizard `.1.63`,
+and campaign `.1.33`, with exact `.1.66`, `.1.62`, and `.1.32` predecessors;
+save schema 12 is unchanged. Current fingerprints are standalone
+`f161e7208b851a749ed25189403b0253fa24a79014ce93d196f097c9b03e206d`, embedded
+`0b36225a798237b3c89853396f9551784cea1a1da2d243899fc5fa09b4c627cb`, and
+campaign `672cc3a966128b8cfe1485768749f718228c8e968f2a8f0eaaff7bf8059795b7`.
+Formatting, locked check, strict Clippy, and the all-feature workspace suite
+pass, including 627 TUI unit tests and all 107 terminal transcripts. All 12
+campaigns and three rulesets pass strict validation with zero diagnostics;
+Academy and Wizard doctor report `ok`.
+
+Source: [SRD 5.2.1, Darkness (page
+122)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=122).
+
 ## 2024 Wizard spellbook terminal playthroughs — 2026-12-29
 
 The five level-13 spell fixtures were played through the public line-oriented
