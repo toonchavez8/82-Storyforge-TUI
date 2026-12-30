@@ -4813,3 +4813,19 @@ covers the transition window. Focused tests and campaign validation cover
 replay, expiry and cancellation, and invalid references. These behaviors were
 already implemented and recorded in the dated Guide 15 ledger entries, so this
 change only corrects the tasklist status; `git diff --check` passes.
+
+## Guide 16 five-pass review — 2026-12-30
+
+Pass 1 found 18 balanced code fences and the six stated checkpoints. Pass 2
+found no naked implementation-list phrases. Pass 3 found that the sample API
+and paths no longer match this workspace: the guide omits the `crates/` path
+prefix and proposes `ActorId`, `EncounterId`, `CombatCommand`, and
+`AdvancedCombatCommand` while the current implementation uses `GameCommand`,
+`CombatAction`, `CombatTarget`, and `BattlefieldState`. Pass 4 confirmed this
+could lead a new developer to build a parallel command model instead of
+following the existing reducer. The guide needs either a current-API rewrite or
+an explicit design-only label; the user-owned Obsidian guide was left
+untouched. Pass 5 found no active mana, private-pack, or unfinished-marker
+matches outside Guide 23. The vault-wide Markdown link scan found one broken
+local repository link in `Prompt.md`; that Obsidian issue remains for the user
+to fix. The focused Guide 16 fences and repository `git diff --check` pass.
