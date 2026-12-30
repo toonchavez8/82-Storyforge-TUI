@@ -712,7 +712,7 @@ prepared spell after resume.
 - [x] Track each spell's slot-free cast separately and recover it on a short or long rest.
 - [x] Recover choices from exact predecessor saves and allow spells learned during the level-up.
 - [x] Validate the base cast level and complete class-choice count.
-- [ ] Expand the bundled spell catalog for natural progression to level 20.
+- [x] Expand the bundled spell catalog for natural progression to level 20.
 
 Ruleset 0.1.32 accepts exact 0.1.31 saves. Focused tests cover selection,
 duplicate rejection, casting, rest recovery, level-up, and save resume.
@@ -728,9 +728,8 @@ and confirmed them after resume.
 The current 2024 Wizard grant contains five cantrips and 44 leveled spells.
 Spell choices must fit the highest slot level available to the Wizard. Eligible
 leveled spell counts at levels 12–20 are 37, 38, 38, 41, 41, 44, 44, 44, and
-44. The catalog now has enough distinct tier-eligible choices for the level-18
-and level-20 known-spell totals, but the natural level-by-level chooser path
-and capstone save/resume acceptance remain open.
+44. The sequential chooser and capstone save/resume acceptance is recorded
+below.
 
 #### 2024 Wizard level 13 spellbook choices — 2026-12-29
 
@@ -795,19 +794,22 @@ campaign validation report zero diagnostics; Academy and Wizard doctor report
 `ok`. The full suite includes the accessibility snapshot and 107 terminal
 transcript playthroughs.
 
-- [ ] Add source-backed Wizard spells and supported effects so a deterministic
+- [x] Add source-backed Wizard spells and supported effects so a deterministic
   character can learn six leveled spells at level 1, then two at each level
   through level 20, reaching 40 at level 18 and 44 at level 20.
-- [ ] Check each level-up against the highest spell level available at that
+- [x] Check each level-up against the highest spell level available at that
   class level; do not use synthetic spell IDs or repeat a known spell.
-- [ ] Complete the same playthrough with Spell Mastery at level 18 and two
+- [x] Complete the same playthrough with Spell Mastery at level 18 and two
   distinct eligible Signature Spells at level 20.
-- [ ] Test the full authored catalog and level-up path, then save, resume, and
+- [x] Test the full authored catalog and level-up path, then save, resume, and
   confirm both capstone choices and prepared-spell state.
 
-The count is a necessary gate, not a substitute for tier-by-tier eligibility:
-the remaining progression test must prove each spell can be learned at its
-specific level and complete the level-18/20 capstone and resume path.
+The sequential chooser regression uses the authored catalog and thresholds,
+checks each level's candidates and known-spell totals, selects both capstones,
+then saves and reloads the completed character. It isolates XP award behavior
+by placing the character at each authored threshold before opening that level's
+chooser; terminal capstone casting and rest recovery remain covered by the
+manual fixtures below.
 
 ## 2024 Wizard Grease — 2026-12-29
 
@@ -1343,9 +1345,8 @@ and [Wizard spell list (page 81)](https://media.dndbeyond.com/compendium-images/
   diagnostics for all 12 campaigns and all three rulesets; Academy and Wizard
   doctor report `ok`.
 
-The grant now has five cantrips and 41 leveled spells. Tier-eligible totals at
-levels 12–17 are 34, 35, 35, 38, 38, and 41. The level-18 row has enough choices
-for its 40 spells known; level 20 remains three eligible choices short.
+At the Disguise Self milestone, the grant had five cantrips and 41 leveled
+spells. The later Charm and Phantasmal Killer milestone below expands it to 44.
 
 Source: [SRD 5.2.1 Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
 and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=124).
@@ -1366,9 +1367,9 @@ and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd
   description.
 - [x] Add cross-pack source-backed tests and terminal casts with save/resume
   coverage. The spellbook pool has 44 leveled spells; eligible totals at levels
-  12–20 are 37, 38, 38, 41, 41, 44, 44, 44, and 44. Keep natural sequential
-  spell choice and capstone acceptance open until a full progression playthrough
-  demonstrates it.
+  12–20 are 37, 38, 38, 41, 41, 44, 44, 44, and 44. Sequential spell choice
+  and capstone acceptance are verified in the natural progression section
+  below.
 - [x] Register exact standalone `.1.64`, embedded `.1.60`, and campaign `.1.30`
   predecessor fingerprints for `.1.65`, `.1.61`, and `.1.31`, with save schema
   12 unchanged. Current fingerprints are standalone
@@ -1385,6 +1386,23 @@ and [Disguise Self (page 124)](https://media.dndbeyond.com/compendium-images/srd
   Windows accessibility snapshot. Strict validation reports zero diagnostics
   for all 12 campaigns and all three rulesets. Academy and Wizard doctor report
   `ok`; the three isolated spell fixtures validate and pass doctor.
+
+## 2024 Wizard sequential natural progression — 2026-12-30
+
+- [x] Run the real level-up chooser at every class level from 1 through 20
+  against the authored Wizard catalog, selecting two distinct eligible spells
+  per level without synthetic IDs or exceeding that level's slot ceiling.
+- [x] Verify the fourth and fifth cantrip grants, level-2 Scholar choice,
+  level-18 Spell Mastery, and two eligible level-3 Signature Spells at level 20.
+- [x] Save and reload the level-20 character with all 44 leveled spells, five
+  cantrips, both capstone selections, and their prepared state.
+
+Focused regression:
+`cargo test -p storyforge-tui --bin storyforge-tui wizard_learns_the_full_spellbook_through_level_twenty_and_resumes_capstones --locked`.
+It stages each authored XP threshold to isolate progression from XP awards;
+spell and feature selection still flows through the TUI chooser and confirm
+action. The [Wizard playtest guide](../../campaigns/srd-2024-wizard/README.md)
+documents terminal casting, recovery, and resume checks for the capstones.
 
 Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114),
 [Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152),

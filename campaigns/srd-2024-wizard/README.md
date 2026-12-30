@@ -330,9 +330,17 @@ exchange during the same rest. Backspace clears staged exchanges. Finish with
 r and check the spellbook after resume. The line-oriented terminal also lists
 these actions when run with `--transcript`.
 
-The fixture exercises the feature directly. The bundled Wizard spell catalog
-has 41 spells eligible for level 18, which is enough for its 40 known spells;
-it remains three choices short of the level-20 total of 44.
+The fixture exercises the feature directly. The bundled Wizard grant now has
+44 leveled spells. A sequential chooser regression verifies all 19 level-ups,
+the spell-tier ceiling, level-18 Spell Mastery, level-20 Signature Spells, and
+save resume with the complete spellbook:
+
+~~~powershell
+cargo test -p storyforge-tui --bin storyforge-tui wizard_learns_the_full_spellbook_through_level_twenty_and_resumes_capstones --locked
+~~~
+
+The test sets each authored XP threshold to focus on the level-up chooser and
+does not exercise XP awards.
 
 ## Signature Spells playtest
 
@@ -354,8 +362,9 @@ target point. A short rest with R restores that spell's free cast. A long rest
 with r also restores it. Each spell has its own use. Quit and relaunch the
 same pack to check that both spells remain prepared.
 
-The fixture exercises the feature directly. The bundled spell catalog remains
-three eligible choices short of natural progression to level 20.
+The fixture exercises the capstone's terminal casting and recovery route
+directly. Natural spell acquisition and capstone selection are covered by the
+sequential chooser regression above.
 
 ## Dispel Magic playtest
 
@@ -439,7 +448,10 @@ spent slot after resume. This route demonstrates the level-thirteen choices
 and individual casts. Blindness/Deafness resumes with 9 rounds of Blinded
 remaining after the Echo's repeat save. Hideous Laughter failed the Echo's
 Wisdom save and end-of-turn repeat save, spent a first-level slot, and resumed
-in round 2 at 15 feet with the condition active. The grant now has 44 leveled spells. Tier eligibility at levels 12–20 is 37, 38, 38, 41, 41, 44, 44, 44, and 44. The catalog has enough choices for both capstone counts, but natural level-by-level learning and capstone save/resume acceptance remain open.
+in round 2 at 15 feet with the condition active. The grant has 44 leveled
+spells. Tier eligibility at levels 12–20 is 37, 38, 38, 41, 41, 44, 44, 44,
+and 44. The sequential progression and capstone save/resume acceptance are
+covered by the regression documented above.
 Charm Person and Charm Monster model a Wisdom save, Advantage for targets fighting the caster or allies, the one-hour Charmed condition, and higher-slot targets. The duel suppresses hostile responses and ends the condition when the player harms the target. Friendly behavior, later recognition, and ally-caused harm are outside the current model. Phantasmal Killer models initial 4d10 Psychic damage, half damage on a successful save, Frightened, attack Disadvantage, and a repeated end-of-turn Wisdom save. Repeat-save damage, ability-check Disadvantage, and fear-based movement limits are not modeled.
 
 Source: [SRD 5.2.1 Charm Person and Charm Monster (page 114)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=114), [Phantasmal Killer (page 152)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=152), and [Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80).

@@ -1386,6 +1386,7 @@ mod tests {
     mod srd_2024_spellbook_progression;
     mod srd_2024_weapon_mastery;
     mod srd_2024_web;
+    mod srd_2024_wizard_natural_progression;
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
     mod two_weapon_fighting;
