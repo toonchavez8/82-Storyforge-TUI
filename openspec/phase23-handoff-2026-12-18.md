@@ -992,3 +992,26 @@ workspace check, strict Clippy, and the all-feature workspace suite pass with
 and 107 terminal transcripts. Strict content validation reports zero
 diagnostics; Academy and Wizard doctor report `ok`. Continue Phase 5.2 natural
 progression and the active Guide 14–28 gates after this slice.
+
+## Phase 5.2 Blindness/Deafness — 2026-12-29
+
+Both 2024 SRD catalogs now include the Wizard's level-two Blindness/Deafness.
+The duel supports the Blinded choice with a Constitution save, an end-of-turn
+repeat save, and one extra target per slot level above 2. The Deafened choice
+and noncombat sight-check consequences remain outside the duel model. The spell
+is eligible for level-two Spell Mastery.
+
+Standalone ruleset `.1.57`, embedded Wizard ruleset `.1.53`, and campaign
+`.1.23` record exact predecessor history. Save schema 12 is unchanged. The
+grant has 34 leveled spells, with 31 choices eligible at level 12, 32 at level
+13, and 33 at level 14. Levels 18 and 20 remain six and ten choices short.
+Content validation and the TUI cast/save-resume test pass. The isolated
+terminal route failed the Echo's Constitution save, spent a second-level slot,
+and resumed in round 2 with Blinded active for 9 rounds after the Echo's
+end-of-turn repeat save also failed. The all-feature workspace suite passes
+with 1,965 tests passed and 3 ignored, including the Windows accessibility
+snapshot and all 107 terminal transcripts. Formatting, locked check, strict
+Clippy, strict pack/ruleset validation, and Academy/Wizard doctor pass.
+
+Sources: [SRD 5.2.1, Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Blindness/Deafness (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).

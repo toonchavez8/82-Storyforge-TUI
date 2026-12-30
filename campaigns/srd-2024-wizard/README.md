@@ -403,21 +403,28 @@ choices, then run the copied campaign:
 cargo run -p storyforge-tui -- play --pack target/2024-wizard-circle-of-death-playtest
 ~~~
 
-The script also accepts `ChillTouch`, `Disintegrate`, `FingerOfDeath`, and
-`Sunbeam`. In the practice duel, open the spellbook with `p`, select the named
-spell, and press `z`. Confirm the cast and target. The isolated opponent has
-high Hit Points, a reliable failed save, and no effective attack. Chill Touch
-starts at 5 feet and tests its level-fifteen 3d10 damage. Disintegrate, Finger
-of Death, Circle of Death, and Sunbeam use the corresponding failed save and
-base damage; the fixture supplies level-six and level-seven slots for the
-casts. Circle of Death can be upcast one level to check its additional 2d8.
-Sunbeam also applies Blinded and begins concentration.
+The script also accepts `ChillTouch`, `Disintegrate`, `FingerOfDeath`,
+`Sunbeam`, `GreaterInvisibility`, and `BlindnessDeafness`. In the practice
+duel, open the spellbook with `p`, select the named spell, press `z`, then
+confirm the cast and target. The isolated opponent has high Hit Points, a
+reliable failed save, and no effective attack. Chill Touch starts at 5 feet
+and tests its level-fifteen 3d10 damage. Disintegrate, Finger of Death, Circle
+of Death, and Sunbeam use the corresponding failed save and base damage; the
+fixture supplies level-six and level-seven slots for the casts. Circle of
+Death can be upcast one level to check its additional 2d8. Sunbeam also applies
+Blinded and begins concentration. Blindness/Deafness applies Blinded after a
+failed Constitution save and permits a repeat save at the end of the Echo's
+turn. Greater Invisibility grants its attack benefits to the caster. The
+Blindness/Deafness model follows the
+[SRD 5.2.1 spell entry (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
 
 Chill Touch uses the current spell-attack effect in the duel. Melee-specific
 attack interactions and preventing Hit Point recovery are not modeled.
 
 Quit and relaunch the same copied pack. Check the recorded spell cast and the
 spent slot after resume. This route demonstrates the level-thirteen choices
-and individual casts; the level-eighteen and level-twenty natural progression
-playthrough remains open because the current Wizard grant has 32 leveled
-spells, below the 40 and 44 required by those progression rows.
+and individual casts. Blindness/Deafness resumes with 9 rounds of Blinded
+remaining after the Echo's repeat save. The grant has 34 leveled spells; the
+level-eighteen and level-twenty natural progression playthrough remains open
+because it is six and ten choices short of the 40 and 44 required by those
+progression rows.

@@ -31,3 +31,8 @@ Greater Invisibility on page 137 models its one-minute concentration and its
 Advantage on the target's attacks and Disadvantage on attacks against it. The
 Wizard duel targets only the caster; visibility checks, detection senses, and
 other effects of the Invisible condition are not modeled.
+
+Blindness/Deafness on page 113 models the Blinded choice, its Constitution
+save, repeated end-of-turn save, and additional targets from higher slots.
+The Deafened choice and noncombat sight-check consequences are not modeled.
+Page 80 lists the spell for Wizards.

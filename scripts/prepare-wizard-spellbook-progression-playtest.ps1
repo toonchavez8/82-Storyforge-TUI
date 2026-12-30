@@ -5,7 +5,8 @@ param(
         "FingerOfDeath",
         "CircleOfDeath",
         "Sunbeam",
-        "GreaterInvisibility"
+        "GreaterInvisibility",
+        "BlindnessDeafness"
     )]
     [string]$Spell = "FingerOfDeath",
     [string]$Destination
@@ -22,6 +23,7 @@ $spellId = switch ($Spell) {
     "CircleOfDeath" { "srd2024.spell.circle-of-death" }
     "Sunbeam" { "srd2024.spell.sunbeam" }
     "GreaterInvisibility" { "srd2024.spell.greater-invisibility" }
+    "BlindnessDeafness" { "srd2024.spell.blindness-deafness" }
 }
 $sourceSpellId = if ($Spell -eq "ChillTouch") {
     "srd2024.spell.fire-bolt"

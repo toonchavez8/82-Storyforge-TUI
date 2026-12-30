@@ -4246,3 +4246,37 @@ feature workspace suite pass: 1,963 tests passed and 3 were ignored, including
 the Windows accessibility snapshot and all 107 terminal transcripts. Strict
 Academy, Wands & Wizards, D&D 2014/2024, and Wizard campaign validation report
 zero diagnostics; Academy and Wizard doctor report `ok`.
+
+## Phase 5.2 Blindness/Deafness — 2026-12-29
+
+Both 2024 SRD catalogs grant the level-two spell to Wizards and include it in
+level-two Spell Mastery choices. The duel supports the Blinded option, a
+Constitution save, an end-of-turn repeat save, and one additional target per
+slot level above 2. It does not model the Deafened option or noncombat
+sight-check consequences. Save schema 12 is unchanged.
+
+Standalone ruleset `.1.57` fingerprint:
+`412dfdaf68a7f1373b749a440e11354ccb7feaa8a00b926508b4059815c78438`; exact
+`.1.56` predecessor:
+`6406566289ae6eefe2df5972c0430922086d028376817ce02131736d884e1f59`.
+Embedded ruleset `.1.53` fingerprint:
+`f41366ea36c0d16bf148a58a68c41197fe5011ea9ac392e29e2fef241b332e61`; exact
+`.1.52` predecessor:
+`62b516531da79f643d0d7de877def5200209415adee098e0acb3ba0bb81af800`.
+Wizard campaign `.1.23` fingerprint:
+`6b38f91185ab76ccac9840efb6615647f30fe236da4962712b8d2c111492a9cb`; exact
+`.1.22` campaign predecessor:
+`b2a5a7fc24854945315209217c89f66b5169479b55d8987d9d33bd0a894084ef`.
+
+The grant has five cantrips and 34 leveled spells: 31 are eligible at level
+12, 32 at level 13, and 33 at level 14. Levels 18 and 20 remain six and ten
+choices short. Focused content and TUI cast/save-resume tests pass, as do
+strict standalone and campaign validation and Wizard doctor. The isolated
+terminal route failed the Echo's Constitution save, spent a second-level slot,
+and resumed in round 2 with Blinded active for 9 rounds after the Echo's
+end-of-turn repeat save also failed. Formatting, the locked workspace check,
+strict Clippy, and the all-feature workspace suite pass with 1,965 tests
+passed and 3 ignored. The run includes the Windows accessibility snapshot and
+all 107 terminal transcripts. Strict Academy, Wands & Wizards, D&D 2014, D&D
+2024, and Wizard campaign validation report zero diagnostics; Academy and
+Wizard doctor report `ok`.

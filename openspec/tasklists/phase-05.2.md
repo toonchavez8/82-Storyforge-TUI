@@ -769,7 +769,7 @@ and 11 at level 20.
   Invisible-condition interactions are not represented.
 - [x] Add exact `.55` standalone, `.51` embedded, and `.21` Wizard campaign
   predecessor fingerprints. Keep save schema 12 unchanged and update natural
-  spellbook eligibility checks to 33 authored leveled spells.
+  spellbook eligibility checks to 34 authored leveled spells.
 - [x] Cast through the isolated terminal route and resume the same save:
 
   ```powershell
@@ -783,10 +783,11 @@ and 11 at level 20.
 
 Source: [SRD 5.2.1, Greater Invisibility (page 137)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=137).
 
-Standalone ruleset `.1.56`, embedded Wizard ruleset `.1.52`, and campaign
-`.1.22` accept those exact predecessors. Level 14 still lacks one tier-eligible
-choice, and level 18/20 natural progression remains open. Formatting, locked
-workspace check, strict Clippy, and the all-feature workspace suite pass.
+Standalone ruleset `.1.57`, embedded Wizard ruleset `.1.53`, and campaign
+`.1.23` accept their exact predecessors. The Wizard grant has 34 leveled spells:
+31 are tier-eligible at level 12, 32 at level 13, and 33 at level 14. Levels 18
+and 20 remain six and ten choices short. Formatting, locked workspace check,
+strict Clippy, and the all-feature workspace suite pass.
 Strict Academy, standalone Wands & Wizards, D&D 2014/2024, and Wizard campaign
 validation report zero diagnostics; Academy and Wizard doctor report `ok`.
 
@@ -1052,3 +1053,21 @@ The affected versions are standalone SRD 2014 `.42` and 2024 `.49`, embedded
 Wizard rulesets `.42` and `.45`, and Wizard campaigns `.1.3` and `.1.15`. The
 terminal setup script is `scripts/prepare-acid-arrow-playtest.ps1`; the two
 Wizard campaign READMEs record edition-specific reproduction steps.
+
+## 2024 Wizard Blindness/Deafness — 2026-12-29
+
+- [x] Add Blindness/Deafness to both 2024 SRD catalogs and the Wizard spell
+  grant. Model its Blinded choice with a Constitution save, end-of-turn repeat
+  saves, and one additional target per slot level above 2.
+- [x] Add the spell to level-two Spell Mastery choices. Record that the
+  Deafened choice and noncombat sight-check consequences are not represented.
+- [x] Cover both catalogs, level-13 spellbook eligibility, deterministic TUI
+  casting, exact save migration, and save/resume. Keep save schema 12.
+- [x] Play the isolated terminal route and verify the failed save, spent
+  second-level slot, and active condition after relaunch. The Practice Echo
+  failed its Constitution save, became Blinded, and failed its end-of-turn
+  repeat save. The spell spent one second-level slot; after relaunch the duel
+  resumed in round 2 with 9 rounds of Blinded remaining.
+
+Sources: [SRD 5.2.1, Wizard spell list (page 80)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=80)
+and [Blindness/Deafness (page 113)](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=113).
