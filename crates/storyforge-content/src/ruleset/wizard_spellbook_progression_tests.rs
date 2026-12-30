@@ -316,6 +316,7 @@ fn wizard_catalog_reports_eligible_spells_at_each_available_tier() {
         };
         assert_eq!(eligible_through(max_level(level_twelve)), 33);
         assert_eq!(eligible_through(max_level(level_thirteen)), 34);
+        assert_eq!(eligible_through(max_level(level_fourteen)), 34);
         assert_eq!(eligible_through(max_level(level_fifteen)), 36);
         assert_eq!(eligible_through(max_level(level_sixteen)), 36);
         assert_eq!(eligible_through(max_level(level_seventeen)), 38);

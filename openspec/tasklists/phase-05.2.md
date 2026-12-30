@@ -725,15 +725,14 @@ and confirmed them after resume.
 
 ### Natural spellbook progression acceptance
 
-The embedded 2024 Wizard catalog now contains 41 spells: five cantrips and 36
+The embedded 2024 Wizard catalog now contains 43 spells: five cantrips and 38
 leveled spells. Spell choices must fit the highest slot level available to the
-Wizard. Level 12 requires 28 leveled spells and has 32 eligible choices
-through level 6. Level 13 requires 30 and has 33 choices through level 7.
-Level 14 requires 32 and has 33 choices through level 7. Level 15 requires 34
-and has 35 choices through level 8. Level 16 requires 36 but still has only 35
-choices through level 8. Level 17 requires 38 and has 36 choices through
-level 9. Levels 18 and 20 require 40 and 44, leaving gaps of four and eight
-choices.
+Wizard. Level 12 requires 28 leveled spells and has 33 eligible choices
+through level 6. Level 13 requires 30 and has 34 choices through level 7.
+Level 14 requires 32 and has 34 choices through level 7. Level 15 requires 34
+and has 36 choices through level 8. Level 16 requires 36 and has 36 choices
+through level 8. Level 17 requires 38 and has 38 choices through level 9.
+Levels 18 and 20 require 40 and 44, leaving gaps of two and six choices.
 
 #### 2024 Wizard level 13 spellbook choices — 2026-12-29
 
