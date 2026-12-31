@@ -159,6 +159,7 @@ where ownership is clear.
 | TUI `ui/layout.rs` | Main frame selection and compact/standard body layout; chrome, dice-tray, and shared pane rendering live in `ui/layout/{chrome,dice_tray,panes}.rs` |
 | TUI `ui/world.rs` | Focused-screen dispatch and shared world text helpers; screen renderers live in `ui/world/{campaign,companions,investigations,regions,relationships,school}.rs` |
 | TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
+| TUI `app/save_migrations.rs` | Compatibility facade; `save_migrations/published.rs` owns exact release gates and version updates, `creation.rs` owns configured-draft step migrations, and `backfills.rs` owns idempotent missing-state repairs |
 | TUI `app/rest.rs` | Module facade that re-exports short-rest and long-rest draft types from focused child modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
@@ -168,6 +169,23 @@ where ownership is clear.
 
 Continue reviewing the smaller production modules as each related change is
 made. A line count alone does not determine a module boundary.
+
+## Save migration module split — 2026-12-31
+
+Moved published fingerprint acceptance and campaign version updates to
+`app/save_migrations/published.rs`, configured character-draft migration to
+`creation.rs`, and idempotent character and world backfills to `backfills.rs`.
+The `save_migrations.rs` facade preserves the paths used by save decoding,
+Academy upgrades, and migration tests. App-level visibility is restricted to
+the existing internal callers; test-only helpers remain test-only re-exports.
+Migration order, fingerprint gates, saved fields, and save schema 13 are
+unchanged.
+
+Formatting, the locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests and all 108
+terminal transcripts. Strict Academy and standalone W&W validation report zero
+diagnostics; Academy doctor reports `ok`. No terminal behavior changed, so no
+manual interaction test was needed.
 
 ## Creation protocol split — 2026-12-29
 

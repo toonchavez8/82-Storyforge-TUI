@@ -2050,3 +2050,17 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
 transcripts). Strict Academy and W&W validation report zero diagnostics;
 Academy doctor reports `ok`. Guide 23 remains open.
+
+## Guide 23 save migration modules — 2026-12-31
+
+Separated exact published compatibility and campaign-version updates,
+configured character-creation draft migration, and idempotent save backfills
+into named child modules under `app/save_migrations/`. The parent facade keeps
+all application and test paths stable. Migration order, fingerprints, saved
+fields, and schema 13 are unchanged.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and all-feature workspace tests pass (2,084 passed, 11 ignored),
+including all 108 terminal transcripts. Strict Academy and W&W validation
+report zero diagnostics, and Academy doctor reports `ok`. Guide 23 and the
+workspace production-file audit remain open.

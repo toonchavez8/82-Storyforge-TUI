@@ -5383,3 +5383,18 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored), including all 108 terminal
 transcripts. Strict Academy and W&W validation report zero warnings or errors;
 Academy doctor reports `ok`.
+
+## Save migration modules — 2026-12-31
+
+Moved published compatibility gates and campaign-version updates to
+`app/save_migrations/published.rs`, configured draft step migration to
+`creation.rs`, and idempotent state backfills to `backfills.rs`. The facade
+preserves application and test call paths, and the module boundary keeps exact
+fingerprint acceptance ahead of all state mutation. Save schema, event order,
+and migration behavior are unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 651 TUI tests and
+all 108 terminal transcripts. Strict Academy and standalone W&W validation
+report zero diagnostics; Academy doctor reports `ok`. No manual terminal
+interaction changed.
