@@ -60,6 +60,7 @@ pub(super) fn apply(context: &mut ReplayContext<'_>, event: &GameEvent) -> Repla
     if let Some(field) = combat.battlefield.as_mut() {
         field.positions.insert(actor, *current_position_feet);
     }
+    combat.movement_condition_opponent = Some(*opponent);
     update_target_distance(combat, *opponent, new_distance_feet);
     ReplayStep::Applied
 }

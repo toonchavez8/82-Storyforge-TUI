@@ -141,6 +141,25 @@ pub(super) fn append_additional_opponent_turn(
         return Ok(false);
     }
     move_opponent_toward_player(events, combat, id, ruleset, rng, state)?;
+    if has_pending_condition_foresight(events) {
+        return Ok(true);
+    }
+    append_additional_opponent_turn_after_movement(events, state, combat, definition, ruleset, rng)
+}
+
+/// Resolves the action and end effects after movement has already completed.
+///
+/// A movement-triggered Foresight prompt resumes here so the opponent is not
+/// moved a second time after the player answers it.
+pub(super) fn append_additional_opponent_turn_after_movement(
+    events: &mut Vec<GameEvent>,
+    state: &mut GameState,
+    combat: &mut CombatState,
+    definition: &DuelOpponentDefinition,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<bool, String> {
+    let id = definition.id;
     combat.conditions = project_conditions_from_events(
         events,
         CombatTarget::AdditionalOpponent(id),

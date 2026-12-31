@@ -2,9 +2,8 @@
 
 use super::{
     ChaCha8Rng, CombatActor, CombatState, CombatTarget, ContentId, DuelDistanceChange, GameEvent,
-    GameState, ResolvedMovementCondition, RulesetCatalog, append_movement_condition_save,
-    combat_ai, condition_escape_event, condition_has_tag, condition_prevents_actions,
-    enemy_duel_move,
+    GameState, ResolvedMovementCondition, RulesetCatalog, combat_ai, condition_escape_event,
+    condition_has_tag, condition_prevents_actions, enemy_duel_move,
 };
 
 pub(super) fn condition_action_removal_event(
@@ -214,29 +213,65 @@ pub(super) fn append_movement_condition_saves(
     ruleset: &RulesetCatalog,
     rng: &mut ChaCha8Rng,
 ) -> Result<(), String> {
+    append_movement_condition_saves_from_index(events, state, combat, target, ruleset, rng, 0)?;
+    Ok(())
+}
+
+/// Resolves movement-triggered saves from the supplied active-condition cursor.
+///
+/// Added-opponent saves may pause before the d20. The cursor keeps a resumed
+/// movement from repeating saves already resolved earlier in the same move.
+pub(super) fn append_movement_condition_saves_from_index(
+    events: &mut Vec<GameEvent>,
+    state: &GameState,
+    combat: &mut CombatState,
+    target: CombatTarget,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+    start_index: usize,
+) -> Result<bool, String> {
     let triggered_conditions: Vec<_> = combat
         .conditions
         .iter()
-        .filter(|active| active.target == target && active.rounds_remaining > 0)
-        .filter_map(|active| {
+        .enumerate()
+        .filter(|(_, active)| active.target == target && active.rounds_remaining > 0)
+        .filter_map(|(index, active)| {
             ruleset
                 .conditions
                 .iter()
                 .find(|definition| definition.id == active.condition)
                 .and_then(|definition| {
-                    definition
-                        .movement_trigger
-                        .as_ref()
-                        .map(|trigger| ResolvedMovementCondition {
-                            active: active.clone(),
-                            title: definition.title.clone(),
-                            trigger: trigger.clone(),
-                        })
+                    definition.movement_trigger.as_ref().map(|trigger| {
+                        (
+                            index,
+                            ResolvedMovementCondition {
+                                active: active.clone(),
+                                title: definition.title.clone(),
+                                trigger: trigger.clone(),
+                            },
+                        )
+                    })
                 })
         })
         .collect();
-    for triggered in triggered_conditions {
-        append_movement_condition_save(events, state, combat, target, ruleset, rng, &triggered)?;
+    for (condition_index, triggered) in triggered_conditions
+        .into_iter()
+        .filter(|(index, _)| *index >= start_index)
+    {
+        if super::append_movement_condition_save_or_offer(
+            events,
+            super::MovementSaveContext {
+                state,
+                combat,
+                target,
+                ruleset,
+                rng,
+            },
+            &triggered,
+            condition_index,
+        )? {
+            return Ok(true);
+        }
     }
-    Ok(())
+    Ok(false)
 }

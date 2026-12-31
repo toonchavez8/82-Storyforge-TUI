@@ -277,6 +277,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatAdditionalOpponentForesightOffered { .. }
             | GameEvent::ForesightAdditionalOpponentConditionSaveChosen { .. }
             | GameEvent::CombatAdditionalOpponentConditionForesightOffered { .. }
+            | GameEvent::CombatAdditionalOpponentMovementEffectsCompleted { .. }
             | GameEvent::CombatProtectionReactionOffered { .. }
             | GameEvent::CombatProtectionReactionUsed { .. }
             | GameEvent::CombatHostileSpellReactionOffered { .. }

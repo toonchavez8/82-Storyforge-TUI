@@ -2,7 +2,7 @@
 
 use super::super::{
     ChaCha8Rng, CombatState, CombatTarget, GameEvent, GameState, RulesetCatalog,
-    append_movement_condition_saves, restricted_movement_speed,
+    append_movement_condition_saves_from_index, restricted_movement_speed,
 };
 use crate::{BattlefieldActor, OpponentId};
 
@@ -69,14 +69,18 @@ pub(super) fn move_opponent_toward_player(
     if let Some(field) = combat.battlefield.as_mut() {
         field.positions.insert(actor, current);
     }
-    append_movement_condition_saves(
+    let paused = append_movement_condition_saves_from_index(
         events,
         state,
         combat,
         CombatTarget::AdditionalOpponent(id),
         ruleset,
         rng,
+        0,
     )?;
+    if !paused {
+        events.push(GameEvent::CombatAdditionalOpponentMovementEffectsCompleted { opponent: id });
+    }
     Ok(())
 }
 

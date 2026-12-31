@@ -1341,6 +1341,11 @@ pub enum GameEvent {
         /// Saved battlefield position after this movement.
         current_position_feet: i32,
     },
+    /// The paused movement finished resolving all of its condition triggers.
+    CombatAdditionalOpponentMovementEffectsCompleted {
+        /// Stable identity of the opponent whose movement effects completed.
+        opponent: crate::OpponentId,
+    },
     /// A combatant spent movement to end Prone without moving to another position.
     CombatStoodUp {
         /// Participant that stood.

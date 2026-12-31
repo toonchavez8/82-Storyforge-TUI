@@ -7,8 +7,9 @@ use super::super::{
 };
 
 mod continuation;
+mod movement;
 
-use continuation::continue_after_condition_save;
+use continuation::{ConditionSaveContinuation, continue_after_condition_save};
 
 /// Resolves a stored or normal condition-save d20 and continues the same response.
 pub(in crate::engine) fn resolve_pending_additional_opponent_condition_foresight(
@@ -26,6 +27,12 @@ pub(in crate::engine) fn resolve_pending_additional_opponent_condition_foresight
     else {
         return rejected_command("there is no pending added-opponent condition save".into());
     };
+    if pending.movement_trigger.is_some() {
+        return movement::resolve_pending_movement_condition_foresight(
+            state, roll_index, ruleset, rng,
+        );
+    }
+    let timing = pending.timing;
     let Some(definition) = combat
         .setup
         .additional_opponents
@@ -56,12 +63,7 @@ pub(in crate::engine) fn resolve_pending_additional_opponent_condition_foresight
         }
         None => 0,
     };
-    let label = condition_save_label(
-        ruleset,
-        &pending.condition,
-        &pending.ability,
-        pending.timing,
-    );
+    let label = condition_save_label(ruleset, &pending.condition, &pending.ability, timing);
     let roll = if roll_index.is_some() {
         let Some((roll, _)) = foresight_combat::roll(
             rng,
@@ -81,7 +83,7 @@ pub(in crate::engine) fn resolve_pending_additional_opponent_condition_foresight
         };
         roll
     };
-    let (events, success) = condition_save_resolution_events(pending, roll_index, roll);
+    let (events, success) = condition_save_resolution_events(pending, timing, roll_index, roll);
 
     let mut projected_state = state.clone();
     for (index, event) in events.iter().enumerate() {
@@ -103,19 +105,21 @@ pub(in crate::engine) fn resolve_pending_additional_opponent_condition_foresight
         .condition_index
         .saturating_add(usize::from(!success));
 
-    continue_after_condition_save(
+    continue_after_condition_save(ConditionSaveContinuation {
         events,
-        projected_state,
-        projected_combat,
+        state: &mut projected_state,
+        combat: &mut projected_combat,
         pending,
+        timing,
         ruleset,
         rng,
         next_condition_index,
-    )
+    })
 }
 
 fn condition_save_resolution_events(
     pending: &crate::PendingAdditionalOpponentConditionForesight,
+    timing: crate::ConditionSaveTiming,
     roll_index: Option<usize>,
     roll: crate::DiceRoll,
 ) -> (Vec<GameEvent>, bool) {
@@ -143,7 +147,7 @@ fn condition_save_resolution_events(
         condition: pending.condition.clone(),
         roll: Box::new(roll),
         dc: pending.dc,
-        timing: pending.timing,
+        timing,
         penalty_condition: pending.penalty_condition.clone(),
         penalty_roll: pending.penalty_roll.clone(),
         success,

@@ -12,57 +12,50 @@ use super::super::{
 };
 use crate::PendingAdditionalOpponentConditionForesight;
 
+/// Snapshot needed to continue an added opponent after a paused save resolves.
+///
+/// Keeping the replay projection and save schedule together prevents the three
+/// continuation paths from accidentally resuming with different state.
+pub(super) struct ConditionSaveContinuation<'a> {
+    pub(super) events: Vec<GameEvent>,
+    pub(super) state: &'a mut GameState,
+    pub(super) combat: &'a mut CombatState,
+    pub(super) pending: &'a PendingAdditionalOpponentConditionForesight,
+    pub(super) timing: crate::ConditionSaveTiming,
+    pub(super) ruleset: &'a RulesetCatalog,
+    pub(super) rng: &'a mut ChaCha8Rng,
+    pub(super) next_condition_index: usize,
+}
+
 pub(super) fn continue_after_condition_save(
-    events: Vec<GameEvent>,
-    mut state: GameState,
-    mut combat: CombatState,
-    pending: &PendingAdditionalOpponentConditionForesight,
-    ruleset: &RulesetCatalog,
-    rng: &mut ChaCha8Rng,
-    next_condition_index: usize,
+    continuation: ConditionSaveContinuation<'_>,
 ) -> Vec<GameEvent> {
-    state.combat = Some(combat.clone());
-    match pending.timing {
-        crate::ConditionSaveTiming::StartOfTurn => continue_start_of_turn(
-            events,
-            &mut state,
-            &mut combat,
-            pending,
-            ruleset,
-            rng,
-            next_condition_index,
-        ),
-        crate::ConditionSaveTiming::SpendAction => {
-            continue_spend_action(events, &mut state, &mut combat, pending, ruleset, rng)
-        }
-        crate::ConditionSaveTiming::EndOfTurn => continue_end_of_turn(
-            events,
-            &mut state,
-            &mut combat,
-            pending,
-            ruleset,
-            rng,
-            next_condition_index,
-        ),
+    continuation.state.combat = Some(continuation.combat.clone());
+    match continuation.timing {
+        crate::ConditionSaveTiming::StartOfTurn => continue_start_of_turn(continuation),
+        crate::ConditionSaveTiming::SpendAction => continue_spend_action(continuation),
+        crate::ConditionSaveTiming::EndOfTurn => continue_end_of_turn(continuation),
     }
 }
 
-fn continue_start_of_turn(
-    events: Vec<GameEvent>,
-    state: &mut GameState,
-    combat: &mut CombatState,
-    pending: &PendingAdditionalOpponentConditionForesight,
-    ruleset: &RulesetCatalog,
-    rng: &mut ChaCha8Rng,
-    next_condition_index: usize,
-) -> Vec<GameEvent> {
+fn continue_start_of_turn(continuation: ConditionSaveContinuation<'_>) -> Vec<GameEvent> {
+    let ConditionSaveContinuation {
+        events,
+        state,
+        combat,
+        pending,
+        timing,
+        ruleset,
+        rng,
+        next_condition_index,
+    } = continuation;
     let remaining = append_condition_saves_from_index(
         events,
         state,
         combat.conditions.clone(),
         ConditionSaveSchedule {
             target: CombatTarget::AdditionalOpponent(pending.attacker),
-            timing: pending.timing,
+            timing,
             max_saves: None,
         },
         ruleset,
@@ -109,14 +102,16 @@ fn continue_start_of_turn(
     append_responses_after_saved_condition(events, state, combat, pending, ruleset, rng)
 }
 
-fn continue_spend_action(
-    mut events: Vec<GameEvent>,
-    state: &mut GameState,
-    combat: &mut CombatState,
-    pending: &PendingAdditionalOpponentConditionForesight,
-    ruleset: &RulesetCatalog,
-    rng: &mut ChaCha8Rng,
-) -> Vec<GameEvent> {
+fn continue_spend_action(continuation: ConditionSaveContinuation<'_>) -> Vec<GameEvent> {
+    let ConditionSaveContinuation {
+        mut events,
+        state,
+        combat,
+        pending,
+        ruleset,
+        rng,
+        ..
+    } = continuation;
     let Ok(paused) =
         finish_additional_opponent_turn(&mut events, state, combat, pending.attacker, ruleset, rng)
     else {
@@ -128,22 +123,24 @@ fn continue_spend_action(
     append_responses_after_saved_condition(events, state, combat, pending, ruleset, rng)
 }
 
-fn continue_end_of_turn(
-    events: Vec<GameEvent>,
-    state: &mut GameState,
-    combat: &mut CombatState,
-    pending: &PendingAdditionalOpponentConditionForesight,
-    ruleset: &RulesetCatalog,
-    rng: &mut ChaCha8Rng,
-    next_condition_index: usize,
-) -> Vec<GameEvent> {
+fn continue_end_of_turn(continuation: ConditionSaveContinuation<'_>) -> Vec<GameEvent> {
+    let ConditionSaveContinuation {
+        events,
+        state,
+        combat,
+        pending,
+        timing,
+        ruleset,
+        rng,
+        next_condition_index,
+    } = continuation;
     let remaining = append_condition_saves_from_index(
         events,
         state,
         combat.conditions.clone(),
         ConditionSaveSchedule {
             target: CombatTarget::AdditionalOpponent(pending.attacker),
-            timing: pending.timing,
+            timing,
             max_saves: None,
         },
         ruleset,

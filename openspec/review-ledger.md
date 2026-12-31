@@ -1,5 +1,30 @@
 # Review ledger
 
+## Phase 5.3 Foresight before added-opponent movement saves — 2026-12-31
+
+Additional opponents now pause for Foresight before authored movement-triggered
+condition saves. The prompt retains the trigger, active-condition index, save
+inputs, and any penalty roll already made. A stored or ordinary roll applies
+the same movement-save event and failure effects. Later movement triggers and
+the action phase resume without moving the opponent again. Replay uses a
+serde-defaulted movement cursor and a completion event; save schema 13 and
+content fingerprints remain unchanged.
+
+Core regressions cover stored and normal rolls, failure condition and damage,
+two sequential triggers, replay, save/reload, and compatibility with older
+serialized prompts. The TUI regression covers the visible choice and resume.
+The 80x24 terminal route reopened the saved Locomotor Mortis prompt; `j`, then
+`1` used the stored 20, passed the save, and advanced to round 2. Its saved
+event history contained exactly one opponent move and the movement-effects
+completion event.
+
+`cargo fmt --all --check`, `cargo check --workspace --locked`, strict Clippy,
+and `cargo test --workspace --all-features --locked` pass. TUI unit and terminal
+transcript suites report 650 and 108 passing tests. Strict Academy, standalone
+W&W, local D&D 2014/2024 rulesets, and both Wizard campaigns report zero
+warnings or errors; Academy doctor reports `ok`. This slice used the local W&W
+guide only; the user will provide D&D 2014/2024 sourcebooks later.
+
 ## Phase 5.2 Foresight — 2026-12-29
 
 Added SRD 5.2.1 Foresight to standalone and embedded 2024 catalogs and the

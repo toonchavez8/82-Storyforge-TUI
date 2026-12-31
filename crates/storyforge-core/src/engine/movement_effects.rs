@@ -5,9 +5,10 @@ use super::{
     GameEvent, GameState, ResolvedMovementCondition, RulesetCatalog, TypedDamageAdjustment,
     ability_name, apply_exhaustion_d20_penalty, attack_hits, combat_attack_roll_mode,
     condition_spell_save_mode, damage_after_typed_adjustments, exhaustion_effects_for_target,
-    mark_saving_throw_penalty_spent, pending_saving_throw_penalty, project_condition_change,
-    protection_reaction_available, roll_attack_with_mode, roll_concentration_save, roll_dice,
-    roll_saving_throw_penalty, spell_damage_adjustments, spell_save_dc, target_hit_points,
+    foresight_pool_size, mark_saving_throw_penalty_spent, pending_saving_throw_penalty,
+    player_has_condition_tag, project_condition_change, protection_reaction_available,
+    roll_attack_with_mode, roll_concentration_save, roll_dice, roll_saving_throw_penalty,
+    spell_damage_adjustments, spell_save_dc, target_hit_points,
     target_saving_throw_state_with_conditions, typed_damage_adjustments,
 };
 
@@ -90,6 +91,123 @@ pub(super) fn append_movement_condition_save(
         return Ok(());
     }
     append_movement_condition_failure(events, state, combat, target, ruleset, rng, triggered)
+}
+
+/// Inputs shared by an ordinary movement save and its optional Foresight pause.
+pub(super) struct MovementSaveContext<'a> {
+    pub(super) state: &'a GameState,
+    pub(super) combat: &'a mut CombatState,
+    pub(super) target: CombatTarget,
+    pub(super) ruleset: &'a RulesetCatalog,
+    pub(super) rng: &'a mut ChaCha8Rng,
+}
+
+/// Offers Foresight before an added opponent's movement save when it is legal.
+///
+/// The penalty die is rolled and stored before the prompt, so resuming the save
+/// consumes the same resource and uses the same modifier as an uninterrupted
+/// movement response.
+pub(super) fn append_movement_condition_save_or_offer(
+    events: &mut Vec<GameEvent>,
+    context: MovementSaveContext<'_>,
+    triggered: &ResolvedMovementCondition,
+    condition_index: usize,
+) -> Result<bool, String> {
+    let MovementSaveContext {
+        state,
+        combat,
+        target,
+        ruleset,
+        rng,
+    } = context;
+    let CombatTarget::AdditionalOpponent(attacker) = target else {
+        append_movement_condition_save(events, state, combat, target, ruleset, rng, triggered)?;
+        return Ok(false);
+    };
+    let Some(definition) = combat
+        .setup
+        .additional_opponents
+        .iter()
+        .find(|definition| definition.id == attacker)
+    else {
+        return Err("the moving opponent is not in the encounter roster".to_owned());
+    };
+    let can_offer = foresight_pool_size(state, ruleset).is_some()
+        && !state.foresight_rolls.is_empty()
+        && combat.foresight_used_round != Some(combat.round)
+        && definition.targeting.visible
+        && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::Blinded)
+        && !combat.area_blocks_sight_between(
+            CombatTarget::Player,
+            CombatTarget::AdditionalOpponent(attacker),
+        );
+    if !can_offer {
+        append_movement_condition_save(events, state, combat, target, ruleset, rng, triggered)?;
+        return Ok(false);
+    }
+
+    let dc = triggered
+        .active
+        .save_dc
+        .map_or_else(|| spell_save_dc(state, ruleset), Ok)?;
+    let (base_modifier, auto_failed) = target_saving_throw_state_with_conditions(
+        state,
+        ruleset,
+        target,
+        &triggered.trigger.ability,
+        &combat.conditions,
+    )?;
+    let pending_penalty = pending_saving_throw_penalty(&combat.conditions, ruleset, target);
+    let penalty_roll = pending_penalty
+        .as_ref()
+        .map(|(condition, sides)| {
+            let title = ruleset
+                .conditions
+                .iter()
+                .find(|definition| definition.id == *condition)
+                .map_or(condition.as_str(), |definition| definition.title.as_str());
+            roll_saving_throw_penalty(rng, &format!("{title}: saving throw penalty"), *sides)
+                .map(Box::new)
+        })
+        .transpose()?;
+    let penalty_total = penalty_roll.as_ref().map_or(0, |roll| roll.total);
+    let modifier = base_modifier
+        .checked_sub(penalty_total)
+        .ok_or_else(|| "saving throw penalty exceeds the supported modifier".to_owned())?;
+    let mode = condition_spell_save_mode(
+        state,
+        &combat.conditions,
+        ruleset,
+        &triggered.active,
+        &triggered.trigger.ability,
+        true,
+    );
+    if let Some(penalty) = penalty_roll.as_deref() {
+        events.push(GameEvent::DiceRolled {
+            roll: Box::new(penalty.clone()),
+        });
+    }
+    events.push(
+        GameEvent::CombatAdditionalOpponentConditionForesightOffered {
+            pending: Box::new(crate::PendingAdditionalOpponentConditionForesight {
+                attacker,
+                condition: triggered.active.condition.clone(),
+                condition_index,
+                ability: triggered.trigger.ability.clone(),
+                dc,
+                timing: crate::ConditionSaveTiming::EndOfTurn,
+                movement_trigger: Some(triggered.trigger.clone()),
+                modifier,
+                mode,
+                auto_failed,
+                penalty_condition: pending_penalty
+                    .as_ref()
+                    .map(|(condition, _)| condition.clone()),
+                penalty_roll,
+            }),
+        },
+    );
+    Ok(true)
 }
 
 pub(super) fn append_movement_condition_failure(

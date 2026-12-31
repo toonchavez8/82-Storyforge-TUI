@@ -407,13 +407,15 @@ use character_combat::{
 mod condition_removal;
 use condition_removal::{
     action_removable_conditions, append_enemy_escape, append_enemy_movement,
-    append_movement_condition_saves, apply_enemy_movement, bonus_condition_removal_event,
-    condition_action_removal_event, condition_is_removable, removable_conditions,
+    append_movement_condition_saves, append_movement_condition_saves_from_index,
+    apply_enemy_movement, bonus_condition_removal_event, condition_action_removal_event,
+    condition_is_removable, removable_conditions,
 };
 mod movement_effects;
 use movement_effects::{
-    append_combat_damage_event, append_enemy_attack_roll, append_enemy_basic_attack_damage_event,
-    append_movement_condition_save,
+    MovementSaveContext, append_combat_damage_event, append_enemy_attack_roll,
+    append_enemy_basic_attack_damage_event, append_movement_condition_failure,
+    append_movement_condition_save_or_offer,
 };
 mod reaction_options;
 use reaction_options::{

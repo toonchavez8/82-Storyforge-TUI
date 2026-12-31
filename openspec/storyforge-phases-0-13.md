@@ -1,48 +1,33 @@
 # Storyforge implementation plan
 
-## Current checkpoint — 2026-12-29
+## Current checkpoint — 2026-12-31
 
 The guide-driven goal is active. The Rust workspace is on branch
-`dev-miguel-system`. Current content versions are Academy `0.1.227`, embedded
-W&W `1.4-storyforge.243`, standalone W&W `1.4-storyforge.228`, D&D 2014 SRD
-`0.1.42`, D&D 2024 SRD `0.1.49`, the 2014 Wizard campaign `0.1.3`, and the
-2024 Wizard campaign `0.1.15`. Save schema 11 remains current. Acid Arrow now
-has typed hit/miss handling, half damage on a miss, next-turn damage, upcasting,
-exact migration coverage, and isolated terminal routes in both editions.
+`dev-miguel-system`. Current content versions are Academy `0.1.231`, embedded
+W&W `1.4-storyforge.247`, standalone W&W `1.4-storyforge.232`, D&D 2014 SRD
+`0.1.42`, D&D 2024 SRD `0.1.69`, the 2014 Wizard campaign `0.1.3`, and the
+2024 Wizard campaign `0.1.35`. Save schema 13 remains current.
 
-Phase 5.2 now has a playable 2024 Fighter level-one route and runtime/replay
+Phase 5.2 has a playable 2024 Fighter level-one route and runtime/replay
 coverage for all eight weapon mastery properties; broader class coverage
-remains open. Phase 5.3 still has source-defined feat, school-progression, and
-spell-data work. Phase 6 / Guide 13 continues beyond the Beautification Potion
-milestone. Potioneer recipe choices, deferred choices, special stock, and
-Murtlap Essence already have completed slices. Draught of Peace restores
-suppressed charm/fear conditions on expiry and separately ends indifference
-after supported attack and damage triggers. Broader actor, visibility, and
-non-damaging harm rules remain open.
+remains open. Phase 5.3 now offers Foresight before added-opponent movement
+condition saves, completing the active-roll review for those responses. Phase
+6 / Guide 13 continues beyond the Beautification Potion milestone. Potioneer
+recipe choices, deferred choices, special stock, and Murtlap Essence have
+completed slices. Draught of Peace restores suppressed charm/fear conditions
+on expiry and separately ends indifference after supported attack and damage
+triggers. Broader actor, visibility, and non-damaging harm rules remain open.
 
-The latest all-features workspace run passed with zero failures and 3 existing
-ignored checks. Formatting, locked check, and strict Clippy passed. Strict
-Academy validation reported 20 scenes with no diagnostics; strict W&W and D&D
-2014/2024 ruleset validation and Academy doctor also passed. The accessibility
-snapshot line-ending failure is fixed and pushed in `bccf72b`. The
-Shield/Magic Missile terminal regression and current strict 2014/2024 Wizard
-campaign and SRD ruleset checks pass. Continue the dependency order in
+Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace test suite pass. Strict Academy validation reports 20 scenes with no
+diagnostics. Strict standalone W&W, local D&D 2014/2024 rulesets, and both
+Wizard campaigns report zero warnings and errors; Academy doctor reports `ok`.
+The 80x24 movement Foresight playthrough resumed from its saved prompt, used
+the stored 20, and advanced to round 2 with one movement event. Only the local
+W&W guide informed this slice; the user will provide the D&D 2014/2024 source
+materials later. Continue the dependency order in
 [`guide-continuation-00-28.md`](guide-continuation-00-28.md); Guide 21
 packaging remains out of scope.
-
-The Draught records the exact conditions it suppresses and restores them when
-the one-hour effect expires. Saved duration and provenance are retained across
-event replay and save/resume. Temporary indifference is a separate condition;
-attacks (including misses), positive spell damage to the drinker, and positive
-damage to modeled encounter allies end that overlay while the ward remains.
-Academy `.226` / embedded W&W `.242` migrate to `.227` / `.243`; standalone
-W&W `.227` advances to `.228`. Focused tests and exact fingerprint migration
-coverage are recorded in the [review ledger](review-ledger.md). Current doctor
-fingerprints are ruleset `9bb737c86300e826a7b79edd619167f5f3da8b5602b3e52ef7ba8bf0397c5fba`
-and campaign `96c77f1d6b9f804f990fcf27bd95367ea389aad9cc8c9c372d29828a294bbd16`.
-The isolated transcript route confirmed a missed Rain Wraith attack ended only
-indifference and that the ward remained active through save/resume. Broader
-actor visibility and non-damaging harm remain outside the current model.
 
 ## Historical status snapshot — 2026-12-19
 

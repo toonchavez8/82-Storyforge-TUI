@@ -91,12 +91,18 @@ fn valid_additional_opponent_condition_save(
     else {
         return false;
     };
+    if pending.movement_trigger.is_some() {
+        return valid_additional_opponent_movement_condition_save(
+            state, events, index, pool_index, roll, ruleset,
+        );
+    }
+    let timing = pending.timing;
     let Some(GameEvent::CombatConditionSaveResolved {
         target,
         condition,
         roll: resolved,
         dc,
-        timing,
+        timing: resolved_timing,
         penalty_condition,
         penalty_roll,
         success,
@@ -116,7 +122,7 @@ fn valid_additional_opponent_condition_save(
         .iter()
         .find(|ability| ability.id == pending.ability)
         .map_or(pending.ability.as_str(), |ability| ability.title.as_str());
-    let timing_label = match pending.timing {
+    let timing_label = match timing {
         crate::ConditionSaveTiming::StartOfTurn => "at start of turn",
         crate::ConditionSaveTiming::EndOfTurn => "at end of turn",
         crate::ConditionSaveTiming::SpendAction => "by spending an action",
@@ -145,7 +151,104 @@ fn valid_additional_opponent_condition_save(
         && *target == CombatTarget::AdditionalOpponent(*attacker)
         && *condition == pending.condition
         && *dc == pending.dc
-        && *timing == pending.timing
+        && *resolved_timing == timing
+        && pending.movement_trigger.is_none()
+        && resolved.as_ref() == roll
+        && *penalty_condition == pending.penalty_condition
+        && penalty_roll.as_ref() == pending.penalty_roll.as_ref()
+        && *success == (!pending.auto_failed && roll.total >= i16::from(pending.dc))
+}
+
+fn valid_additional_opponent_movement_condition_save(
+    state: &GameState,
+    events: &[GameEvent],
+    index: usize,
+    pool_index: usize,
+    roll: &DiceRoll,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    let Some(GameEvent::ForesightAdditionalOpponentConditionSaveChosen {
+        attacker,
+        roll_index: selected_roll_index,
+    }) = index.checked_sub(1).and_then(|prior| events.get(prior))
+    else {
+        return false;
+    };
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    let Some(pending) = combat
+        .pending_additional_opponent_condition_foresight
+        .as_ref()
+        .filter(|pending| pending.attacker == *attacker)
+    else {
+        return false;
+    };
+    let Some(opponent) = combat
+        .setup
+        .additional_opponents
+        .iter()
+        .find(|opponent| opponent.id == *attacker)
+    else {
+        return false;
+    };
+    let Some(trigger) = pending.movement_trigger.as_ref() else {
+        return false;
+    };
+    let Some(condition_definition) = ruleset
+        .conditions
+        .iter()
+        .find(|condition| condition.id == pending.condition)
+    else {
+        return false;
+    };
+    if condition_definition.movement_trigger.as_ref() != Some(trigger) {
+        return false;
+    }
+    let ability_name = ruleset
+        .abilities
+        .iter()
+        .find(|ability| ability.id == pending.ability)
+        .map_or(pending.ability.as_str(), |ability| ability.title.as_str());
+    let Some(GameEvent::CombatConditionMovementSaveResolved {
+        target,
+        condition: saved_condition,
+        roll: resolved,
+        dc,
+        penalty_condition,
+        penalty_roll,
+        success,
+    }) = events.get(index + 1)
+    else {
+        return false;
+    };
+    let expected = DiceRollRequest {
+        label: format!(
+            "{}: {ability_name} movement save",
+            condition_definition.title
+        ),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: 20,
+        }],
+        modifier: pending.modifier,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    *selected_roll_index == pool_index
+        && opponent.targeting.visible
+        && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::Blinded)
+        && !combat.area_blocks_sight_between(
+            CombatTarget::Player,
+            CombatTarget::AdditionalOpponent(*attacker),
+        )
+        && combat.foresight_used_round != Some(combat.round)
+        && matches_roll(roll, &expected)
+        && *target == CombatTarget::AdditionalOpponent(*attacker)
+        && *saved_condition == pending.condition
+        && *dc == pending.dc
         && resolved.as_ref() == roll
         && *penalty_condition == pending.penalty_condition
         && penalty_roll.as_ref() == pending.penalty_roll.as_ref()

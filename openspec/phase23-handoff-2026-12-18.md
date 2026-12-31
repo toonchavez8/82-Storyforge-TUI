@@ -35,6 +35,35 @@ accounted for: the snapshot reader normalizes CRLF to LF, and the focused
 Windows snapshot regression passes. This does not complete the wider Phase 6
 or Guide 13 work; continue the dependency order in the active guide goal.
 
+### Phase 5.3 movement Foresight — 2026-12-31
+
+Additional opponents now offer Foresight before movement-triggered condition
+saves. A pending choice retains the active-condition cursor, movement trigger,
+save modifier, DC, mode, penalty snapshot, and the already-applied movement.
+Stored and ordinary rolls resolve through the same movement-save event. Failure
+applies the authored condition and damage, later movement-trigger saves
+continue, and the attack/action phase resumes without moving the opponent a
+second time. A movement-completion event clears the replay cursor.
+
+The scheduled condition-save timing field keeps its original serialized enum
+shape. The new trigger snapshot and movement cursor use serde defaults, so
+existing saves remain readable; save schema 13 and content packs are unchanged.
+The core suite covers both choices, failure effects, two movement triggers,
+replay, save/reload, and legacy prompt deserialization. The 80x24 TUI regression
+uses the authored W&W Locomotor Mortis condition and checks the rendered prompt,
+resume, and one movement event. The interactive fixture opened on the saved
+prompt; after `j`, then `1`, the stored 20 passed and the duel advanced to round
+2. Its saved timeline contained one opponent move and a movement-effects
+completion event. Review of added-opponent responses found no other active d20
+roll outside basic attacks and the covered condition saves; damage dice and
+passive checks stay on their existing paths.
+
+Formatting, locked workspace check, strict Clippy, and the all-feature workspace
+suite pass. Strict Academy, standalone W&W, local D&D 2014/2024 rulesets, and
+both Wizard campaign validation report zero diagnostics; Academy doctor reports
+`ok`. Only local W&W rules were used for this slice; the user will provide D&D
+2014/2024 sourcebooks later.
+
 ### Phase 5.2 Acid Arrow update — 2026-12-29
 
 Acid Arrow is now available in the standalone and embedded SRD 2014/2024

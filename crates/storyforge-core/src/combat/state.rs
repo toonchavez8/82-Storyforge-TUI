@@ -91,6 +91,13 @@ pub struct CombatState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_additional_opponent_condition_foresight:
         Option<PendingAdditionalOpponentConditionForesight>,
+    /// Added opponent whose latest movement is still resolving condition effects.
+    ///
+    /// Event replay uses this cursor between the serialized move, triggered
+    /// saves, and a possible Foresight pause. It clears when movement effects
+    /// complete so an older move cannot authorize a later save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement_condition_opponent: Option<crate::OpponentId>,
     /// Enemy attack waiting for the player to use the Protection Fighting Style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_protection_attack: Option<PendingProtectionAttack>,
@@ -229,8 +236,11 @@ pub struct PendingAdditionalOpponentConditionForesight {
     pub ability: ContentId,
     /// Saved DC used by the current condition save.
     pub dc: u8,
-    /// Turn timing used to resume the response at the correct phase.
+    /// Scheduled save phase; movement-triggered saves use the trigger snapshot below.
     pub timing: crate::ConditionSaveTiming,
+    /// Snapshot of a movement trigger, present only for movement-triggered saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement_trigger: Option<crate::ConditionMovementTrigger>,
     /// Save modifier after any recorded saving-throw penalty.
     pub modifier: i16,
     /// Advantage state captured before the choice.
@@ -558,6 +568,7 @@ impl CombatState {
             pending_enemy_attack: None,
             pending_additional_opponent_foresight: None,
             pending_additional_opponent_condition_foresight: None,
+            movement_condition_opponent: None,
             pending_protection_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,

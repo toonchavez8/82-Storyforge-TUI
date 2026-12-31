@@ -679,6 +679,35 @@ Phase 5.3 and Guide 13 now support stored rolls for active potion analysis.
 The isolated Academy terminal learned the tonic recipe with 18, spent one
 spell slot and the potion, and resumed with 6 remaining.
 
+## Added-opponent movement Foresight - 2026-12-31
+
+Guide 07 / Phase 5.3 now offers Foresight before an added opponent's
+movement-triggered condition save. The pending choice retains the trigger,
+condition cursor, save modifier, DC, mode, and any already-rolled penalty die.
+On resolution, Storyforge applies the configured failure condition and damage,
+continues later movement triggers, and resumes the opponent's action without
+moving it a second time. Replay records a movement cursor and clears it with a
+completion event after the trigger sequence. Both are serde-defaulted; save
+schema 13 and content pack versions remain unchanged.
+
+The core tests cover a stored d20, ordinary failure and damage, two sequential
+movement triggers, replay, old pending-prompt deserialization, and save/reload.
+The 80x24 TUI regression uses the W&W Locomotor Mortis trigger and verifies the
+prompt, save/reload, selected stored roll, and exactly one movement event. The
+interactive route opened on the saved prompt; after `j`, then `1`, the stored
+20 passed, the duel advanced to round 2, and its saved timeline had one movement
+event followed by movement-effects completion. The ignored fixture builder
+accepts a workspace-relative destination and prints the matching launch path.
+Review confirms that added-opponent attacks and scheduled condition saves
+already have Foresight paths; damage dice and passive checks do not need this
+choice.
+
+Formatting, locked workspace check, strict Clippy, and the all-feature workspace
+suite pass. Strict Academy, standalone W&W, local D&D 2014/2024 rulesets, and
+both Wizard campaigns report zero warnings or errors; Academy doctor reports
+`ok`. This slice used only local W&W rules; the user will provide D&D 2014/2024
+sourcebooks later.
+
 ## Heroic Inspiration scene checks
 
 Guide 05B's active check contract now supports the 2024 Human's Resourceful

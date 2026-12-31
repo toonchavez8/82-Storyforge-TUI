@@ -346,9 +346,58 @@ pub(super) fn apply(
             }
         }
         GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending } => {
-            if let Some(combat) = state.combat.as_mut() {
+            let scheduled = pending.movement_trigger.is_none();
+            let movement = pending.movement_trigger.as_ref().is_some_and(|trigger| {
+                let Some(combat) = state.combat.as_ref() else {
+                    return false;
+                };
+                let condition_is_current = combat.conditions.iter().any(|active| {
+                    active.target == CombatTarget::AdditionalOpponent(pending.attacker)
+                        && active.condition == pending.condition
+                        && active.rounds_remaining > 0
+                        && active.save_dc.unwrap_or(pending.dc) == pending.dc
+                });
+                let opponent_exists = combat
+                    .setup
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == pending.attacker);
+                let trigger_is_authored = ruleset_catalog
+                    .conditions
+                    .iter()
+                    .find(|condition| condition.id == pending.condition)
+                    .and_then(|condition| condition.movement_trigger.as_ref())
+                    .is_some_and(|authored| {
+                        authored.ability == trigger.ability
+                            && authored.condition_on_failure == trigger.condition_on_failure
+                            && authored.condition_rounds == trigger.condition_rounds
+                            && authored.damage_on_failure == trigger.damage_on_failure
+                    })
+                    && trigger.ability == pending.ability;
+                let opponent_moved = combat.movement_condition_opponent == Some(pending.attacker);
+                condition_is_current && opponent_exists && trigger_is_authored && opponent_moved
+            });
+            if (scheduled || movement)
+                && let Some(combat) = state.combat.as_mut()
+            {
                 combat.pending_additional_opponent_condition_foresight = Some((**pending).clone());
                 state.advance_combat_reaction_sequence();
+            }
+        }
+        GameEvent::CombatAdditionalOpponentMovementEffectsCompleted { opponent } => {
+            if let Some(combat) = state.combat.as_mut() {
+                if combat.movement_condition_opponent == Some(*opponent) {
+                    combat.movement_condition_opponent = None;
+                }
+                if combat
+                    .pending_additional_opponent_condition_foresight
+                    .as_ref()
+                    .is_some_and(|pending| {
+                        pending.attacker == *opponent && pending.movement_trigger.is_some()
+                    })
+                {
+                    combat.pending_additional_opponent_condition_foresight = None;
+                }
             }
         }
         GameEvent::ForesightAdditionalOpponentConditionSaveChosen { .. } => {}
@@ -380,7 +429,6 @@ pub(super) fn apply(
                 combat.pending_enemy_attack = None;
                 combat.pending_protection_attack = None;
                 combat.pending_additional_opponent_foresight = None;
-                combat.pending_additional_opponent_condition_foresight = None;
                 combat.pending_enemy_spell = None;
                 combat.pending_condition_resistance = None;
             }

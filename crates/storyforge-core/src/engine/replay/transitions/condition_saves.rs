@@ -105,6 +105,7 @@ pub(super) fn apply(
                         *target == CombatTarget::AdditionalOpponent(pending.attacker)
                             && pending.condition == *condition
                             && pending.timing == *timing
+                            && pending.movement_trigger.is_none()
                     })
             {
                 combat.pending_additional_opponent_condition_foresight = None;
@@ -125,30 +126,28 @@ pub(super) fn apply(
             penalty_roll,
             success,
         } => {
-            let expected_actor = match target {
-                CombatTarget::Player => Some(CombatActor::Player),
-                CombatTarget::Enemy => Some(CombatActor::Enemy),
-                // Movement events do not yet represent added opponents.
-                CombatTarget::AdditionalOpponent(_) | CombatTarget::Ally(_) => None,
+            let moved = match target {
+                CombatTarget::Player => {
+                    movement_event_before(events, event_index, CombatActor::Player)
+                }
+                CombatTarget::Enemy => {
+                    movement_event_before(events, event_index, CombatActor::Enemy)
+                }
+                CombatTarget::AdditionalOpponent(id) => {
+                    additional_opponent_movement_before(events, event_index, *id)
+                        || state.combat.as_ref().is_some_and(|combat| {
+                            combat.movement_condition_opponent == Some(*id)
+                                || combat
+                                    .pending_additional_opponent_condition_foresight
+                                    .as_ref()
+                                    .is_some_and(|pending| {
+                                        pending.attacker == *id
+                                            && pending.movement_trigger.is_some()
+                                    })
+                        })
+                }
+                CombatTarget::Ally(_) => false,
             };
-            let moved = expected_actor.is_some_and(|expected_actor| {
-                events[..event_index]
-                    .iter()
-                    .rev()
-                    .find_map(|prior| match prior {
-                        GameEvent::CombatMoved {
-                            actor,
-                            previous_distance_feet,
-                            current_distance_feet,
-                            ..
-                        } => Some(
-                            *actor == expected_actor
-                                && previous_distance_feet != current_distance_feet,
-                        ),
-                        _ => None,
-                    })
-                    == Some(true)
-            });
             let active = state.combat.as_ref().and_then(|combat| {
                 combat
                     .conditions
@@ -213,12 +212,37 @@ pub(super) fn apply(
             if validate_attack_roll(roll, modifier, mode).is_err()
                 || ((!auto_failed && roll.total >= i16::from(*dc)) != *success)
             {
-                return ReplayStep::SkipCleanup;
+                let stored_forsight_roll = event_index
+                    .checked_sub(1)
+                    .and_then(|index| events.get(index))
+                    .is_some_and(|event| {
+                        matches!(event, GameEvent::ForesightCombatRollUsed { roll: used, .. } if used == roll)
+                    });
+                if !stored_forsight_roll
+                    || validate_attack_roll(roll, modifier, crate::RollMode::Normal).is_err()
+                    || state
+                        .combat
+                        .as_ref()
+                        .is_none_or(|combat| combat.foresight_used_round != Some(combat.round))
+                {
+                    return ReplayStep::SkipCleanup;
+                }
             }
             if let Some(penalty_condition) = penalty_condition {
                 consume_saving_throw_penalty(state, *target, &penalty_condition);
             }
             if let Some(combat) = state.combat.as_mut() {
+                if combat
+                    .pending_additional_opponent_condition_foresight
+                    .as_ref()
+                    .is_some_and(|pending| {
+                        *target == CombatTarget::AdditionalOpponent(pending.attacker)
+                            && pending.condition == *condition
+                            && pending.movement_trigger.as_ref() == Some(&trigger)
+                    })
+                {
+                    combat.pending_additional_opponent_condition_foresight = None;
+                }
                 if let Some(active_condition) = combat
                     .conditions
                     .iter_mut()
@@ -256,4 +280,41 @@ pub(super) fn apply(
         _ => unreachable!("event routed to the wrong replay handler"),
     }
     ReplayStep::Applied
+}
+
+fn movement_event_before(events: &[GameEvent], event_index: usize, actor: CombatActor) -> bool {
+    events[..event_index]
+        .iter()
+        .rev()
+        .find_map(|prior| match prior {
+            GameEvent::CombatMoved {
+                actor: moved_actor,
+                previous_distance_feet,
+                current_distance_feet,
+                ..
+            } => Some(*moved_actor == actor && previous_distance_feet != current_distance_feet),
+            _ => None,
+        })
+        == Some(true)
+}
+
+fn additional_opponent_movement_before(
+    events: &[GameEvent],
+    event_index: usize,
+    opponent: crate::OpponentId,
+) -> bool {
+    events[..event_index]
+        .iter()
+        .rev()
+        .find_map(|prior| match prior {
+            GameEvent::CombatOpponentMoved {
+                opponent: moved_opponent,
+                previous_position_feet,
+                current_position_feet,
+            } => {
+                Some(*moved_opponent == opponent && previous_position_feet != current_position_feet)
+            }
+            _ => None,
+        })
+        == Some(true)
 }

@@ -798,14 +798,37 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   spend-action, and end-of-turn condition saves. Keep the save phase, target,
   cursor, modifier, and penalty roll across a pause; verify stored and normal
   rolls, replay, one-use-per-round, and save/resume.
-- [ ] Offer the pre-roll choice for movement-triggered condition saves during an
-  additional opponent's movement and resume the remaining movement effects.
-- [ ] Review and support any other active d20 rolls in added-opponent responses.
-  Passive checks have no die to replace.
+- [x] Offer the pre-roll choice for movement-triggered condition saves during an
+  additional opponent's movement. Persist the active-condition cursor, trigger,
+  save inputs, and movement replay cursor; resolve stored and normal rolls,
+  apply the authored failure condition and damage, then resume remaining
+  movement triggers and the opponent's action without repeating its movement.
+  Core replay and an 80x24 TUI regression cover success, failure, save/resume,
+  two movement triggers, and the no-double-move invariant.
+- [x] Review active d20 rolls in added-opponent responses. Basic attacks,
+  start/action/end condition saves, and movement-triggered saves now have
+  Foresight paths. Damage dice continue normally; passive checks have no die
+  to replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional
 saved pool defaults to empty for older saves.
+
+The pending condition save retains its original timing enum, and the added
+movement trigger snapshot and replay cursor use serde defaults. Save schema 13
+and content pack versions remain unchanged. The ignored fixture builder ran
+with `STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_MOVEMENT_PLAYTEST_DESTINATION`
+set to `target/foresight-add-opponent-movement-20261231-b`; the relative path
+resolves from the workspace root. At 80x24 the terminal opened on the saved
+Locomotor Mortis prompt. After `j`, then `1`, the stored 20 passed, the response
+advanced to round 2, and the saved event history contained exactly one
+`CombatOpponentMoved` plus `CombatAdditionalOpponentMovementEffectsCompleted`.
+
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the all-feature workspace suite pass. Strict Academy, standalone
+W&W, local D&D 2014/2024 ruleset, and both Wizard campaign validation report no
+diagnostics; Academy doctor reports `ok`. Only local W&W rules were used for
+this slice; the user will provide D&D 2014/2024 sourcebooks later.
 
 ## Heroic Inspiration on cipher checks
 

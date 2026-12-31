@@ -2,10 +2,11 @@
 
 use super::{assert_forged_foresight_spell_rejected, install_foresight_duel, level_up_fixture};
 use crate::{
-    CombatCondition, CombatState, CombatTarget, ConditionDefinition, ContentId, DiceGroup,
-    DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameCommand,
-    GameEngine, GameEvent, GameState, InventoryRules, LootRules, MagicRules, OpponentId, RollMode,
-    RulesetCatalog, SpellEffect, SpellEffectApplication, apply_events_with_magic_rules,
+    CombatCondition, CombatState, CombatTarget, ConditionDefinition, ConditionMovementTrigger,
+    ContentId, DiceGroup, DuelCreatureKind, DuelOpponent, DuelOpponentAttack,
+    DuelOpponentDefinition, GameCommand, GameEngine, GameEvent, GameState, InventoryRules,
+    LootRules, MagicRules, OpponentId, RollMode, RulesetCatalog, SpellDelayedDamage, SpellEffect,
+    SpellEffectApplication, apply_events_with_magic_rules,
 };
 
 #[test]
@@ -394,6 +395,381 @@ fn foresight_pauses_added_opponent_start_and_end_condition_saves() {
             &ruleset,
             &magic,
         );
+    }
+}
+
+#[test]
+fn movement_condition_foresight_resumes_remaining_saves_after_save_reload() {
+    let (mut engine, ruleset, magic, attacker) = additional_opponent_movement_save_engine(true, 0);
+    let before = engine.state().clone();
+    let offered = engine.dispatch(GameCommand::CombatAction {
+        action: crate::CombatAction::EndTurn,
+    });
+    let paused = engine.state().clone();
+    assert_movement_foresight_prompt(&offered, &paused, attacker);
+
+    let saved = ron::ser::to_string(&paused).expect("the pending movement save should serialize");
+    let restored: GameState = ron::from_str(&saved).expect("the movement prompt should resume");
+    assert_eq!(
+        restored
+            .combat
+            .as_ref()
+            .unwrap()
+            .pending_additional_opponent_condition_foresight,
+        paused
+            .combat
+            .as_ref()
+            .unwrap()
+            .pending_additional_opponent_condition_foresight
+    );
+    let mut resumed = GameEngine::new_with_magic_rules(
+        restored,
+        42,
+        engine.inventory_rules.clone(),
+        ruleset.clone(),
+        LootRules::default(),
+        magic.clone(),
+    );
+    let used = resumed
+        .dispatch(GameCommand::UseAdditionalOpponentConditionSaveForesight { roll_index: 0 });
+    assert_movement_foresight_resume(&used, &resumed, attacker);
+
+    assert_condition_save_events_replay(
+        &before,
+        &offered,
+        Some(&paused),
+        &used,
+        resumed.state(),
+        &ruleset,
+        &magic,
+    );
+}
+
+fn assert_movement_foresight_prompt(
+    events: &[GameEvent],
+    paused: &GameState,
+    attacker: OpponentId,
+) {
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::CombatOpponentMoved { opponent, .. } if *opponent == attacker))
+            .count(),
+        1,
+        "the opponent should move once before the prompt"
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatConditionMovementSaveResolved {
+            target: CombatTarget::AdditionalOpponent(target),
+            ..
+        } if *target == attacker
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending }
+            if pending.attacker == attacker
+                && pending.movement_trigger.is_some()
+                && pending.condition_index == 0
+    )));
+    assert_eq!(
+        paused
+            .combat
+            .as_ref()
+            .unwrap()
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == attacker)
+            .unwrap()
+            .targeting
+            .distance_feet,
+        15
+    );
+}
+
+fn assert_movement_foresight_resume(
+    events: &[GameEvent],
+    resumed: &GameEngine,
+    attacker: OpponentId,
+) {
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            GameEvent::ForesightCombatRollUsed { index: 0, roll }
+                if roll.request.label == "First movement ward: core.ability.dexterity movement save"
+                    && roll.dice[0].value == 20
+        )),
+        "stored movement save did not resolve: {events:#?}"
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(
+                event,
+                GameEvent::CombatConditionMovementSaveResolved {
+                    target: CombatTarget::AdditionalOpponent(target),
+                    ..
+                } if *target == attacker
+            ))
+            .count(),
+        2,
+        "the remaining movement trigger should resolve after the selected save"
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatOpponentMoved { opponent, .. } if *opponent == attacker
+    )));
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatAdditionalOpponentConditionForesightOffered { .. }
+    )));
+    assert_eq!(resumed.state().foresight_rolls, [3]);
+    assert_eq!(
+        resumed
+            .state()
+            .combat
+            .as_ref()
+            .unwrap()
+            .setup
+            .additional_opponents
+            .iter()
+            .find(|opponent| opponent.id == attacker)
+            .unwrap()
+            .targeting
+            .distance_feet,
+        15
+    );
+    assert!(resumed.state().combat.as_ref().is_some_and(|combat| {
+        combat
+            .pending_additional_opponent_condition_foresight
+            .is_none()
+            && combat.foresight_used_round == Some(combat.round.saturating_sub(1))
+    }));
+}
+
+#[test]
+fn declining_movement_condition_foresight_applies_failure_and_damage() {
+    let (mut engine, ruleset, magic, attacker) =
+        additional_opponent_movement_save_engine(false, -100);
+    let before = engine.state().clone();
+    let offered = engine.dispatch(GameCommand::CombatAction {
+        action: crate::CombatAction::EndTurn,
+    });
+    let paused = engine.state().clone();
+    assert!(
+        paused
+            .combat
+            .as_ref()
+            .unwrap()
+            .pending_additional_opponent_condition_foresight
+            .is_some(),
+        "movement prompt was not stored: {offered:#?}"
+    );
+    let declined = engine.dispatch(GameCommand::DeclineCombatReaction);
+    assert!(
+        offered.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending }
+                if pending.attacker == attacker && pending.movement_trigger.is_some()
+        )),
+        "movement prompt was not offered: {offered:#?}"
+    );
+    assert!(
+        declined.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatConditionMovementSaveResolved {
+                target: CombatTarget::AdditionalOpponent(target),
+                success: false,
+                ..
+            } if *target == attacker
+        )),
+        "movement save did not resolve after decline: {declined:#?}"
+    );
+    assert!(declined.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatDamageApplied {
+            target: CombatTarget::AdditionalOpponent(target),
+            amount,
+            ..
+        } if *target == attacker && *amount > 0
+    )));
+    assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+        combat.conditions.iter().any(|active| {
+            active.target == CombatTarget::AdditionalOpponent(attacker)
+                && active.condition.as_str() == "test.condition.staggered"
+        })
+    }));
+
+    assert_condition_save_events_replay(
+        &before,
+        &offered,
+        Some(&paused),
+        &declined,
+        engine.state(),
+        &ruleset,
+        &magic,
+    );
+}
+
+#[test]
+fn legacy_pending_condition_save_timing_deserializes_as_some() {
+    let pending: crate::PendingAdditionalOpponentConditionForesight = ron::from_str(
+        r#"(attacker:OpponentId(73),condition:"test.condition.old",condition_index:0,ability:"core.ability.wisdom",dc:10,timing:spend_action,modifier:0,mode:Normal,auto_failed:false)"#,
+    )
+    .expect("older pending saves store timing as a non-optional enum");
+    assert_eq!(pending.timing, crate::ConditionSaveTiming::SpendAction);
+    assert!(pending.movement_trigger.is_none());
+}
+
+fn additional_opponent_movement_save_engine(
+    with_second_trigger: bool,
+    first_modifier: i8,
+) -> (GameEngine, RulesetCatalog, MagicRules, OpponentId) {
+    let (mut state, mut ruleset, _) = level_up_fixture().expect("fixture should be valid");
+    install_foresight_duel(&mut state, &mut ruleset).expect("the player should know Foresight");
+    let attacker = OpponentId(73);
+    let dexterity = ContentId::new("core.ability.dexterity").expect("valid ability ID");
+    let strength = ContentId::new("core.ability.strength").expect("valid ability ID");
+    let first_condition =
+        ContentId::new("test.condition.first-movement-ward").expect("valid condition ID");
+    let second_condition =
+        ContentId::new("test.condition.second-movement-ward").expect("valid condition ID");
+    let failure_condition = ContentId::new("test.condition.staggered").expect("valid condition ID");
+    ruleset.conditions.push(ConditionDefinition {
+        id: failure_condition.clone(),
+        title: "Staggered".to_owned(),
+        description: "A test movement failure condition.".to_owned(),
+        prevents_actions: false,
+        prevents_hostile_actions: false,
+        ends_when_harmed_by_player: false,
+        attack_rolls_against: None,
+        attack_rolls_by: None,
+        auto_fail_saves: Vec::new(),
+        disadvantage_on_saves: Vec::new(),
+        saving_throw_damage_adjustment: None,
+        tags: Vec::new(),
+        saving_throw_advantage_against: Vec::new(),
+        sustained_action: None,
+        action_escape_ability: None,
+        movement_restriction: None,
+        armor_class_modifier: None,
+        saving_throw_modifiers: std::collections::BTreeMap::new(),
+        movement_trigger: None,
+        stabilization_check: None,
+    });
+    ruleset.conditions.push(movement_trigger_definition(
+        first_condition.clone(),
+        "First movement ward",
+        dexterity.clone(),
+        failure_condition.clone(),
+    ));
+    if with_second_trigger {
+        ruleset.conditions.push(movement_trigger_definition(
+            second_condition.clone(),
+            "Second movement ward",
+            strength.clone(),
+            failure_condition,
+        ));
+    }
+
+    let mut setup = state
+        .combat
+        .as_ref()
+        .expect("the fixture should have a duel")
+        .setup
+        .clone();
+    let mut opponent = additional_attack_definition(attacker, "Moving training shade", true);
+    opponent.position_feet = 40;
+    opponent.targeting.distance_feet = 40;
+    opponent.movement_speed_feet = 25;
+    opponent
+        .saving_throw_modifiers
+        .insert(dexterity, first_modifier);
+    if with_second_trigger {
+        opponent.saving_throw_modifiers.insert(strength, 30);
+    }
+    setup.additional_opponents.push(opponent);
+    state.combat = Some(CombatState::from_setup(setup));
+    let combat = state
+        .combat
+        .as_mut()
+        .expect("the fixture should have a duel");
+    combat.bonus_action_used = true;
+    combat
+        .conditions
+        .push(movement_condition(attacker, first_condition, 10));
+    if with_second_trigger {
+        combat
+            .conditions
+            .push(movement_condition(attacker, second_condition, 10));
+    }
+
+    let magic = MagicRules::default();
+    let engine = GameEngine::new_with_magic_rules(
+        state,
+        42,
+        InventoryRules::default(),
+        ruleset.clone(),
+        LootRules::default(),
+        magic.clone(),
+    );
+    (engine, ruleset, magic, attacker)
+}
+
+fn movement_trigger_definition(
+    id: ContentId,
+    title: &str,
+    ability: ContentId,
+    failure_condition: ContentId,
+) -> ConditionDefinition {
+    ConditionDefinition {
+        id,
+        title: title.to_owned(),
+        description: "An active condition that calls for a save on movement.".to_owned(),
+        prevents_actions: false,
+        prevents_hostile_actions: false,
+        ends_when_harmed_by_player: false,
+        attack_rolls_against: None,
+        attack_rolls_by: None,
+        auto_fail_saves: Vec::new(),
+        disadvantage_on_saves: Vec::new(),
+        saving_throw_damage_adjustment: None,
+        tags: Vec::new(),
+        saving_throw_advantage_against: Vec::new(),
+        sustained_action: None,
+        action_escape_ability: None,
+        movement_restriction: None,
+        armor_class_modifier: None,
+        saving_throw_modifiers: std::collections::BTreeMap::new(),
+        movement_trigger: Some(ConditionMovementTrigger {
+            ability,
+            condition_on_failure: failure_condition,
+            condition_rounds: 2,
+            damage_on_failure: SpellDelayedDamage {
+                dice: vec![DiceGroup { count: 1, sides: 4 }],
+                extra_die_per_slot: None,
+                damage_type: ContentId::new("test.damage.force").expect("valid damage ID"),
+            },
+        }),
+        stabilization_check: None,
+    }
+}
+
+fn movement_condition(target: OpponentId, condition: ContentId, dc: u8) -> CombatCondition {
+    CombatCondition {
+        appearance_description: None,
+        target: CombatTarget::AdditionalOpponent(target),
+        condition,
+        source_spell: None,
+        source_spell_level: None,
+        concentration_slot_level: None,
+        rounds_remaining: 3,
+        ends_on_save: None,
+        save_timing: crate::ConditionSaveTiming::EndOfTurn,
+        save_dc: Some(dc),
+        pending_damage: None,
+        sustained_cast: None,
     }
 }
 

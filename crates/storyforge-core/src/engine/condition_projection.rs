@@ -120,6 +120,7 @@ fn append_scheduled_condition_save(
                     ability: ability.clone(),
                     dc,
                     timing,
+                    movement_trigger: None,
                     modifier,
                     mode,
                     auto_failed,
