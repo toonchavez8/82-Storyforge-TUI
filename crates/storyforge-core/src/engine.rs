@@ -973,6 +973,7 @@ mod tests {
     mod acid_arrow_tests;
     mod action_surge_tests;
     mod additional_opponent_turn_tests;
+    mod area_spell_tests;
     mod combat_opponent_movement_tests;
     mod darkness_area_tests;
     mod draught_of_peace_tests;

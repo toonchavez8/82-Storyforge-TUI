@@ -259,6 +259,7 @@ pub(super) fn is_compatible_wands_wizards_patch(
                 | ("1.4-storyforge.226", "1.4-storyforge.227")
                 | ("1.4-storyforge.227", "1.4-storyforge.228")
                 | ("1.4-storyforge.228", "1.4-storyforge.229")
+                | ("1.4-storyforge.229", "1.4-storyforge.230")
             ))
             // Keep saves that skipped the prior app patch readable when both
             // adjacent transitions are known to be save-compatible.
@@ -380,6 +381,7 @@ pub(super) fn is_compatible_wands_wizards_patch(
                         | "1.4-storyforge.227"
                         | "1.4-storyforge.228"
                         | "1.4-storyforge.229"
+                        | "1.4-storyforge.230"
                 ))
             || (campaign_id == "academy-demo"
                 && matches!(

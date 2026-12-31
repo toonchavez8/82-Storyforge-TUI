@@ -1031,31 +1031,34 @@ Handoff context for moving this work to another account is recorded in
   Reparifors now offers the Melofors condition as a valid cure choice in both
   W&W catalogs.
 - [x] Implement Confringo's source-backed area save and damage in both W&W
-  catalogs from PDF page 69. A visible creature within 90 feet centers a
-  10-foot-radius sphere. The current duel tests the player and its one opponent
-  when they are inside the radius; each makes a Dexterity save against one
-  shared damage roll. Failure deals 8d6 fire damage and success halves it.
-  Slots above 3rd add 1d6 damage and 5 feet of radius per level. Free-space
-  centers, more creatures, and unattended flammable-object ignition remain
-  unsupported. Academy 0.1.44 / embedded W&W 1.4-storyforge.50; standalone W&W
-  1.4-storyforge.44. Exact Academy .49-to-.50 fingerprint migration and
-  standalone .43-to-.44 patch compatibility are covered. Content tests check
-  both catalogs; the spellbook test checks the 4th-slot 15-foot radius, 9d6
-  shared roll, two saves, event replay, and save/resume. Save schema 11 is
-  unchanged. Full workspace and strict checks are recorded in the current
-  review entry. Manual TUI playtest remains pending.
+  catalogs from PDF page 69. A visible creature or legal empty point within 90
+  feet centers a 10-foot-radius sphere. Every modeled creature in the area,
+  including authored additional opponents with duel-axis positions, makes a
+  Dexterity save against one shared damage roll. Failure deals 8d6 fire damage
+  and success halves it. Slots above 3rd add 1d6 damage and 5 feet of radius
+  per level. Vertical positioning and unattended flammable-object ignition
+  remain unsupported. The 2026-12-30 pack update is Academy 0.1.229 / embedded
+  W&W 1.4-storyforge.245 and standalone W&W 1.4-storyforge.230; exact Academy
+  .244 and standalone .229 predecessor compatibility are covered. Existing
+  area-point playtests cover damage, radius, shared rolls, replay, and
+  save/resume. The Academy spellbook TUI regression casts Expulso in an
+  encounter with an additional opponent and verifies its pushed position after
+  save/resume. A manual isolated 80x24 route remains pending.
 - [x] Implement Expulso from PDF page 73 in both W&W catalogs. A visible
-  creature within 90 feet centers a 10-foot-radius sphere. Each represented
-  creature makes a Constitution save against one shared 4d8 thunder roll;
-  success halves damage, while failure applies full damage and pushes the
-  non-center creature 10 feet farther from the center. Slots above 3rd add 1d8
-  damage per level. Free-space centers, displacement of the center, unsecured
-  objects, and the audible boom remain unsupported. Academy 0.1.44 / embedded
-  W&W 1.4-storyforge.51; standalone W&W 1.4-storyforge.45. Exact Academy
-  .50-to-.51 migration and standalone .44-to-.45 compatibility are covered.
-  Content, preview, target-specific push, event replay, save/resume, and legacy
-  Area serialization checks pass. Save schema 11 is unchanged. Manual TUI
-  playtest remains pending.
+  creature or legal empty point within 90 feet centers a 10-foot-radius sphere.
+  Every modeled creature in the area makes a Constitution save against one
+  shared 4d8 thunder roll; success halves damage and failure deals full damage
+  and pushes a non-center creature 10 feet away from the center. The push is
+  replay-checked for the primary and stable-ID additional opponents, including
+  a center beyond the target on the duel axis. Slots above 3rd add 1d8 damage
+  per level. Vertical positioning, co-located opponent push direction,
+  unattended objects, and the audible boom remain unsupported. The 2026-12-30
+  Academy .244-to-.245 and standalone W&W .229-to-.230 updates preserve exact
+  Academy predecessor fingerprints and standalone patch compatibility. Focused
+  tests cover added-opponent damage, direction-aware push, replay, and
+  save/resume. The Academy spellbook TUI regression verifies the additional
+  opponent's push survives save/resume. A manual isolated 80x24 route remains
+  pending.
 - [x] Implement W&W Finite Incantatem from PDF page 74 against active, modeled
   spell conditions. New conditions retain their source spell and effective
   level; selection can be explicit or randomly chosen, Transfiguration and

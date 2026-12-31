@@ -517,10 +517,10 @@ pub struct AreaTargetApplication {
     pub push: Option<AreaPushApplication>,
 }
 
-/// Duel separation change caused by an area spell's failed-save push.
+/// Duel separation snapshot for an area spell's failed-save push.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AreaPushApplication {
-    /// Distance added between the two modeled combatants.
+    /// Distance the target moves away from the area center.
     pub pushed_feet: u16,
     /// Duel separation before the push.
     pub previous_distance_feet: u16,

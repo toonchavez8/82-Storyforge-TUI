@@ -1452,3 +1452,39 @@ all-target/all-feature Clippy, and the full all-feature suite pass (2,047
 passed, three ignored; 899 core tests, 638 TUI unit tests, and all 108 terminal
 transcripts). Strict Academy and W&W validation report zero diagnostics;
 Academy doctor reports `ok`.
+
+## Phase 6 W&W area spells and additional opponents — 2026-12-30
+
+Confringo and Expulso now include authored additional opponents whose
+duel-axis positions fall inside the selected area. Expulso pushes a failed-save
+non-center opponent away from the selected center, updates the saved position
+and targeting distance, and replays the same snapshot. A primary opponent
+whose center lies beyond its position moves toward the player when that is the
+direction away from the center. The one-dimensional model rejects a push when
+the target and center have the same coordinate.
+
+Academy advanced from `.1.228` / embedded W&W `.244` to `.1.229` / `.245`;
+standalone W&W advanced from `.229` to `.230`. Exact Academy predecessor
+fingerprints and standalone adjacent-patch compatibility are covered. No save
+field changed; schema 12 remains current. Focused core tests check the
+stable-ID additional target, failed-save push direction, event replay, and RON
+resume. The Academy spellbook integration test casts Expulso with an
+additional opponent, persists the save, reloads it, and verifies the pushed
+position.
+
+`cargo fmt --all --check`, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked` pass (2,053 passed, three ignored; 902 core tests, 641 TUI unit
+tests, 108 terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset,
+and both Wizard campaign validations report zero diagnostics. Academy doctor
+reports `ok`; its current ruleset fingerprint is
+`44b12a8e0068db43368dff816b979a39c4fc7736a055822d58ab231fe80cdf35` and
+campaign fingerprint is
+`aa8a45b3973b587e4ba8fb13bd3b973641ad82f0f2246c4063985c97c6dbf376`.
+
+A manual isolated 80x24 route with an additional opponent remains pending.
+Vertical position, co-located push direction, unattended flammable-object
+ignition, and Expulso's unattended-object displacement and audible boom remain
+unsupported. This change used the local W&W source only; no external D&D rules
+material was consulted. The user will provide the 2014 and 2024 D&D sources
+later.

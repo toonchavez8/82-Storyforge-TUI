@@ -1361,12 +1361,13 @@ fn detail_panel_index(focus: Focus) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
+    mod area_spell_opponents_migration;
     mod draught_indifference_migration;
     mod draught_of_peace_migration;
     mod encounter_allies;
+    mod multi_opponent_area_spells;
     mod multi_opponent_direct_targets;
     mod multi_opponent_spell_targets;
-    mod protego_totalum_migration;
     mod save_schema_12;
     mod srd_2014_protection;
     mod srd_2024_campaign_fixture;
@@ -13330,7 +13331,11 @@ mod tests {
             .find(|spell| spell.id == confringo)
             .expect("Confringo should appear in the spellbook");
         assert!(spell_entry.description.contains("10-foot-radius sphere"));
-        assert!(spell_entry.description.contains("other creatures"));
+        assert!(
+            spell_entry
+                .description
+                .contains("authored additional opponents")
+        );
         app.update(UiAction::CastSpell);
         assert!(app.spellbook_casting());
         assert_eq!(app.spellbook_cast_target, CombatTarget::Enemy);

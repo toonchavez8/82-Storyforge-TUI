@@ -118,7 +118,7 @@ pub(super) fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=244).contains(&number))
+                    .is_ok_and(|number| (154..=245).contains(&number))
         })
 }
 
@@ -215,7 +215,7 @@ pub(super) fn migrate_published_save_if_needed(
         tactical_upgrade,
     );
     if academy_upgrade {
-        "0.1.228".clone_into(&mut envelope.campaign_version);
+        "0.1.229".clone_into(&mut envelope.campaign_version);
         migrate_academy_game(&mut envelope.payload.game, ruleset_version);
     }
     update_save_ruleset_origin(
@@ -483,6 +483,7 @@ pub(super) fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) 
             | "1.4-storyforge.242"
             | "1.4-storyforge.243"
             | "1.4-storyforge.244"
+            | "1.4-storyforge.245"
     ) && game.scene_history.iter().any(|scene| {
         matches!(
             scene.as_str(),

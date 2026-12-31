@@ -9394,9 +9394,10 @@ mod tests {
             );
             assert!(spell.description.contains("10-foot-radius sphere"));
             assert!(
-                spell
-                    .description
-                    .contains("igniting unattended flammable objects")
+                spell.description.contains("authored additional opponents")
+                    && spell
+                        .description
+                        .contains("unattended flammable-object ignition")
             );
             let [
                 SpellEffect::Area {
@@ -9726,6 +9727,7 @@ mod tests {
             );
             assert!(spell.description.contains("unattended objects"));
             assert!(spell.description.contains("audible boom"));
+            assert!(spell.description.contains("authored additional opponents"));
             let [
                 SpellEffect::Area {
                     radius_feet: 10,
