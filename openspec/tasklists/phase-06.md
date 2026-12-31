@@ -250,7 +250,15 @@ Handoff context for moving this work to another account is recorded in
   its typed condition blocks hostile ranged spell attacks whose effective
   level is at most half the protected character's proficiency bonus, rounded
   down. Protego Maxima does not grant that ward. Other unsupported effect
-  families remain open. Manual TUI playtesting is still open.
+  families remain open.
+  - [x] Manually verify no-save Spell Deflection in an isolated 80×24 Academy
+    copy. The Sagittario prompt offered `Deflect without redirection` for 2
+    Sorcery Points. The saved `CombatHostileSpellDeflected` event has no effect
+    applications and records the pool changing from 5/5 to 3/5; Mira stayed at
+    49 HP. After quit and resume, the duel reopened at round 2 with 49 HP and
+    the spent resource intact. Strict validation had zero warnings and errors,
+    and `doctor` reported `ok`.
+  Other hostile spell TUI checks remain open.
   Ravenclaw In-Depth Knowledge now floors a proficient
   Intelligence or Wisdom check's d20 at 6 from W&W PDF page 5. Scene checks
   may name their skill; the engine adds proficiency only when the character

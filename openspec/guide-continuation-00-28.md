@@ -1806,3 +1806,15 @@ and damage modifier as +20 and +4. Strict validation reported zero warnings
 and errors, and `doctor` reported `ok`. The fixture values are test setup,
 not new W&W rules or save fields. Other Phase 6 effect families and duel gaps
 remain open.
+
+## Phase 6 Spell Deflection playtest — 2026-12-30
+
+The hostile Sagittario fixture now adds the spell to both disposable saved
+known-spell lists, which satisfies the feature's eligibility check. At 80×24,
+the Rain Wraith's no-save spell prompted `Deflect without redirection` for 2
+Sorcery Points. The saved event has no effect applications and records Sorcery
+Points falling from 5/5 to 3/5; Mira stayed at 49 HP. After quit and relaunch,
+the terminal resumed the duel at round 2 with 49 HP, and the save retained the
+three-point pool. Strict validation reported zero warnings and errors, and
+`doctor` reported `ok`. This verifies the no-save deflection path; redirected
+spells and other reaction types remain open.

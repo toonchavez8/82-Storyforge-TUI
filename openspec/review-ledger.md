@@ -4890,3 +4890,14 @@ The serialized event confirms the +4 casting-ability modifier reached the
 damage roll. Strict validation reported zero warnings and errors; `doctor`
 reported `ok`. This closes the manual Sagittario gate only. Other hostile
 spell effects and duel gaps remain open.
+
+## Phase 6 Spell Deflection playtest — 2026-12-30
+
+Expanded `prepare-hostile-sagittario-playtest.ps1` to add Sagittario to the
+known-spell lists in both disposable character copies. Spell Deflection checks
+that the player knows the incoming spell. At 80×24, the no-save attack offered
+`Deflect without redirection` for 2 Sorcery Points. The event recorded no
+applications and the pool changed from 5/5 to 3/5; Mira stayed at 49 HP. After
+quit and relaunch, the duel resumed at round 2 with 49 HP and the spent pool.
+Strict validation reported zero warnings and errors; `doctor` reported `ok`.
+Redirected spells and other hostile reaction types remain open.

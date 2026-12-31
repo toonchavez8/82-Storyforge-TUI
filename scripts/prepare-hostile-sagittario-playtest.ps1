@@ -50,6 +50,33 @@ if (!$fingerprint) { throw "The isolated playtest fingerprint could not be read.
 
 $savePath = Join-Path $destinationPath ".storyforge-save.ron"
 $save = [System.IO.File]::ReadAllText($savePath)
+
+# Spell Deflection is offered only when the player knows the incoming spell.
+# Add that eligibility fact to both saved character copies in this fixture.
+$knownListsPattern = '(?s)(known_spells: \[.*?)(\r?\n[ \t]*\],\r?\n[ \t]*prepared_spells: \[)'
+$knownListsRegex = [regex]::new($knownListsPattern)
+if ($knownListsRegex.Matches($save).Count -ne 2) {
+    throw "The isolated save's two known-spell lists changed shape."
+}
+$lastKnownSpellPattern = '(?m)^([ \t]*)"ww\.spell\.protego-totalum",\r?$'
+$lastKnownSpellRegex = [regex]::new($lastKnownSpellPattern)
+$save = $knownListsRegex.Replace($save, [System.Text.RegularExpressions.MatchEvaluator]{
+    param($match)
+    $knownList = $match.Groups[1].Value
+    if ($knownList.Contains('"ww.spell.sagittario"')) {
+        throw "The base fixture already knows Sagittario; review the helper setup."
+    }
+    if ($lastKnownSpellRegex.Matches($knownList).Count -ne 1) {
+        throw "The base fixture's final known spell changed."
+    }
+    $updatedList = $lastKnownSpellRegex.Replace($knownList, [System.Text.RegularExpressions.MatchEvaluator]{
+        param($spellMatch)
+        $spellMatch.Groups[1].Value + '"ww.spell.protego-totalum",' + [Environment]::NewLine +
+            $spellMatch.Groups[1].Value + '"ww.spell.sagittario",'
+    }, 1)
+    return $updatedList + $match.Groups[2].Value
+}, 2)
+
 $fingerprintPattern = '(?m)^    content_fingerprint: "[a-f0-9]{64}",\r?$'
 $fingerprintRegex = [regex]::new($fingerprintPattern)
 if ($fingerprintRegex.Matches($save).Count -ne 1) {
@@ -73,4 +100,4 @@ try {
 Write-Host $validation
 Write-Host $verifiedDoctor
 Write-Host "Prepared hostile Sagittario playtest at $destinationPath"
-Write-Host "Choose 'Step into the practice ring', then play until the Rain Wraith casts Sagittario. Save and resume to inspect the encounter log."
+Write-Host "Choose 'Step into the practice ring', then cast a cantrip. Decline the reaction to check damage, or choose 'Deflect without redirection' to check Spell Deflection. Save and resume to inspect the event log."
