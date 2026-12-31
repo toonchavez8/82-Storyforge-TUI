@@ -132,6 +132,7 @@ where ownership is clear.
 | Core `engine/replay/campaign/combat.rs` | Delayed spells, reactions, short and long rests, combat actions, and targeted spell batch replay |
 | Core `engine/replay/campaign/items.rs` | Item use, crafting, potion deconstruction, and magic-item identification batch replay |
 | Core `engine/replay/campaign/world.rs` | Scene-authorized observation and tracking checks, living-world event validation, and direct aging, residence, and sunlight application |
+| Core `quest.rs` | Quest definitions, registries, and command/event models; deterministic state evaluation lives in `quest/evaluation.rs` |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
@@ -814,3 +815,18 @@ all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
 651 TUI unit tests, and all 108 terminal transcripts. Strict Academy and
 standalone W&W validation report zero diagnostics; Academy doctor reports
 `ok`. No manual terminal route was needed for this replay-only structural split.
+
+## Quest evaluation split — 2026-12-31
+
+Moved deterministic quest transitions and saved-progress validation into
+`quest/evaluation.rs`. Quest start, deadlines, objective convergence, terminal
+state, and one-time rewards remain one ordered evaluator. `quest.rs` re-exports
+the same public `evaluate_quest` path. Definitions, command/event models,
+serialized fields, and save compatibility stay unchanged.
+
+All 2,084 all-feature workspace tests pass with 11 ignored, including 921 core
+tests and all 108 terminal transcripts. Formatting, locked workspace check,
+strict all-target/all-feature Clippy, strict Academy and standalone W&W
+validation, and Academy doctor pass. Existing quest tests cover deadline,
+reward, and objective-order behavior; no manual terminal route was needed for
+this core-only structural split.

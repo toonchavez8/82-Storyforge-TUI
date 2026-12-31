@@ -1987,3 +1987,15 @@ Formatting, locked workspace check, strict Clippy, and all-feature tests pass
 (2,084 passed, 11 ignored), including 921 core tests, 651 TUI unit tests, and
 all 108 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`. Guide 23 remains open.
+
+## Guide 23 quest evaluation split — 2026-12-31
+
+Moved deterministic quest start, deadline, objective, reward, and saved-progress
+validation into `engine/quest/evaluation.rs`. The parent module keeps quest
+definitions, catalogs, and command/event models and re-exports `evaluate_quest`
+at the same public path. Event and save serialization are unchanged.
+
+Formatting, locked workspace check, strict Clippy, and all-feature tests pass
+(2,084 passed, 11 ignored), including 921 core tests, 651 TUI unit tests, and
+all 108 terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`. Guide 23 remains open.
