@@ -33,6 +33,12 @@ shapes are unchanged. The focused crafting tests and full all-feature
 workspace suite pass (2,076 passed, 11 ignored; all 108 transcript tests pass).
 Strict validation and Academy doctor pass.
 
+Relationship runtime construction and command transitions now live in
+`storyforge-core/src/relationship/runtime.rs`; saved state and command/event
+types keep their existing paths. Nine focused relationship tests and the full
+all-feature suite pass (2,076 passed, 11 ignored, including all 108 terminal
+transcripts). Strict checks, Academy/W&W validation, and Academy doctor pass.
+
 ## Continuation update — 2026-12-28
 
 The pause described in this historical handoff has been superseded: the user

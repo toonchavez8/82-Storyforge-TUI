@@ -1,5 +1,16 @@
 # Review ledger
 
+## Relationship runtime module — 2026-12-31
+
+Moved relationship catalog validation, command planning, state application,
+visible-aura construction, and the event-to-command adapter into
+`storyforge-core/src/relationship/runtime.rs`. Saved state and command/event
+types retain their existing module paths, and gift/milestone modules remain
+independent. Nine focused relationship tests pass, alongside formatting,
+locked workspace check, strict Clippy, and all-feature workspace tests
+(2,076 passed, 11 ignored, all 108 terminal transcripts passed). Strict
+Academy and W&W validation are clean; Academy doctor reports `ok`.
+
 ## Crafting protocol module — 2026-12-31
 
 Moved the serializable `CraftingCommand` and `CraftingEvent` types and typed

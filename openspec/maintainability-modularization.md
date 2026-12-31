@@ -61,6 +61,9 @@ documentation.
 - [x] Move crafting requests, replay events, and typed errors into
   `storyforge-core/src/crafting/protocol.rs` while preserving serialized
   event shapes and the established crate-level API.
+- [x] Move relationship rule construction, command planning, and state
+  application into `storyforge-core/src/relationship/runtime.rs` while keeping
+  saved state and protocol types at their existing paths.
 - [x] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -615,3 +618,16 @@ The 10 focused crafting tests pass. Formatting, locked workspace check, strict
 Clippy, and the all-feature workspace suite pass (2,076 passed, 11 ignored,
 including all 108 terminal transcripts). Strict Academy and W&W validation
 report zero diagnostics; Academy doctor reports `ok`.
+
+## Relationship runtime module — 2026-12-31
+
+Moved relationship catalog validation, command planning, state application,
+visible aura construction, and the event-to-command adapter into
+`storyforge-core/src/relationship/runtime.rs`. `RelationshipRules`, saved
+relationship state, command/event definitions, and gift/milestone model
+modules retain their existing paths. No saved shape or gameplay behavior
+changed.
+The 9 focused relationship tests pass. Formatting, locked workspace check,
+strict Clippy, and the all-feature workspace suite pass (2,076 passed, 11
+ignored, including all 108 terminal transcripts). Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.
