@@ -954,8 +954,10 @@ this slice; the user will provide D&D 2014/2024 sourcebooks later.
   through darkvision. Reject unseen checks before rolling.
 - [x] Verify the Academy's dark alcove with and without the feat, including
   grayscale text, Perception, save resume, and exact migration.
-- [ ] Implement the remaining source traits for sunlight, age, invitations,
-  garlic, and blood sustenance as the corresponding world rules are modeled.
+- [ ] Finish the Vampirism needs that still lack a source-defined world rule.
+  Sunlight, aging, residence invitations, and garlic aversion now have typed
+  effects and Academy routes below. Blood-tagged provisions cover exhaustion
+  recovery; the source gives no interval or quantity for other sustenance.
 
 ## Vampirism provisions - 2026-12-22
 
@@ -967,8 +969,8 @@ this slice; the user will provide D&D 2014/2024 sourcebooks later.
   stock and balances when upgrading an older save. Verify terminal rest and
   resume with blood and with ordinary supplies.
 - [ ] Define a shared sustenance schedule for needs outside exhaustion recovery.
-  The source gives no interval or quantity. Sunlight, aging, invitations, and
-  garlic remain open.
+  The source gives no interval or quantity. Sunlight, aging, residence
+  invitations, and garlic aversion are implemented in the sections below.
 
 ## Vampirism sunlight checks - 2026-12-22
 
@@ -978,14 +980,15 @@ this slice; the user will provide D&D 2014/2024 sourcebooks later.
 - [x] Author Academy checks and a tactical court with sunlit and shaded zones.
   Verify feature and ordinary characters, zone movement, validation, and resume.
 - [x] Apply one damage at the start of the vampire's turn in direct sunlight.
-  Aging, invitations, and garlic remain open.
+  Aging, invitations, and garlic are recorded in their own completed sections.
 
 ## Vampirism turn-start damage - 2026-12-22
 
 - [x] Apply the configured damage once per exposed combat turn. Record the
   round in the save, validate replay, and resolve concentration and defeat.
 - [x] Verify the Academy court, movement into shade, resume, and the exact
-  predecessor save upgrade. Aging, invitations, and garlic remain open.
+  predecessor save upgrade. Shared sustenance and general old-age rules remain
+  open where no source threshold or schedule is available.
 
 ## Vampirism residence invitations - 2026-12-22
 

@@ -57,6 +57,16 @@ The living-world and tactics verification tasks are tracked in
 The [growth and review gates](growth-and-review-gates.md) record the Guide 22
 decisions and Guide 23 review procedure.
 
+### Phase 5.3 source-independent status — 2026-12-31
+
+The Vampirism checklist was checked against its later implementation sections.
+Sunlight checks and turn-start damage, aging, residence invitations, and garlic
+aversion have typed runtime effects and Academy verification. Blood-tagged
+provisions cover long-rest exhaustion recovery. The checked-in source does not
+define timing or quantity for other sustenance, and no profile currently gives
+a general old-age mortality threshold. Those two rules remain open without
+blocking completed traits.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

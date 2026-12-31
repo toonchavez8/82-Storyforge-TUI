@@ -1876,3 +1876,14 @@ Clippy, and the all-feature tests pass, including 651 TUI unit tests and 108
 terminal transcripts. Academy and standalone W&W pass strict validation, and
 Academy doctor reports `ok`. The remaining workspace production-file review
 stays open.
+
+## Phase 5.3 Vampirism checklist correction — 2026-12-31
+
+Reviewed the Vampirism checklist against the implementation and dated test
+sections. Sunlight checks and turn-start damage, age immunity and magical aging,
+residence invitations, and garlic aversion have typed runtime effects and
+Academy verification. Blood-tagged provisions cover long-rest exhaustion
+recovery. The open items are the interval and quantity for other sustenance
+needs, which the checked-in source does not define, and general old-age
+mortality only if a rules profile supplies thresholds. No rule was inferred,
+and no D&D sourcebook material was used.

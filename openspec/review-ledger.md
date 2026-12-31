@@ -5203,3 +5203,14 @@ all-target/all-feature Clippy, and `cargo test --workspace --all-features
 terminal transcripts pass. Academy and standalone W&W strict validation report
 no diagnostics, and Academy doctor reports `ok`. No manual terminal route was
 needed because the refactor does not change an interaction or rendered layout.
+
+## Phase 5.3 Vampirism checklist correction — 2026-12-31
+
+Reviewed the parent Vampirism checklist against the later implementation
+sections. Sunlight checks and turn-start damage, aging, residence invitations,
+and garlic aversion are complete; the parent and sunlight notes were stale.
+Blood provisions cover exhaustion recovery during long rests. The separate
+sustenance interval and quantity remain unspecified by the checked-in source,
+and general old-age mortality remains gated on a profile-defined threshold.
+Updated the Phase 5.3 checklist, Guide 07 status, and handoff record. No runtime,
+save, content, or sourcebook rules changed.
