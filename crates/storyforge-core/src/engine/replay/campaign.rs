@@ -444,9 +444,27 @@ pub fn apply_events_with_campaign_rules(
         if let Some(GameEvent::Relationship(event)) = events.get(index) {
             if matches!(
                 event.as_ref(),
+                crate::RelationshipEvent::VeelaCharmEndedByHarm { .. }
+            ) {
+                if !super::social_harm::apply_veela_charm_harm(
+                    state,
+                    &events[..index],
+                    event,
+                    &social_rules.relationships,
+                ) {
+                    return;
+                }
+                index += 1;
+                continue;
+            }
+            if matches!(
+                event.as_ref(),
                 crate::RelationshipEvent::VeelaCharmResolved { .. }
             ) {
-                let command = GameCommand::Relationship(Box::new(event.command()));
+                let Some(relationship_command) = event.command() else {
+                    return;
+                };
+                let command = GameCommand::Relationship(Box::new(relationship_command));
                 let expected = handle_command_with_rng(
                     state,
                     &command,
@@ -476,9 +494,12 @@ pub fn apply_events_with_campaign_rules(
             {
                 return;
             }
+            let Some(relationship_command) = event.command() else {
+                return;
+            };
             if social_rules
                 .relationships
-                .plan_with_inventory(state, &event.command(), inventory_rules)
+                .plan_with_inventory(state, &relationship_command, inventory_rules)
                 .as_ref()
                 != Ok(event.as_ref())
             {

@@ -258,6 +258,10 @@ pub struct DuelSetup {
     /// Targeting facts, when authored for the encounter.
     #[serde(default)]
     pub opponent: Option<DuelOpponent>,
+    /// Campaign actor represented by the primary opponent, when this duel can
+    /// end an active social Veela Charm through player or companion harm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_relationship_actor: Option<ContentId>,
     /// Additional opponents in authored response order.
     ///
     /// Older encounters omit this roster and keep their primary opponent in

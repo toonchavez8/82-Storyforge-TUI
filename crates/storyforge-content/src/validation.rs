@@ -1052,6 +1052,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn duel_relationship_actor_must_be_an_authored_veela_target() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut campaign = load_campaign(&root).unwrap();
+        {
+            let duel = campaign
+                .scenes
+                .iter_mut()
+                .flat_map(|scene| &mut scene.choices)
+                .find_map(|choice| choice.combat.as_mut())
+                .expect("academy fixture has a duel");
+            duel.enemy_relationship_actor =
+                Some(ContentId::new("academy.actor.not-authored").expect("valid actor ID"));
+        }
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.invalid-duel-relationship-actor"
+                && diagnostic.message.contains("academy.actor.not-authored")
+        }));
+
+        {
+            let duel = campaign
+                .scenes
+                .iter_mut()
+                .flat_map(|scene| &mut scene.choices)
+                .find_map(|choice| choice.combat.as_mut())
+                .expect("academy fixture has a duel");
+            duel.enemy_relationship_actor =
+                Some(ContentId::new("academy.actor.iren").expect("valid actor ID"));
+        }
+        assert!(validate_campaign(&campaign).iter().any(|diagnostic| {
+            diagnostic.code == "scene.invalid-duel-relationship-actor"
+                && diagnostic.message.contains("academy.actor.iren")
+        }));
+    }
+
     fn additional_opponent_definition(
         primary: storyforge_core::DuelOpponent,
     ) -> storyforge_core::DuelOpponentDefinition {

@@ -37,7 +37,50 @@ $relationships = $closingCatalog.Replace(
     "    veela_charm_targets: [(actor: `"academy.actor.iren`", wisdom_save_modifier: -20)],`r`n)",
     1
 )
+$duelRelationshipAction = [regex]::new('(?m)^        \(id: "academy\.action\.gate-advice".*\),\r?$')
+if ($duelRelationshipAction.Matches($relationships).Count -ne 1) {
+    throw "The social playtest relationship action structure changed."
+}
+$relationships = $duelRelationshipAction.Replace($relationships, [System.Text.RegularExpressions.MatchEvaluator]{
+    param($match)
+    return $match.Value + "`r`n        (id: `"academy.action.iren-duel`", actor: `"academy.actor.iren`", scene: `"academy.scene.duel`", label: `"Review the duel with Iren`", axis: Respect, amount: 1, memory: `"academy.memory.gate-advice`"),"
+}, 1)
 [System.IO.File]::WriteAllText($relationshipsPath, $relationships, [System.Text.UTF8Encoding]::new($false))
+
+# Link one disposable practice opponent to Iren so the terminal fixture can
+# verify that positive harm ends the saved social charm immediately.
+$routePath = Join-Path $destinationPath "scenes/route-found.ron"
+$route = [System.IO.File]::ReadAllText($routePath)
+$opponentName = [regex]::new('(?ms)(id: "practice-ring".*?enemy_name: )"Rain Wraith",')
+if ($opponentName.Matches($route).Count -ne 1) {
+    throw "The practice-ring opponent name structure changed."
+}
+$route = $opponentName.Replace($route, [System.Text.RegularExpressions.MatchEvaluator]{
+    param($match)
+    return $match.Groups[1].Value + '"Iren",' + "`r`n                    enemy_relationship_actor: Some(`"academy.actor.iren`"),"
+}, 1)
+$opponentKind = [regex]::new('(?ms)(id: "practice-ring".*?opponent: Some\(\(kind: )Undead,')
+if ($opponentKind.Matches($route).Count -ne 1) {
+    throw "The practice-ring opponent type structure changed."
+}
+$route = $opponentKind.Replace($route, [System.Text.RegularExpressions.MatchEvaluator]{
+    param($match)
+    return $match.Groups[1].Value + 'Humanoid,'
+}, 1)
+[System.IO.File]::WriteAllText($routePath, $route, [System.Text.UTF8Encoding]::new($false))
+
+# Make the route-to-ring check dependable in this disposable playthrough.
+$arrivalPath = Join-Path $destinationPath "scenes/arrival.ron"
+$arrival = [System.IO.File]::ReadAllText($arrivalPath)
+$routeCheck = [regex]::new('(?ms)(id: "search_route".*?dc: )12,')
+if ($routeCheck.Matches($arrival).Count -ne 1) {
+    throw "The arrival route-check structure changed."
+}
+$arrival = $routeCheck.Replace($arrival, [System.Text.RegularExpressions.MatchEvaluator]{
+    param($match)
+    return $match.Groups[1].Value + '1,'
+}, 1)
+[System.IO.File]::WriteAllText($arrivalPath, $arrival, [System.Text.UTF8Encoding]::new($false))
 
 Push-Location $root
 try {

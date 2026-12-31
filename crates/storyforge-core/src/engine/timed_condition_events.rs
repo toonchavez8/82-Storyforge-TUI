@@ -233,3 +233,47 @@ fn spell_harmed_target(application: &SpellEffectApplication, target: CombatTarge
         _ => false,
     }
 }
+
+/// Reports player-caused positive HP loss to a target across combat and spells.
+///
+/// A raw damage event needs a player attack or an explicitly player-used
+/// damage action. This prevents environmental and opponent damage from being
+/// mistaken for the player's harm when replay checks the relationship event.
+pub(super) fn player_harmed_target(events: &[GameEvent], target: CombatTarget) -> bool {
+    events.iter().any(|event| match event {
+        GameEvent::CombatDamageApplied {
+            target: damaged,
+            amount,
+            ..
+        } => {
+            *damaged == target
+                && *amount > 0
+                && events.iter().any(|event| match event {
+                    GameEvent::CombatAttackResolved {
+                        attacker: crate::CombatActor::Player,
+                        target: Some(attacked),
+                        hit: true,
+                        ..
+                    } => *attacked == target,
+                    GameEvent::CombatActionDeclared {
+                        action:
+                            crate::CombatAction::UseSustainedSpell
+                            | crate::CombatAction::UseInteractable { .. },
+                    } => true,
+                    _ => false,
+                })
+        }
+        GameEvent::TargetedSpellCast(cast) => cast
+            .applications
+            .iter()
+            .any(|application| spell_harmed_target(application, target)),
+        GameEvent::CombatDelayedSpellCompleted { applications } => applications
+            .iter()
+            .any(|application| spell_harmed_target(application, target)),
+        GameEvent::CombatHostileSpellDeflected(deflection) => deflection
+            .applications
+            .iter()
+            .any(|application| spell_harmed_target(application, target)),
+        _ => false,
+    })
+}

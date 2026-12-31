@@ -431,6 +431,8 @@ use condition_actions::{
 };
 mod character_events;
 use character_events::{append_character_grant_events, append_harm_ended_condition_events};
+mod social_events;
+use social_events::append_social_harm_events;
 mod timed_condition_events;
 use timed_condition_events::append_timed_condition_end_events;
 pub(super) use timed_condition_events::trigger_was_observed;
@@ -994,6 +996,7 @@ mod tests {
     mod power_word_stun_tests;
     mod protection_reaction_tests;
     mod protego_totalum_tests;
+    mod social_charm_harm_tests;
     mod spell_save_advantage_tests;
     mod starting_money_tests;
     mod tactical_shift_tests;
@@ -22114,6 +22117,7 @@ mod tests {
             item_name: "Test tonic".to_owned(),
             additional_opponents: Vec::new(),
             opponent: None,
+            enemy_relationship_actor: None,
             enemy_held_objects: Vec::new(),
             initial_dropped_objects: Vec::new(),
             item_heal: 4,

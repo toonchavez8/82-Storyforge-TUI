@@ -120,7 +120,7 @@ pub(super) fn append_harm_ended_condition_events(
 
     // Companion strikes carry their HP snapshots instead of a separate damage
     // event, so derive this transition from the validated turn event.
-    let Some((turn_index, companion, damage)) =
+    if let Some((turn_index, companion, damage)) =
         events.iter().enumerate().find_map(|(index, event)| {
             let GameEvent::Companion(companion_event) = event else {
                 return None;
@@ -137,23 +137,22 @@ pub(super) fn append_harm_ended_condition_events(
                     )
                 })
         })
-    else {
-        return;
-    };
-    let target = CombatTarget::Enemy;
-    let previous_conditions = combat.conditions.clone();
-    let current_conditions =
-        conditions_after_companion_harm(&previous_conditions, ruleset, &combat.setup, target);
-    if current_conditions != previous_conditions {
-        events.insert(
-            turn_index + 1,
-            GameEvent::CombatConditionsEndedByCompanionDamage {
-                companion,
-                target,
-                damage,
-                previous_conditions,
-                current_conditions,
-            },
-        );
+    {
+        let target = CombatTarget::Enemy;
+        let previous_conditions = combat.conditions.clone();
+        let current_conditions =
+            conditions_after_companion_harm(&previous_conditions, ruleset, &combat.setup, target);
+        if current_conditions != previous_conditions {
+            events.insert(
+                turn_index + 1,
+                GameEvent::CombatConditionsEndedByCompanionDamage {
+                    companion,
+                    target,
+                    damage,
+                    previous_conditions,
+                    current_conditions,
+                },
+            );
+        }
     }
 }

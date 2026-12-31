@@ -10,6 +10,7 @@ use super::{
 mod campaign;
 mod crafting;
 mod magic;
+pub(in crate::engine) mod social_harm;
 mod spell_cast;
 mod transitions;
 pub use campaign::apply_events_with_campaign_rules;

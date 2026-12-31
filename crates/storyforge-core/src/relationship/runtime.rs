@@ -215,6 +215,31 @@ impl RelationshipRules {
             .max()
     }
 
+    /// Builds the saved transition that ends an active charm after positive damage.
+    #[must_use]
+    pub(crate) fn charm_ended_by_harm(
+        state: &GameState,
+        actor: &ContentId,
+        source: super::VeelaCharmHarmSource,
+    ) -> Option<RelationshipEvent> {
+        let previous_charms = state.relationships.actors.get(actor)?.veela_charms.clone();
+        let now = world_minute(state);
+        let mut current_charms = previous_charms.clone();
+        let mut ended_active_charm = false;
+        for charm in &mut current_charms {
+            if charm_active(charm, now) {
+                charm.ended_at_minute = Some(now);
+                ended_active_charm = true;
+            }
+        }
+        ended_active_charm.then(|| RelationshipEvent::VeelaCharmEndedByHarm {
+            actor: actor.clone(),
+            source,
+            previous_charms,
+            current_charms,
+        })
+    }
+
     pub(crate) fn visible_auras(
         &self,
         state: &GameState,
@@ -475,13 +500,22 @@ impl RelationshipRules {
                     });
                 entry.veela_charms.clone_from(current_charms);
             }
+            RelationshipEvent::VeelaCharmEndedByHarm {
+                actor,
+                current_charms,
+                ..
+            } => {
+                if let Some(entry) = state.relationships.actors.get_mut(actor) {
+                    entry.veela_charms.clone_from(current_charms);
+                }
+            }
         }
     }
 }
 
 impl RelationshipEvent {
-    pub(crate) fn command(&self) -> RelationshipCommand {
-        match self {
+    pub(crate) fn command(&self) -> Option<RelationshipCommand> {
+        Some(match self {
             Self::MilestoneReached { milestone, .. } => RelationshipCommand::ClaimMilestone {
                 milestone: milestone.clone(),
             },
@@ -508,7 +542,8 @@ impl RelationshipEvent {
             Self::VeelaCharmResolved { actor, .. } => RelationshipCommand::UseVeelaCharm {
                 actor: actor.clone(),
             },
-        }
+            Self::VeelaCharmEndedByHarm { .. } => return None,
+        })
     }
 }
 

@@ -12,6 +12,7 @@ pub(super) fn validate_setup(
     choice: &ChoiceDefinition,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    validate_duel_relationship_actor(campaign, scene, choice, diagnostics);
     if let Some(duel) = &choice.combat
         && !duel.has_valid_movement()
     {
@@ -110,6 +111,43 @@ pub(super) fn validate_setup(
             diagnostics,
         );
     }
+}
+
+fn validate_duel_relationship_actor(
+    campaign: &LoadedCampaign,
+    scene: &SceneDefinition,
+    choice: &ChoiceDefinition,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(actor) = choice
+        .combat
+        .as_ref()
+        .and_then(|duel| duel.enemy_relationship_actor.as_ref())
+    else {
+        return;
+    };
+    let is_authored_actor = campaign
+        .relationships
+        .actors
+        .iter()
+        .any(|definition| &definition.id == actor);
+    let is_veela_charm_target = campaign
+        .relationships
+        .veela_charm_targets
+        .iter()
+        .any(|target| &target.actor == actor);
+    if is_authored_actor && is_veela_charm_target {
+        return;
+    }
+    diagnostics.push(Diagnostic {
+        severity: Severity::Error,
+        code: "scene.invalid-duel-relationship-actor",
+        message: format!(
+            "choice `{}` in scene `{}` links its primary opponent to `{actor}`, which is not an authored Veela Charm actor",
+            choice.id, scene.id
+        ),
+        path: Some(campaign.root.join("relationships.ron")),
+    });
 }
 
 pub(super) fn validate_routes(

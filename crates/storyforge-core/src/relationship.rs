@@ -191,6 +191,15 @@ pub struct VeelaCharmRecord {
     pub ended_at_minute: Option<u64>,
 }
 
+/// Source of harm that ended an active social Veela Charm early.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VeelaCharmHarmSource {
+    /// A player action caused positive damage.
+    Player,
+    /// An active companion dealt positive damage.
+    Companion(ContentId),
+}
+
 /// Emotional context attached to a remembered action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MemoryEmotion {
@@ -439,6 +448,17 @@ pub enum RelationshipEvent {
         /// Charm history before the attempt.
         previous_charms: Vec<VeelaCharmRecord>,
         /// Charm history after the attempt.
+        current_charms: Vec<VeelaCharmRecord>,
+    },
+    /// Harm by the player or an active companion ended an ongoing social charm.
+    VeelaCharmEndedByHarm {
+        /// Campaign actor whose charm ended.
+        actor: ContentId,
+        /// Source of the positive damage that ended it.
+        source: VeelaCharmHarmSource,
+        /// Charm history before the harm.
+        previous_charms: Vec<VeelaCharmRecord>,
+        /// Charm history with active records ended at the current world minute.
         current_charms: Vec<VeelaCharmRecord>,
     },
 }

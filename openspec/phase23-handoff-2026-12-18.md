@@ -1809,9 +1809,7 @@ press `O`, Down, Enter; Iren showed Warm and 60 minutes remaining. After quit
 and relaunch, opening Relationships showed the same saved status. The source
 campaign and its attraction data were not changed.
 
-Early ending when the linked actor is harmed by the player or a companion,
-including a transition into a duel, remains open. The current duel opponent
-model has no campaign actor identity, so this slice does not claim that trigger.
+The linked-duel harm ending was completed in the next Phase 6 entry below.
 Only local W&W material was used; the user will provide the 2014 and 2024 D&D
 books later. Phase 6 / Guide 13 and the later guide sequence remain active.
 
@@ -1823,3 +1821,42 @@ Strict validation passes for Academy, standalone W&W, the 2014 and 2024 SRD
 rulesets, and the 2014 Wizard, 2024 Wizard, and 2024 Fighter campaign packs.
 Academy doctor reports `ok`. The isolated social Veela fixture also passed
 strict validation and a live terminal save/resume playthrough.
+
+## Phase 6 linked Veela Charm harm ending — 2026-12-31
+
+This closes the last open subtask in the social Veela Charm extension above
+and supersedes its earlier note that harm ending and actor-linked duels were
+unsupported. `DuelSetup.enemy_relationship_actor` optionally links the
+primary opponent to an authored campaign Veela Charm target. Content
+validation rejects both missing actors and existing actors that are not
+configured as Charm targets. The optional field defaults absent for old duel
+saves; save schema 13 remains unchanged.
+
+When the player or an active companion deals positive damage to that linked
+opponent, core emits a relationship event that ends active charm records at
+the current world minute. The shared damage-evidence check covers direct
+combat damage and nested targeted, delayed, or deflected spell applications.
+Replay checks the encounter link, source actor, positive damage evidence, and
+the full previous/current record snapshots before applying the change. Charm
+history remains available to show that the actor remembers being charmed.
+The event derivation lives in `engine/social_events.rs`; replay checks live in
+`engine/replay/social_harm.rs`.
+
+The focused core tests cover a player strike and replay, rejection of a forged
+timestamp, companion damage and replay, and nested spell damage. Content
+validation covers both an unknown actor ID and an authored actor that is not
+in the target profile.
+
+The isolated terminal route was prepared at
+`target/veela-charm-social-harm-playtest-final` by
+`scripts/prepare-veela-charm-social-playtest.ps1`. Its route DC is 1, and its
+copied practice ring links Iren as the primary opponent. At 80x24, `O`, Down,
+Enter applied Charm and showed Warm with 60 minutes remaining. Esc, Down,
+Enter, Enter entered the practice ring. Opening `p`, selecting Diffindo, then
+pressing `z` and Enter dealt spell damage; Iren then showed Neutral and
+`Remembers being charmed.` in Relationships. After quitting and relaunching,
+the duel and remembered status persisted. Only the disposable fixture was
+changed; the Academy source campaign remains unchanged.
+
+Only local W&W material was used. The user will provide the 2014 and 2024 D&D
+books later. Phase 6 / Guide 13 and the later guide sequence remain active.

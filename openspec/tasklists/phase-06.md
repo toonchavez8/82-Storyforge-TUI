@@ -1129,9 +1129,10 @@ Handoff context for moving this work to another account is recorded in
   within 30 feet; the target saves with Wisdom against 8 + proficiency bonus +
   Charisma modifier and rolls with Advantage when hostile. A failed save adds
   a 600-round Charmed condition that skips hostile responses and ends after
-  positive player damage. The one-use resource recovers on a long rest. Social
-  follow-up and the one-hour non-duel timer remain unsupported by the current
-  one-opponent model. Validation requires an atomic feature, its granted
+  positive player damage. The one-use resource recovers on a long rest. The
+  social record and actor-linked duel ending are covered in the completed
+  extension below; unrelated duel opponents remain unlinked. Validation
+  requires an atomic feature, its granted
   long-rest resource, and a condition with the required combat behavior.
   Serde defaults keep save schema 11. Academy `.131` saves migrate to `.132`
   only with exact predecessor fingerprints
@@ -1152,10 +1153,10 @@ Handoff context for moving this work to another account is recorded in
   the round advanced. After quit and resume, the condition remained at 599
   rounds and the spent Charm action was absent. Strict validation and doctor
   pass; schema 11 is unchanged.
-  Social follow-up and the non-duel one-hour timer remain unsupported. Phase 6
-  / Guide 13 remains active.
+  Phase 6 / Guide 13 remains active for the other open spell, combat, and
+  unsupported-source clauses.
 
-- [ ] Extend Veela Charm to present, campaign-authored actors outside a duel.
+- [x] Extend Veela Charm to present, campaign-authored actors outside a duel.
   - [x] Require explicit actor eligibility and a Wisdom-save modifier; derive
     hostility from the actor's current relationship attitude and preserve the
     source's hostile-save Advantage and once-per-long-rest use.
@@ -1163,25 +1164,34 @@ Handoff context for moving this work to another account is recorded in
     the actor treats the player as a friendly acquaintance; after it ends, the
     actor retains knowledge that the charm was used. Defaulted save fields keep
     existing saves readable.
-  - [ ] End a non-duel charm early when its linked actor is harmed by the player
-    or a companion, including a transition into a duel.
+  - [x] End an active social charm when the linked primary duel opponent loses
+    hit points to the player or a companion. Cover nested spell damage and
+    replay validation as well as the direct attack path.
   - [x] Add an interactive Relationships-screen option and a fresh isolated
     terminal route for the social use and expiry.
 
-The current slice adds campaign-authored eligibility plus a Wisdom modifier,
-uses the ruleset's Veela feature/resource/DC/condition, and stores a defaulted
-one-hour record against the shared world clock. Natural expiry restores the
-authored attitude while retaining the actor's knowledge. Save schema 13 stays
-unchanged. Early ending on harm remains open because duel opponents do not
-currently carry campaign actor identities.
+The social extension adds campaign-authored eligibility plus a Wisdom
+modifier, uses the ruleset's Veela feature/resource/DC/condition, and stores a
+defaulted one-hour record against the shared world clock. Natural expiry
+restores the authored attitude while retaining the actor's knowledge. A duel
+can set the optional `enemy_relationship_actor` to link its primary opponent
+to that actor; campaign validation requires the actor to exist and be an
+eligible Veela Charm target. Positive player damage, nested targeted or
+delayed spell damage, and companion Strike damage end every active charm record
+for that actor at the current world minute. Replay checks the duel link, source,
+positive-damage evidence, and complete before/after charm snapshots. The
+optional link defaults absent in old saves; save schema 13 stays unchanged.
 
 For a disposable terminal route, run
 `./scripts/prepare-veela-charm-social-playtest.ps1 -Destination target/veela-charm-social-playtest`,
 then `cargo run --locked -p storyforge-tui -- play --pack target/veela-charm-social-playtest`.
-At 80x24, press `O`, Down, and Enter. Iren should become Warm with 60 minutes
-remaining. Quit and relaunch the same pack, then open Relationships again to
-confirm the saved status. The fixture's explicit attraction profile and -20
-Wisdom modifier exist only in the disposable pack.
+At 80x24, press `O`, Down, and Enter to charm Iren. Press Esc, Down, Enter,
+then Enter to enter the practice ring. Press `p`, select Diffindo, `z`, and
+Enter to deal spell damage. Press `O`; Iren should be Neutral and show
+`Remembers being charmed.` Quit and relaunch the same copy, then open
+Relationships again to confirm the ended record persisted. The fixture's
+explicit target profile, -20 Wisdom modifier, linked duel opponent, and DC 1
+route check exist only in the disposable pack.
 
 - [ ] Model W&W potion brewing and add recipe data only where the source
   supplies it. Appendix A (PDF page 89) says brewing needs a potions laboratory,

@@ -9,6 +9,7 @@ use super::super::{
     wears_nonproficient_armor,
 };
 use super::apply_events_with_magic_rules_and_shop_locations;
+use super::social_harm::apply_veela_charm_harm;
 
 pub(in crate::engine) fn command_for_delayed_spell_check(
     cast: &TargetedSpellCast,
@@ -308,17 +309,49 @@ pub(in crate::engine) fn replay_command_batch(
     {
         return None;
     }
-    apply_events_with_magic_rules_and_shop_locations(
-        state,
-        if exact { &expected } else { actual },
-        runtime_rules.inventory,
-        runtime_rules.loot,
-        runtime_rules.ruleset,
-        runtime_rules.magic,
-        runtime_rules.shop_locations,
-        runtime_rules.quests,
-        &runtime_rules.social.regions,
-    );
+    let replay_events = if exact { &expected[..] } else { actual };
+    let harm_index = replay_events.iter().position(|event| {
+        matches!(
+            event,
+            GameEvent::Relationship(event)
+                if matches!(
+                    event.as_ref(),
+                    crate::RelationshipEvent::VeelaCharmEndedByHarm { .. }
+                )
+        )
+    });
+    let apply_combat_slice = |state: &mut GameState, slice: &[GameEvent]| {
+        if !slice.is_empty() {
+            apply_events_with_magic_rules_and_shop_locations(
+                state,
+                slice,
+                runtime_rules.inventory,
+                runtime_rules.loot,
+                runtime_rules.ruleset,
+                runtime_rules.magic,
+                runtime_rules.shop_locations,
+                runtime_rules.quests,
+                &runtime_rules.social.regions,
+            );
+        }
+    };
+    if let Some(harm_index) = harm_index {
+        let Some(GameEvent::Relationship(harm_event)) = replay_events.get(harm_index) else {
+            return None;
+        };
+        apply_combat_slice(state, &replay_events[..harm_index]);
+        if !apply_veela_charm_harm(
+            state,
+            &replay_events[..harm_index],
+            harm_event,
+            &runtime_rules.social.relationships,
+        ) {
+            return None;
+        }
+        apply_combat_slice(state, &replay_events[harm_index + 1..]);
+    } else {
+        apply_combat_slice(state, replay_events);
+    }
     Some(expected.len())
 }
 
