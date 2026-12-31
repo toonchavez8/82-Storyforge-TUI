@@ -5334,3 +5334,16 @@ core tests, 651 TUI tests, and all 108 terminal transcripts. Strict Academy
 and standalone W&W validation report zero diagnostics; Academy doctor reports
 `ok`. The existing quest tests pass, including exact-deadline and one-time
 reward cases.
+
+## Guide 23 ruleset validation split — 2026-12-31
+
+Moved ordered cross-catalog checks and travel-check modifier validation into
+`ruleset/validation.rs`. The parent keeps pack loading and re-exports the
+existing `validate_ruleset` call through a thin wrapper. Validation order and
+diagnostic contents are unchanged; no pack, runtime, or save data changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the full all-feature suite pass (2,084 passed, 11 ignored), including 381
+content tests, 921 core tests, 651 TUI tests, and all 108 terminal transcripts.
+Strict Academy and standalone W&W validation report zero diagnostics; Academy
+doctor reports `ok`.

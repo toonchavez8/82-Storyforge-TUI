@@ -134,7 +134,8 @@ where ownership is clear.
 | Core `engine/replay/campaign/world.rs` | Scene-authorized observation and tracking checks, living-world event validation, and direct aging, residence, and sunlight application |
 | Core `quest.rs` | Quest definitions, registries, and command/event models; deterministic state evaluation lives in `quest/evaluation.rs` |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
-| Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
+| Content `ruleset.rs` | Manifest and loaded-pack types, filesystem loading, and the stable public validation entrypoint |
+| Content `ruleset/validation.rs` | Ordered cross-catalog diagnostics; focused spell, effect, profile, condition, and character-catalog checks remain in named children |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
 | Content `validation.rs` | Campaign references, scene effects, quests, social and encounter validation |
 | Core `magic.rs` | Spell preparation, casting, metamagic and effect scaling |
@@ -830,3 +831,17 @@ strict all-target/all-feature Clippy, strict Academy and standalone W&W
 validation, and Academy doctor pass. Existing quest tests cover deadline,
 reward, and objective-order behavior; no manual terminal route was needed for
 this core-only structural split.
+
+## Ruleset validation split — 2026-12-31
+
+Moved the ordered cross-catalog validation pass and travel-check modifier
+validation into `ruleset/validation.rs`. `ruleset.rs` retains pack loading,
+manifest types, and the same public `validate_ruleset` entrypoint. Diagnostic
+codes, severity, and order are unchanged; no pack content or runtime rule
+changed.
+
+All 2,084 all-feature workspace tests pass with 11 ignored, including 381
+content tests and all 108 terminal transcripts. Formatting, locked workspace
+check, strict all-target/all-feature Clippy, strict Academy and standalone W&W
+validation, and Academy doctor pass. The OpenSpec review does not add or alter
+edition rules.

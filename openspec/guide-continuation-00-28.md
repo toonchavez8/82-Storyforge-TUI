@@ -1966,3 +1966,17 @@ all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
 651 TUI unit tests, and all 108 terminal transcripts. Strict Academy and W&W
 validation report zero warnings or errors; Academy doctor reports `ok`. Guide
 23 and the workspace-wide production-module review remain open.
+
+## Guide 23 ruleset validation split — 2026-12-31
+
+Moved the ordered cross-catalog validation pass and travel-check modifier
+validation into `ruleset/validation.rs`. `ruleset.rs` keeps pack loading,
+manifest types, and the existing public `validate_ruleset` path. Diagnostic
+codes, severity, and order remain unchanged. No pack content or runtime rule
+changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 381 content tests,
+921 core tests, 651 TUI tests, and all 108 terminal transcripts. Strict Academy
+and W&W validation report zero warnings or errors; Academy doctor reports
+`ok`. Guide 23 and the workspace-wide module review remain open.
