@@ -2037,3 +2037,16 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
 transcripts). Strict Academy and W&W validation report zero diagnostics;
 Academy doctor reports `ok`. Guide 23 remains open.
+
+## Guide 23 scene check modules — 2026-12-31
+
+Moved configured check modifiers and intimidation request planning into
+`scene_checks/modifiers.rs`, final exam handling into `exams.rs`, and authored
+active/passive, travel, stealth, and secret checks into `resolution.rs`. The
+parent preserves its engine-facing paths. No rules, event ordering, or saved
+data changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
+transcripts). Strict Academy and W&W validation report zero diagnostics;
+Academy doctor reports `ok`. Guide 23 remains open.

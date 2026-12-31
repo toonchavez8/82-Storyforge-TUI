@@ -5372,3 +5372,14 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 the all-feature workspace suite pass (2,084 passed, 11 ignored), including all
 108 terminal transcripts. Strict Academy and W&W validation report zero
 warnings or errors; Academy doctor reports `ok`.
+
+## Guide 23 scene check modules — 2026-12-31
+
+Moved check modifiers, exam handling, and authored ability check resolution
+into focused `scene_checks/` children. The parent keeps the engine-facing
+function paths; check and event behavior stay unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including all 108 terminal
+transcripts. Strict Academy and W&W validation report zero warnings or errors;
+Academy doctor reports `ok`.

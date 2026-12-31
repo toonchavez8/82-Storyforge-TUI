@@ -136,6 +136,8 @@ where ownership is clear.
 | Core `economy.rs` | Stable currency and shop API facade, shared transaction errors, and grouped economy tests |
 | Core `economy/money.rs` | Non-negative currency arithmetic and deterministic integer price modifiers |
 | Core `economy/shop.rs` | Revisioned product stock, quote validation, opening hours, and atomic buy/sell transactions |
+| Core `engine/scene_checks.rs` | Stable engine-facing facade for check modifiers, exam actions, and check resolution |
+| Core `engine/scene_checks/{modifiers,exams,resolution}.rs` | Configured check modifiers; exam actions; active/passive, travel, stealth, and secret check resolution |
 | Core `heroic_inspiration.rs` | Shared feature eligibility and reroll logic, scene-choice planning/replay, and the stable engine-facing facade |
 | Core `heroic_inspiration/{cipher,exam,investigation}.rs` | Domain-specific preview, reroll command planning, and event replay for each check family |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
@@ -878,3 +880,17 @@ The eight focused economy tests and all 2,084 all-feature workspace tests pass
 workspace check, strict all-target/all-feature Clippy, strict Academy and W&W
 validation, and Academy doctor pass. No manual terminal route was needed for
 this core-only structural split.
+
+## Scene check modules — 2026-12-31
+
+Moved configured ability/proficiency and feature modifiers into
+`scene_checks/modifiers.rs`, final exam handling into `exams.rs`, and authored
+check, travel, stealth, and secret resolution into `resolution.rs`. The parent
+retains the existing engine-facing function paths through re-exports. No check
+rules, event ordering, or serialized data changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
+transcripts). Strict Academy and W&W validation report zero warnings or errors;
+Academy doctor reports `ok`. No manual route was needed for this structural
+core split.

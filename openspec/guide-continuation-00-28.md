@@ -2006,3 +2006,15 @@ The full all-feature suite passes (2,084 passed, 11 ignored, including all 108
 terminal transcripts). Formatting, locked workspace check, strict all-target/
 all-feature Clippy, strict Academy and W&W validation, and Academy doctor pass.
 Guide 23 and the workspace-wide module review remain open.
+
+## Guide 23 scene check modules — 2026-12-31
+
+Moved check modifier logic, final exam handling, and authored check resolution
+into `scene_checks/{modifiers,exams,resolution}.rs`. The parent preserves the
+engine-facing function paths. No check rules, event ordering, or serialized
+data changed.
+
+The full all-feature suite passes (2,084 passed, 11 ignored, including all 108
+terminal transcripts). Formatting, locked workspace check, strict all-target/
+all-feature Clippy, strict Academy and W&W validation, and Academy doctor pass.
+Guide 23 and the workspace-wide production-module review remain open.
