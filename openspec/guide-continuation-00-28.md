@@ -136,6 +136,15 @@ Formatting, locked workspace check, strict Clippy, and all-feature tests pass
 Academy and W&W validation report zero diagnostics; Academy doctor reports
 `ok`.
 
+### Guide 23 campaign combat and rest replay split — 2026-12-31
+
+Moved delayed spells, reactions, short and long rests, combat actions, and
+targeted spell replay to `engine/replay/campaign/combat.rs`. Its focused
+handlers keep the original event order and stop on invalid batches. Formatting,
+locked workspace check, strict Clippy, and all-feature tests pass (2,084
+passed, 11 ignored), including all 108 terminal transcripts. Strict Academy
+and W&W validation report zero diagnostics; Academy doctor reports `ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

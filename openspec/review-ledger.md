@@ -5295,3 +5295,13 @@ count, and invalid events stop replay. Formatting, locked workspace check,
 strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
 921 core tests and all 108 terminal transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 campaign combat and rest replay split — 2026-12-31
+
+Moved delayed spell, reaction, short-rest, long-rest, combat-action, and
+targeted-cast event handling into `engine/replay/campaign/combat.rs`. Six
+focused handlers preserve the order and consumed batch lengths from the
+campaign dispatcher. Formatting, locked workspace check, strict Clippy, and
+the all-feature suite pass (2,084 passed, 11 ignored), including 921 core
+tests and all 108 terminal transcripts. Strict Academy and W&W validation
+report zero diagnostics; Academy doctor reports `ok`.

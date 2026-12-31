@@ -1961,3 +1961,14 @@ the all-feature suite pass (2,084 passed, 11 ignored), including 921 core
 tests, 651 TUI unit tests, and all 108 transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`. No gameplay,
 event serialization, or save schema changed.
+
+## Guide 23 campaign combat and rest replay split — 2026-12-31
+
+Moved delayed spell checks, reaction decisions, short and long-rest batches,
+combat actions, and targeted spell casts into
+`engine/replay/campaign/combat.rs`. The ordered handlers preserve consumed
+batch lengths and rejection behavior. Formatting, locked workspace check,
+strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
+921 core tests, 651 TUI unit tests, and all 108 transcripts. Strict Academy and
+W&W validation report zero diagnostics; Academy doctor reports `ok`. Event and
+save serialization are unchanged.

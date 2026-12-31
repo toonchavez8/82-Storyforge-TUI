@@ -127,8 +127,9 @@ where ownership is clear.
 | File | Responsibilities to separate |
 | --- | --- |
 | Core `engine.rs` | Shared state and module wiring; command dispatch, spell contexts, and public API are split into child modules |
-| Core `engine/replay/campaign.rs` | Ordered campaign-aware replay; Heroic Inspiration / Foresight and companion / social handlers live in `campaign/{inspiration,social}.rs`, while combat and rest families remain under review |
+| Core `engine/replay/campaign.rs` | Ordered campaign-aware replay; Inspiration / Foresight, social, and combat / rest handlers live in `campaign/{inspiration,social,combat}.rs`; item and passive-world groups remain under review |
 | Core `engine/replay/campaign/social.rs` | Companion conversations and turns, relationship interactions, companion goals, regional transitions, and faction replay |
+| Core `engine/replay/campaign/combat.rs` | Delayed spells, reactions, short and long rests, combat actions, and targeted spell batch replay |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
@@ -774,6 +775,21 @@ supplies the already validated runtime rules and catalogs. The dispatcher still
 checks event groups in their original order, and invalid batches still stop at
 their first event. No gameplay rule, `GameEvent` variant, serialized field, or
 save schema changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
+651 TUI unit tests, and all 108 terminal transcripts. Strict Academy and
+standalone W&W validation report zero diagnostics; Academy doctor reports
+`ok`. No manual terminal route was needed for this replay-only structural split.
+
+## Campaign combat and rest replay split — 2026-12-31
+
+Moved delayed spell checks, combat reactions, short-rest recovery and
+exchanges, long-rest preparation and exchanges, combat actions, and targeted
+spell batches into `engine/replay/campaign/combat.rs`. Its focused helpers run
+in the original order and preserve each event batch's consumed count and
+stop-on-invalid behavior. No command rule, `GameEvent` variant, serialized
+field, or save schema changed.
 
 Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
