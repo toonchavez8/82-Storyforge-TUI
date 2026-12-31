@@ -61,10 +61,11 @@ pub use setup::{
 };
 pub use state::{
     ActionSurgePhase, CombatCondition, CombatState, ConcentrationSave, HostileSpellCast,
-    HostileSpellDeflection, HostileSpellcastingSave, PendingAdditionalOpponentForesight,
-    PendingCleaveAttack, PendingCombatDamage, PendingConditionResistance, PendingDelayedSpell,
-    PendingEnemyAttack, PendingEnemySpell, PendingHazardResistance, PendingHostileDelayedSpell,
-    PendingProtectionAttack, SustainedCast, TemporaryExhaustionState,
+    HostileSpellDeflection, HostileSpellcastingSave, PendingAdditionalOpponentConditionForesight,
+    PendingAdditionalOpponentForesight, PendingCleaveAttack, PendingCombatDamage,
+    PendingConditionResistance, PendingDelayedSpell, PendingEnemyAttack, PendingEnemySpell,
+    PendingHazardResistance, PendingHostileDelayedSpell, PendingProtectionAttack, SustainedCast,
+    TemporaryExhaustionState,
 };
 
 #[cfg(test)]
@@ -311,6 +312,11 @@ mod tests {
         assert!(restored.dedication_upkeep_due);
         assert!(restored.pending_enemy_attack.is_none());
         assert!(restored.pending_additional_opponent_foresight.is_none());
+        assert!(
+            restored
+                .pending_additional_opponent_condition_foresight
+                .is_none()
+        );
         assert!(restored.pending_enemy_spell.is_none());
         assert!(restored.pending_condition_resistance.is_none());
         assert!(!restored.player_reaction_used);

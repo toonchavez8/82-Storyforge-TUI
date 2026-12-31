@@ -108,17 +108,8 @@ pub(super) fn decline_combat_reaction(
         return finish_hazard_reaction(state, ruleset_catalog, rng, event)
             .unwrap_or_else(rejected_command);
     }
-    if state
-        .combat
-        .as_ref()
-        .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
-    {
-        return super::resolve_pending_additional_opponent_attack_foresight(
-            state,
-            None,
-            ruleset_catalog,
-            rng,
-        );
+    if let Some(events) = decline_additional_opponent_foresight(state, ruleset_catalog, rng) {
+        return events;
     }
     if state
         .combat
@@ -193,6 +184,33 @@ pub(super) fn decline_combat_reaction(
         Ok(events) => events,
         Err(reason) => rejected_command(reason),
     }
+}
+
+fn decline_additional_opponent_foresight(
+    state: &GameState,
+    ruleset_catalog: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Option<Vec<GameEvent>> {
+    let combat = state.combat.as_ref()?;
+    if combat.pending_additional_opponent_foresight.is_some() {
+        return Some(super::resolve_pending_additional_opponent_attack_foresight(
+            state,
+            None,
+            ruleset_catalog,
+            rng,
+        ));
+    }
+    combat
+        .pending_additional_opponent_condition_foresight
+        .is_some()
+        .then(|| {
+            super::resolve_pending_additional_opponent_condition_foresight(
+                state,
+                None,
+                ruleset_catalog,
+                rng,
+            )
+        })
 }
 
 pub(super) fn use_protection_reaction(

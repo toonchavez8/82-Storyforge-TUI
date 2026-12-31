@@ -337,6 +337,12 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Replaces an added opponent's pending condition save with a stored d20.
+    UseAdditionalOpponentConditionSaveForesight {
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
 
@@ -779,6 +785,9 @@ impl GameCommand {
             Self::CombatActionWithOpponentForesight { .. } => "combat-opponent-foresight",
             Self::UseAdditionalOpponentAttackForesight { .. } => {
                 "additional-opponent-attack-foresight"
+            }
+            Self::UseAdditionalOpponentConditionSaveForesight { .. } => {
+                "additional-opponent-condition-foresight"
             }
             Self::DeclineCombatReaction
             | Self::UseProtectionReaction

@@ -323,6 +323,7 @@ mod additional_opponent_turns;
 use additional_opponent_turns::{
     append_additional_opponent_responses, append_pending_additional_opponent_attack_resolution,
     has_living_additional_opponents, resolve_pending_additional_opponent_attack_foresight,
+    resolve_pending_additional_opponent_condition_foresight,
 };
 mod hostile_spells;
 use condition_projection::append_condition_turn_start;
@@ -336,8 +337,8 @@ use hostile_spells::{
 };
 mod condition_projection;
 use condition_projection::{
-    append_condition_action_save, append_condition_saves_with_limit, append_condition_turn_end,
-    project_conditions_from_events,
+    append_condition_action_save, append_condition_end_damage, append_condition_saves_from_index,
+    append_condition_saves_with_limit, append_condition_turn_end, project_conditions_from_events,
 };
 mod delayed_spells;
 use delayed_spells::{

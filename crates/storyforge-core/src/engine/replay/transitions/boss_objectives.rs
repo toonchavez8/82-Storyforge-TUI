@@ -345,6 +345,13 @@ pub(super) fn apply(
                 state.advance_combat_reaction_sequence();
             }
         }
+        GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending } => {
+            if let Some(combat) = state.combat.as_mut() {
+                combat.pending_additional_opponent_condition_foresight = Some((**pending).clone());
+                state.advance_combat_reaction_sequence();
+            }
+        }
+        GameEvent::ForesightAdditionalOpponentConditionSaveChosen { .. } => {}
         GameEvent::CombatProtectionReactionOffered { pending } => {
             if let Some(combat) = state.combat.as_mut() {
                 combat.pending_protection_attack = Some((**pending).clone());
@@ -373,6 +380,7 @@ pub(super) fn apply(
                 combat.pending_enemy_attack = None;
                 combat.pending_protection_attack = None;
                 combat.pending_additional_opponent_foresight = None;
+                combat.pending_additional_opponent_condition_foresight = None;
                 combat.pending_enemy_spell = None;
                 combat.pending_condition_resistance = None;
             }

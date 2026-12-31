@@ -22,6 +22,8 @@ pub fn apply(state: &mut GameState, events: &[GameEvent], index: usize, ruleset:
     };
     let additional_opponent_attack =
         valid_additional_opponent_attack(state, events, index, *pool_index, roll, ruleset);
+    let additional_opponent_condition_save =
+        valid_additional_opponent_condition_save(state, events, index, *pool_index, roll, ruleset);
     let valid = foresight_pool_size(state, ruleset).is_some()
         && state.foresight_rolls.get(*pool_index) == Some(&die.value)
         && matches_roll(roll, &roll.request)
@@ -29,6 +31,7 @@ pub fn apply(state: &mut GameState, events: &[GameEvent], index: usize, ruleset:
             matches!(event, GameEvent::CombatActionDeclared { action }
                 if action.supports_foresight_attack() || action.supports_foresight_check() || action.supports_opponent_foresight())
                 || matches!(event, GameEvent::ForesightAdditionalOpponentAttackChosen { .. })
+                || matches!(event, GameEvent::ForesightAdditionalOpponentConditionSaveChosen { .. })
         })
         && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
             attacker: CombatActor::Player, total, ..
@@ -41,7 +44,8 @@ pub fn apply(state: &mut GameState, events: &[GameEvent], index: usize, ruleset:
             || matches!(events.get(index + 1), Some(GameEvent::CombatIntimidationResolved { .. })
                 if roll.request.label == "Combat intimidation")
             || valid_opponent_check(state, events, index, roll, ruleset)
-            || additional_opponent_attack)
+            || additional_opponent_attack
+            || additional_opponent_condition_save)
         && state
             .combat
             .as_ref()
@@ -52,6 +56,100 @@ pub fn apply(state: &mut GameState, events: &[GameEvent], index: usize, ruleset:
             combat.foresight_used_round = Some(combat.round);
         }
     }
+}
+
+fn valid_additional_opponent_condition_save(
+    state: &GameState,
+    events: &[GameEvent],
+    index: usize,
+    pool_index: usize,
+    roll: &DiceRoll,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    let Some(GameEvent::ForesightAdditionalOpponentConditionSaveChosen {
+        attacker,
+        roll_index,
+    }) = index.checked_sub(1).and_then(|prior| events.get(prior))
+    else {
+        return false;
+    };
+    let Some(combat) = state.combat.as_ref() else {
+        return false;
+    };
+    let Some(pending) = combat
+        .pending_additional_opponent_condition_foresight
+        .as_ref()
+        .filter(|pending| pending.attacker == *attacker)
+    else {
+        return false;
+    };
+    let Some(opponent) = combat
+        .setup
+        .additional_opponents
+        .iter()
+        .find(|opponent| opponent.id == *attacker)
+    else {
+        return false;
+    };
+    let Some(GameEvent::CombatConditionSaveResolved {
+        target,
+        condition,
+        roll: resolved,
+        dc,
+        timing,
+        penalty_condition,
+        penalty_roll,
+        success,
+    }) = events.get(index + 1)
+    else {
+        return false;
+    };
+    let condition_name = ruleset
+        .conditions
+        .iter()
+        .find(|condition| condition.id == pending.condition)
+        .map_or(pending.condition.as_str(), |condition| {
+            condition.title.as_str()
+        });
+    let ability_name = ruleset
+        .abilities
+        .iter()
+        .find(|ability| ability.id == pending.ability)
+        .map_or(pending.ability.as_str(), |ability| ability.title.as_str());
+    let timing_label = match pending.timing {
+        crate::ConditionSaveTiming::StartOfTurn => "at start of turn",
+        crate::ConditionSaveTiming::EndOfTurn => "at end of turn",
+        crate::ConditionSaveTiming::SpendAction => "by spending an action",
+    };
+    let expected = DiceRollRequest {
+        label: format!("{condition_name}: {ability_name} save {timing_label}"),
+        dice: vec![DiceGroup {
+            count: 1,
+            sides: 20,
+        }],
+        modifier: pending.modifier,
+        mode: crate::RollMode::Normal,
+        drop_lowest: 0,
+        drop_highest: 0,
+        d20_floor: None,
+    };
+    *roll_index == pool_index
+        && opponent.targeting.visible
+        && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::Blinded)
+        && !combat.area_blocks_sight_between(
+            CombatTarget::Player,
+            CombatTarget::AdditionalOpponent(*attacker),
+        )
+        && combat.foresight_used_round != Some(combat.round)
+        && matches_roll(roll, &expected)
+        && *target == CombatTarget::AdditionalOpponent(*attacker)
+        && *condition == pending.condition
+        && *dc == pending.dc
+        && *timing == pending.timing
+        && resolved.as_ref() == roll
+        && *penalty_condition == pending.penalty_condition
+        && penalty_roll.as_ref() == pending.penalty_roll.as_ref()
+        && *success == (!pending.auto_failed && roll.total >= i16::from(pending.dc))
 }
 
 fn valid_additional_opponent_attack(

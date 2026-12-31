@@ -111,6 +111,19 @@ pub(super) fn route(
             }
             events
         }
+        GameCommand::UseAdditionalOpponentConditionSaveForesight { roll_index } => {
+            let mut candidate_rng = rng.clone();
+            let events = super::super::resolve_pending_additional_opponent_condition_foresight(
+                state,
+                Some(*roll_index),
+                runtime_rules.ruleset,
+                &mut candidate_rng,
+            );
+            if !matches!(events.first(), Some(GameEvent::CommandRejected { .. })) {
+                *rng = candidate_rng;
+            }
+            events
+        }
         GameCommand::CastSpellAtTargetWithForesight { .. }
         | GameCommand::CastAdjustedSpellWithForesight { .. } => {
             let mut candidate_rng = rng.clone();

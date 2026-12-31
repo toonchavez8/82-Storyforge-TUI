@@ -236,6 +236,7 @@ pub(super) fn handle_command_inner(
         GameCommand::DeclineCombatReaction
             | GameCommand::UseProtectionReaction
             | GameCommand::UseAdditionalOpponentAttackForesight { .. }
+            | GameCommand::UseAdditionalOpponentConditionSaveForesight { .. }
             | GameCommand::UsePreparedCounter
             | GameCommand::ResistCombatCondition { .. }
     ) || matches!(
@@ -315,20 +316,21 @@ pub(super) fn handle_command_inner(
             "respond to the opponent's surrender before taking another action".to_owned(),
         );
     }
-    if state
-        .combat
-        .as_ref()
-        .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
-        && !matches!(
-            command,
-            GameCommand::UseAdditionalOpponentAttackForesight { .. }
-                | GameCommand::DeclineCombatReaction
-                | GameCommand::SelectNextChoice { .. }
-                | GameCommand::SelectPreviousChoice { .. }
-        )
-    {
+    if state.combat.as_ref().is_some_and(|combat| {
+        combat.pending_additional_opponent_foresight.is_some()
+            || combat
+                .pending_additional_opponent_condition_foresight
+                .is_some()
+    }) && !matches!(
+        command,
+        GameCommand::UseAdditionalOpponentAttackForesight { .. }
+            | GameCommand::UseAdditionalOpponentConditionSaveForesight { .. }
+            | GameCommand::DeclineCombatReaction
+            | GameCommand::SelectNextChoice { .. }
+            | GameCommand::SelectPreviousChoice { .. }
+    ) {
         return rejected_command(
-            "choose or decline Foresight before the added opponent attacks".to_owned(),
+            "choose or decline Foresight before the added opponent continues".to_owned(),
         );
     }
     if state
@@ -479,6 +481,7 @@ pub(super) fn handle_command_inner(
         | GameCommand::CombatActionWithForesight { .. }
         | GameCommand::CombatActionWithOpponentForesight { .. }
         | GameCommand::UseAdditionalOpponentAttackForesight { .. }
+        | GameCommand::UseAdditionalOpponentConditionSaveForesight { .. }
         | GameCommand::UseActionSurge { .. }
         | GameCommand::CastSpellAtTargetWithForesight { .. }
         | GameCommand::CastAdjustedSpellWithForesight { .. }

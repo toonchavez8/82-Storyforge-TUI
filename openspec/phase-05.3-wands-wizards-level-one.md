@@ -952,7 +952,8 @@ and reopen the same pack to check the saved encounter state.
 
 Additional-opponent attacks and other checks that resolve automatically need
 their own pre-roll prompt and validation. The basic-attack prompt is documented
-below; other active d20 checks and condition saves remain open.
+below. Start-of-turn, spend-action, and end-of-turn condition saves are now
+covered; movement-triggered saves and any other active d20 checks remain open.
 
 ## Pre-roll Foresight on an additional opponent's basic attack - 2026-12-31
 
@@ -969,7 +970,7 @@ target AC so save/resume resolves the same attack. Core replay checks the
 selected stored face and attack outcome. The prompt is serialized as an
 optional combat field; save schema 13 reads schemas 12 and 11. Content
 fingerprints do not change. Automatic checks other than this basic attack,
-including condition saves, remain open.
+including movement-triggered condition saves, remain open.
 
 Run the focused core and TUI checks:
 
@@ -993,6 +994,48 @@ The fixture resumes at the pre-roll prompt. Press `j` to focus Actions, then
 press `1` to spend the first stored d20, or Enter/Esc to roll normally. If the
 attack hits, Esc declines the ordinary post-roll reaction. Quit and launch the
 same pack again to verify the saved round and remaining Foresight pool.
+
+## Pre-roll Foresight on added-opponent condition saves - 2026-12-31
+
+Wands & Wizards page 23 lets a stored d20 replace a visible creature's save.
+When an added opponent reaches a save-ended condition at the start of its turn,
+while spending its action to recover, or at the end of its turn, the terminal
+pauses before the save. The player can use a stored result or let the opponent
+roll normally. A successful save removes the condition before the remaining
+response; a failed save keeps it. The opponent's stable ID, condition index,
+timing, ability, DC, modifier, and any already-rolled saving-throw penalty are
+saved so the response resumes without repeating movement or earlier saves.
+Foresight still applies only once per round and uses the existing visibility
+and blocked-sight checks.
+
+The pending choice is an optional combat field with a Serde default, so older
+saves deserialize with no pending save and save schema 13 stays current. No
+content fingerprints changed. Core tests cover all three save timings, normal
+fallback, invalid pool index, replay, and reusing an already-rolled penalty
+after the pause. A TUI test saves while the prompt is open, resumes, selects
+the stored result, and resumes again after the opponent's turn. The 80x24
+terminal route uses an isolated Academy copy.
+
+Run the focused checks:
+
+```powershell
+cargo test -p storyforge-core --lib foresight_additional_opponent_tests --locked
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked additional_opponent_condition_foresight_prompt_resumes_from_a_saved_turn
+```
+
+Prepare and play the isolated encounter:
+
+```powershell
+$playtest = Join-Path (Get-Location) "target/foresight-additional-opponent-condition-playtest"
+$env:STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_CONDITION_PLAYTEST_DESTINATION = $playtest
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_foresight_additional_opponent_condition_terminal_fixture -- --ignored --nocapture
+cargo run -p storyforge-tui -- play --pack $playtest
+```
+
+At 80x24, focus Actions with `j`, press `1` to use the stored 20, and verify
+the Unconscious condition clears. Quit and relaunch the same copy; the Foresight
+pool should retain only 3 and the duel should resume after the opponent's
+response. Movement-triggered condition saves remain a separate open step.
 
 ## Cipher Foresight - 2026-12-21
 

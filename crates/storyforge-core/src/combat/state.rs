@@ -87,6 +87,10 @@ pub struct CombatState {
     /// Visible added opponent's attack waiting for a pre-roll Foresight choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_additional_opponent_foresight: Option<PendingAdditionalOpponentForesight>,
+    /// Added opponent's condition save waiting for a pre-roll Foresight choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_additional_opponent_condition_foresight:
+        Option<PendingAdditionalOpponentConditionForesight>,
     /// Enemy attack waiting for the player to use the Protection Fighting Style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_protection_attack: Option<PendingProtectionAttack>,
@@ -207,6 +211,38 @@ pub struct PendingAdditionalOpponentForesight {
     pub attack_mode: crate::RollMode,
     /// Armor Class captured before the player chooses.
     pub target_ac: u8,
+}
+
+/// An added opponent's condition save paused before its d20 for Foresight.
+///
+/// The cursor and roll inputs let the response resume at the same condition
+/// without repeating earlier conditions or movement after loading a save.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingAdditionalOpponentConditionForesight {
+    /// Stable identity of the opponent whose response is paused.
+    pub attacker: crate::OpponentId,
+    /// Condition whose start, action, or end-of-turn save is pending.
+    pub condition: ContentId,
+    /// Position in the active condition list when the save was offered.
+    pub condition_index: usize,
+    /// Ability used by the saving throw.
+    pub ability: ContentId,
+    /// Saved DC used by the current condition save.
+    pub dc: u8,
+    /// Turn timing used to resume the response at the correct phase.
+    pub timing: crate::ConditionSaveTiming,
+    /// Save modifier after any recorded saving-throw penalty.
+    pub modifier: i16,
+    /// Advantage state captured before the choice.
+    pub mode: crate::RollMode,
+    /// Whether the target automatically fails this saving throw.
+    pub auto_failed: bool,
+    /// Penalty condition consumed by this save, if one applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_condition: Option<ContentId>,
+    /// Penalty roll already made before the prompt, if one applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_roll: Option<Box<crate::DiceRoll>>,
 }
 
 /// An enemy attack paused before rolling while the player considers Protection.
@@ -521,6 +557,7 @@ impl CombatState {
             observed_rounds: 0,
             pending_enemy_attack: None,
             pending_additional_opponent_foresight: None,
+            pending_additional_opponent_condition_foresight: None,
             pending_protection_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,

@@ -36,7 +36,11 @@ impl CombatState {
             Some(CombatReactionTrigger::ConditionApplied)
         } else if self.pending_protection_attack.is_some() {
             Some(CombatReactionTrigger::Protection)
-        } else if self.pending_additional_opponent_foresight.is_some() {
+        } else if self.pending_additional_opponent_foresight.is_some()
+            || self
+                .pending_additional_opponent_condition_foresight
+                .is_some()
+        {
             Some(CombatReactionTrigger::AdditionalOpponentPreRoll)
         } else if self.pending_enemy_attack.is_some() {
             Some(CombatReactionTrigger::HitByAttack)
@@ -69,7 +73,8 @@ pub(crate) fn reaction_accepts(trigger: CombatReactionTrigger, command: &GameCom
         GameCommand::UseProtectionReaction => {
             return trigger == CombatReactionTrigger::Protection;
         }
-        GameCommand::UseAdditionalOpponentAttackForesight { .. } => {
+        GameCommand::UseAdditionalOpponentAttackForesight { .. }
+        | GameCommand::UseAdditionalOpponentConditionSaveForesight { .. } => {
             return trigger == CombatReactionTrigger::AdditionalOpponentPreRoll;
         }
         GameCommand::UsePreparedCounter | GameCommand::DeflectHostileSpell { .. } => {

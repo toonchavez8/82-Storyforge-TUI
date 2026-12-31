@@ -73,13 +73,41 @@ pub(super) fn apply(
                 ability,
                 false,
             );
-            if validate_attack_roll(roll, modifier, mode).is_err()
+            let foresight_roll = event_index
+                .checked_sub(1)
+                .and_then(|index| events.get(index))
+                .is_some_and(|event| {
+                    matches!(event, GameEvent::ForesightCombatRollUsed { roll: used, .. } if used == roll)
+                });
+            let replay_mode = if foresight_roll {
+                crate::RollMode::Normal
+            } else {
+                mode
+            };
+            if (foresight_roll
+                && state
+                    .combat
+                    .as_ref()
+                    .is_none_or(|combat| combat.foresight_used_round != Some(combat.round)))
+                || validate_attack_roll(roll, modifier, replay_mode).is_err()
                 || ((!auto_failed && roll.total >= i16::from(*dc)) != *success)
             {
                 return ReplayStep::SkipCleanup;
             }
             if let Some(penalty_condition) = penalty_condition {
                 consume_saving_throw_penalty(state, *target, &penalty_condition);
+            }
+            if let Some(combat) = state.combat.as_mut()
+                && combat
+                    .pending_additional_opponent_condition_foresight
+                    .as_ref()
+                    .is_some_and(|pending| {
+                        *target == CombatTarget::AdditionalOpponent(pending.attacker)
+                            && pending.condition == *condition
+                            && pending.timing == *timing
+                    })
+            {
+                combat.pending_additional_opponent_condition_foresight = None;
             }
             if *success && let Some(combat) = state.combat.as_mut() {
                 combat

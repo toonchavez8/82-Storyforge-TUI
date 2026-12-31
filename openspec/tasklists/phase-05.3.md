@@ -794,9 +794,14 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   resume through the spellbook.
 - [x] Offer a pre-roll Foresight choice for a visible additional opponent's
   basic attack. Verify visibility, one use per round, replay, and save resume.
-- [ ] Offer the pre-roll choice for other active d20 rolls during an additional
-  opponent's response, including condition saves. Passive checks have no die to
-  replace.
+- [x] Offer the pre-roll choice for visible additional opponents' start-of-turn,
+  spend-action, and end-of-turn condition saves. Keep the save phase, target,
+  cursor, modifier, and penalty roll across a pause; verify stored and normal
+  rolls, replay, one-use-per-round, and save/resume.
+- [ ] Offer the pre-roll choice for movement-triggered condition saves during an
+  additional opponent's movement and resume the remaining movement effects.
+- [ ] Review and support any other active d20 rolls in added-opponent responses.
+  Passive checks have no die to replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional

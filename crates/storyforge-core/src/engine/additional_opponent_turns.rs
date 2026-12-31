@@ -15,11 +15,13 @@ use crate::{DuelOpponentDefinition, OpponentId};
 mod attack;
 mod movement;
 mod pending_attack;
+mod pending_condition_foresight;
 mod pending_foresight;
 
 use attack::append_opponent_attack;
 use movement::{move_opponent_toward_player, opponent_can_attack_player};
 pub(super) use pending_attack::append_pending_additional_opponent_attack_resolution;
+pub(super) use pending_condition_foresight::resolve_pending_additional_opponent_condition_foresight;
 pub(super) use pending_foresight::resolve_pending_additional_opponent_attack_foresight;
 
 pub(super) fn has_living_additional_opponents(events: &[GameEvent], combat: &CombatState) -> bool {
@@ -86,6 +88,9 @@ pub(super) fn append_additional_opponent_responses(
             rng,
         )?;
         events = next_events;
+        if has_pending_condition_foresight(&events) {
+            return Ok(events);
+        }
         turn_combat.conditions =
             project_conditions_from_events(&events, target, turn_combat.conditions);
         project_opponent_hit_points(&events, &mut turn_combat);
@@ -102,42 +107,18 @@ pub(super) fn append_additional_opponent_responses(
             return Ok(events);
         }
 
-        if event_batch_downed_target(&events, CombatTarget::Player) {
-            return Ok(append_combat_end(
-                events,
-                &turn_combat,
-                CombatOutcome::Defeat,
-                &projected_state,
-            ));
-        }
-        let (next_events, ended) = append_condition_turn_end(
-            events,
-            &projected_state,
-            &turn_combat,
-            CombatTarget::AdditionalOpponent(definition.id),
+        if finish_additional_opponent_turn(
+            &mut events,
+            &mut projected_state,
+            &mut turn_combat,
+            definition.id,
             ruleset,
             rng,
-        )?;
-        events = next_events;
-        if ended {
+        )? {
             return Ok(events);
         }
-        turn_combat.conditions = project_conditions_from_events(
-            &events,
-            CombatTarget::AdditionalOpponent(definition.id),
-            turn_combat.conditions,
-        );
-        project_opponent_hit_points(&events, &mut turn_combat);
         projected_combat = turn_combat;
         projected_state.combat = Some(projected_combat.clone());
-        if event_batch_downed_target(&events, CombatTarget::Player) {
-            return Ok(append_combat_end(
-                events,
-                &projected_combat,
-                CombatOutcome::Defeat,
-                &projected_state,
-            ));
-        }
     }
 
     Ok(append_round_advance(
@@ -147,7 +128,7 @@ pub(super) fn append_additional_opponent_responses(
     ))
 }
 
-fn append_additional_opponent_turn(
+pub(super) fn append_additional_opponent_turn(
     events: &mut Vec<GameEvent>,
     state: &mut GameState,
     combat: &mut CombatState,
@@ -181,7 +162,7 @@ fn append_additional_opponent_turn(
             rng,
         )?;
         *events = next_events;
-        return Ok(false);
+        return Ok(has_pending_condition_foresight(events));
     }
     if opponent_can_attack_player(combat, id)
         && append_opponent_attack(events, state, combat, definition, ruleset, rng)?
@@ -189,6 +170,51 @@ fn append_additional_opponent_turn(
         return Ok(true);
     }
     Ok(false)
+}
+
+pub(super) fn finish_additional_opponent_turn(
+    events: &mut Vec<GameEvent>,
+    state: &mut GameState,
+    combat: &mut CombatState,
+    id: OpponentId,
+    ruleset: &RulesetCatalog,
+    rng: &mut ChaCha8Rng,
+) -> Result<bool, String> {
+    if event_batch_downed_target(events, CombatTarget::Player) {
+        *events = append_combat_end(std::mem::take(events), combat, CombatOutcome::Defeat, state);
+        return Ok(true);
+    }
+    let (next_events, ended) = append_condition_turn_end(
+        std::mem::take(events),
+        state,
+        combat,
+        CombatTarget::AdditionalOpponent(id),
+        ruleset,
+        rng,
+    )?;
+    *events = next_events;
+    if has_pending_condition_foresight(events) || ended {
+        return Ok(true);
+    }
+    combat.conditions = project_conditions_from_events(
+        events,
+        CombatTarget::AdditionalOpponent(id),
+        combat.conditions.clone(),
+    );
+    project_opponent_hit_points(events, combat);
+    state.combat = Some(combat.clone());
+    if event_batch_downed_target(events, CombatTarget::Player) {
+        *events = append_combat_end(std::mem::take(events), combat, CombatOutcome::Defeat, state);
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn has_pending_condition_foresight(events: &[GameEvent]) -> bool {
+    matches!(
+        events.last(),
+        Some(GameEvent::CombatAdditionalOpponentConditionForesightOffered { .. })
+    )
 }
 
 fn project_opponent_hit_points(events: &[GameEvent], combat: &mut CombatState) {

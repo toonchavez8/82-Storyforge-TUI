@@ -1647,3 +1647,33 @@ standalone W&W, local D&D 2014/2024 SRD, and both Wizard campaigns pass strict
 validation with zero warnings or errors. Academy and the isolated playtest
 copy pass doctor with save schema 13. This work used local W&W only; the user
 will provide the 2014 and 2024 D&D books later.
+
+## Phase 5.3 Foresight before an added opponent's condition save — 2026-12-31
+
+The pre-roll choice now covers an added opponent's start-of-turn,
+spend-action, and end-of-turn condition saves. The saved prompt captures the
+opponent, condition index, timing, save ability and DC, modifier, roll mode,
+automatic failure, and any penalty roll already made. A stored result or a
+normal roll continues the same turn without replaying earlier movement or
+saves. Replay validates the choice and resulting save. The optional combat
+field defaults absent when older saves are loaded; save schema 13 and content
+fingerprints are unchanged.
+
+Core coverage verifies all three save timings, stored and normal rolls, the
+invalid index path, replay, condition removal, response continuation, and
+reuse of the already-rolled penalty after the pause. TUI coverage verifies
+the visible prompt, save/resume while the choice is pending, spending the
+stored 20, and save/resume after resolution. The isolated 80x24 route starts
+at this prompt; press `j` then `1` to clear Unconscious, quit and relaunch, and
+verify that only the stored 3 remains and the duel resumes in round 2. Set
+`STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_CONDITION_PLAYTEST_DESTINATION` to
+choose a fresh fixture path.
+
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and all-feature workspace tests pass (2,072 passed, 10 ignored; 912
+core unit, 391 content, 649 TUI, and 108 terminal transcript tests, plus the
+other workspace integration suites). Academy, W&W, local D&D 2014/2024 SRD,
+and both Wizard campaigns pass strict validation; Academy doctor reports
+`ok`. Only the local W&W guide was used for this slice. Movement-triggered
+condition saves and any other active automatic d20 rolls in added-opponent
+responses remain open; passive checks have no die to replace.

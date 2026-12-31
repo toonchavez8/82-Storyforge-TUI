@@ -26,6 +26,14 @@ impl App {
             self.confirm_additional_opponent_foresight(foresight);
             return;
         }
+        if self.engine.state().combat.as_ref().is_some_and(|combat| {
+            combat
+                .pending_additional_opponent_condition_foresight
+                .is_some()
+        }) {
+            self.confirm_additional_opponent_condition_foresight(foresight);
+            return;
+        }
         if self.confirm_pending_combat_reaction() {
             return;
         }

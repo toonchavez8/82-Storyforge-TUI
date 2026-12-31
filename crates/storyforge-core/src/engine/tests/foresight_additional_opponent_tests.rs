@@ -2,10 +2,10 @@
 
 use super::{assert_forged_foresight_spell_rejected, install_foresight_duel, level_up_fixture};
 use crate::{
-    CombatState, CombatTarget, ContentId, DiceGroup, DuelCreatureKind, DuelOpponent,
-    DuelOpponentAttack, DuelOpponentDefinition, GameCommand, GameEngine, GameEvent, GameState,
-    InventoryRules, LootRules, MagicRules, OpponentId, RollMode, RulesetCatalog, SpellEffect,
-    SpellEffectApplication, apply_events_with_magic_rules,
+    CombatCondition, CombatState, CombatTarget, ConditionDefinition, ContentId, DiceGroup,
+    DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameCommand,
+    GameEngine, GameEvent, GameState, InventoryRules, LootRules, MagicRules, OpponentId, RollMode,
+    RulesetCatalog, SpellEffect, SpellEffectApplication, apply_events_with_magic_rules,
 };
 
 #[test]
@@ -124,11 +124,14 @@ fn assert_additional_attack_foresight_used(
     state: &GameState,
     attackers: &[OpponentId],
 ) {
-    assert!(used.iter().any(|event| matches!(
-        event,
-        GameEvent::ForesightCombatRollUsed { index: 0, roll }
-            if roll.request.label == "Second training shade attack" && roll.dice[0].value == 20
-    )));
+    assert!(
+        used.iter().any(|event| matches!(
+            event,
+            GameEvent::ForesightCombatRollUsed { index: 0, roll }
+                if roll.request.label == "Second training shade attack" && roll.dice[0].value == 20
+        )),
+        "Foresight condition save did not resolve: {used:#?}"
+    );
     assert_eq!(state.foresight_rolls, [3]);
     assert!(state.combat.as_ref().is_some_and(|combat| {
         combat.foresight_used_round == Some(combat.round.saturating_sub(1))
@@ -227,6 +230,323 @@ fn hidden_additional_opponent_does_not_offer_attack_foresight() {
         GameEvent::CombatOpponentAttackResolved { attacker, .. }
             if *attacker == attackers[0]
     )));
+}
+
+#[test]
+fn foresight_pauses_an_added_opponents_action_condition_save_and_resumes() {
+    let (mut engine, ruleset, magic, attacker) = additional_opponent_condition_save_engine();
+    let before = engine.state().clone();
+    let offered = engine.dispatch(GameCommand::CombatAction {
+        action: crate::CombatAction::EndTurn,
+    });
+    let paused = engine.state().clone();
+    assert!(
+        offered.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending }
+                if pending.attacker == attacker
+                    && pending.condition == ContentId::new("test.condition.immobilized").unwrap()
+                    && pending.timing == crate::ConditionSaveTiming::SpendAction
+                    && pending.penalty_condition.as_ref().is_some_and(|condition| {
+                        condition.as_str() == "test.condition.immobilized"
+                    })
+                    && pending.penalty_roll.is_some()
+        )),
+        "condition-save prompt was not offered: {offered:#?}"
+    );
+    assert!(!offered.iter().any(|event| matches!(
+        event,
+        GameEvent::DiceRolled { roll }
+            if roll.request.label == "Immobilized: core.ability.wisdom save by spending an action"
+    )));
+    assert!(paused.combat.as_ref().is_some_and(|combat| {
+        combat
+            .pending_additional_opponent_condition_foresight
+            .as_ref()
+            .is_some_and(|pending| pending.attacker == attacker)
+    }));
+
+    let invalid = engine.dispatch(GameCommand::UseAdditionalOpponentConditionSaveForesight {
+        roll_index: usize::MAX,
+    });
+    assert!(matches!(
+        invalid.as_slice(),
+        [GameEvent::CommandRejected { .. }]
+    ));
+    assert_eq!(engine.state().combat, paused.combat);
+    assert_eq!(engine.state().foresight_rolls, paused.foresight_rolls);
+    assert_eq!(engine.state().rng_counter, paused.rng_counter);
+
+    let used =
+        engine.dispatch(GameCommand::UseAdditionalOpponentConditionSaveForesight { roll_index: 0 });
+    let pending_penalty_roll = paused
+        .combat
+        .as_ref()
+        .and_then(|combat| {
+            combat
+                .pending_additional_opponent_condition_foresight
+                .as_ref()
+        })
+        .and_then(|pending| pending.penalty_roll.clone())
+        .expect("the pending save should retain its rolled penalty");
+    assert!(
+        used.iter().any(|event| matches!(
+            event,
+            GameEvent::ForesightCombatRollUsed { index: 0, roll }
+            if roll.request.label == "Immobilized: core.ability.wisdom save by spending an action"
+                    && roll.dice[0].value == 20
+        )),
+        "Foresight condition save did not resolve: {used:#?}"
+    );
+    assert!(used.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatConditionSaveResolved {
+            target: CombatTarget::AdditionalOpponent(target),
+            penalty_roll: Some(penalty_roll),
+            ..
+        } if *target == attacker && penalty_roll.as_ref() == pending_penalty_roll.as_ref()
+    )));
+    assert!(used.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatConditionSaveResolved {
+            target: CombatTarget::AdditionalOpponent(target),
+            condition,
+            success: true,
+            ..
+        } if *target == attacker && condition.as_str() == "test.condition.immobilized"
+    )));
+    assert_eq!(engine.state().foresight_rolls, [3]);
+    assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+        combat
+            .pending_additional_opponent_condition_foresight
+            .is_none()
+            && combat.foresight_used_round == Some(combat.round.saturating_sub(1))
+            && !combat.conditions.iter().any(|condition| {
+                condition.target == CombatTarget::AdditionalOpponent(attacker)
+                    && condition.condition.as_str() == "test.condition.immobilized"
+            })
+    }));
+
+    assert_condition_save_events_replay(
+        &before,
+        &offered,
+        Some(&paused),
+        &used,
+        engine.state(),
+        &ruleset,
+        &magic,
+    );
+}
+
+#[test]
+fn foresight_pauses_added_opponent_start_and_end_condition_saves() {
+    for timing in [
+        crate::ConditionSaveTiming::StartOfTurn,
+        crate::ConditionSaveTiming::EndOfTurn,
+    ] {
+        let (mut engine, ruleset, magic, attacker) =
+            additional_opponent_condition_save_engine_with_timing(timing);
+        let before = engine.state().clone();
+        let offered = engine.dispatch(GameCommand::CombatAction {
+            action: crate::CombatAction::EndTurn,
+        });
+        assert!(offered.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAdditionalOpponentConditionForesightOffered { pending }
+                if pending.attacker == attacker && pending.timing == timing
+        )));
+        assert!(
+            !offered
+                .iter()
+                .any(|event| matches!(event, GameEvent::CombatConditionSaveResolved { .. }))
+        );
+        let paused = engine.state().clone();
+
+        let used = engine
+            .dispatch(GameCommand::UseAdditionalOpponentConditionSaveForesight { roll_index: 0 });
+        assert!(used.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatConditionSaveResolved {
+                target: CombatTarget::AdditionalOpponent(target),
+                timing: resolved_timing,
+                success: true,
+                ..
+            } if *target == attacker && *resolved_timing == timing
+        )));
+        assert_eq!(engine.state().foresight_rolls, [3]);
+        assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+            combat
+                .pending_additional_opponent_condition_foresight
+                .is_none()
+                && combat.foresight_used_round == Some(combat.round.saturating_sub(1))
+                && !combat.conditions.iter().any(|condition| {
+                    condition.target == CombatTarget::AdditionalOpponent(attacker)
+                        && condition.condition.as_str() == "test.condition.immobilized"
+                })
+        }));
+
+        assert_condition_save_events_replay(
+            &before,
+            &offered,
+            Some(&paused),
+            &used,
+            engine.state(),
+            &ruleset,
+            &magic,
+        );
+    }
+}
+
+fn assert_condition_save_events_replay(
+    initial: &GameState,
+    offered: &[GameEvent],
+    paused: Option<&GameState>,
+    resolved: &[GameEvent],
+    expected: &GameState,
+    ruleset: &RulesetCatalog,
+    magic: &MagicRules,
+) {
+    let mut replay = initial.clone();
+    apply_events_with_magic_rules(
+        &mut replay,
+        offered,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        ruleset,
+        magic,
+    );
+    if let Some(paused) = paused {
+        assert_eq!(replay.combat, paused.combat);
+    }
+    apply_events_with_magic_rules(
+        &mut replay,
+        resolved,
+        &InventoryRules::default(),
+        &LootRules::default(),
+        ruleset,
+        magic,
+    );
+    assert_eq!(replay.combat, expected.combat);
+    assert_eq!(replay.foresight_rolls, expected.foresight_rolls);
+    assert_eq!(replay.rng_counter, expected.rng_counter);
+}
+
+#[test]
+fn declining_added_opponent_condition_foresight_keeps_the_pool() {
+    let (mut engine, _, _, _) = additional_opponent_condition_save_engine();
+    let offered = engine.dispatch(GameCommand::CombatAction {
+        action: crate::CombatAction::EndTurn,
+    });
+    assert!(offered.iter().any(|event| matches!(
+        event,
+        GameEvent::CombatAdditionalOpponentConditionForesightOffered { .. }
+    )));
+
+    let declined = engine.dispatch(GameCommand::DeclineCombatReaction);
+    assert!(
+        declined
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatReactionDeclined))
+    );
+    assert!(
+        declined
+            .iter()
+            .any(|event| matches!(event, GameEvent::CombatConditionSaveResolved { .. }))
+    );
+    assert!(
+        !declined
+            .iter()
+            .any(|event| matches!(event, GameEvent::ForesightCombatRollUsed { .. }))
+    );
+    assert_eq!(engine.state().foresight_rolls, [20, 3]);
+    assert!(engine.state().combat.as_ref().is_some_and(|combat| {
+        combat
+            .pending_additional_opponent_condition_foresight
+            .is_none()
+    }));
+}
+
+fn additional_opponent_condition_save_engine()
+-> (GameEngine, RulesetCatalog, MagicRules, OpponentId) {
+    additional_opponent_condition_save_engine_with_timing(crate::ConditionSaveTiming::SpendAction)
+}
+
+fn additional_opponent_condition_save_engine_with_timing(
+    timing: crate::ConditionSaveTiming,
+) -> (GameEngine, RulesetCatalog, MagicRules, OpponentId) {
+    let (mut state, mut ruleset, _) = level_up_fixture().expect("fixture should be valid");
+    install_foresight_duel(&mut state, &mut ruleset).expect("the player should know Foresight");
+    let attacker = OpponentId(73);
+    let condition = ContentId::new("test.condition.immobilized").expect("valid condition ID");
+    let ability = ContentId::new("core.ability.wisdom").expect("valid ability ID");
+    ruleset.conditions.push(ConditionDefinition {
+        id: condition.clone(),
+        title: "Immobilized".to_owned(),
+        description: "A test condition that uses its action to attempt an ending save.".to_owned(),
+        prevents_actions: true,
+        prevents_hostile_actions: false,
+        ends_when_harmed_by_player: false,
+        attack_rolls_against: None,
+        attack_rolls_by: None,
+        auto_fail_saves: Vec::new(),
+        disadvantage_on_saves: Vec::new(),
+        saving_throw_damage_adjustment: None,
+        tags: vec![crate::ConditionTag::SavingThrowPenaltyDie { sides: 4 }],
+        saving_throw_advantage_against: Vec::new(),
+        sustained_action: None,
+        action_escape_ability: None,
+        movement_restriction: None,
+        armor_class_modifier: None,
+        saving_throw_modifiers: std::collections::BTreeMap::new(),
+        movement_trigger: None,
+        stabilization_check: None,
+    });
+    let mut setup = state
+        .combat
+        .as_ref()
+        .expect("the fixture should have a duel")
+        .setup
+        .clone();
+    setup
+        .additional_opponents
+        .push(additional_attack_definition(
+            attacker,
+            "Second training shade",
+            true,
+        ));
+    if let Some(opponent) = setup.additional_opponents.last_mut() {
+        opponent.saving_throw_modifiers.insert(ability.clone(), 0);
+    }
+    state.combat = Some(CombatState::from_setup(setup));
+    let combat = state
+        .combat
+        .as_mut()
+        .expect("the fixture should have a duel");
+    combat.bonus_action_used = true;
+    combat.conditions.push(CombatCondition {
+        appearance_description: None,
+        target: CombatTarget::AdditionalOpponent(attacker),
+        condition,
+        source_spell: None,
+        source_spell_level: None,
+        concentration_slot_level: None,
+        rounds_remaining: 3,
+        ends_on_save: Some(ability),
+        save_timing: timing,
+        save_dc: Some(10),
+        pending_damage: None,
+        sustained_cast: None,
+    });
+    let magic = MagicRules::default();
+    let engine = GameEngine::new_with_magic_rules(
+        state,
+        42,
+        InventoryRules::default(),
+        ruleset.clone(),
+        LootRules::default(),
+        magic.clone(),
+    );
+    (engine, ruleset, magic, attacker)
 }
 
 /// Builds a visible additional opponent and a spell with a targeted save.

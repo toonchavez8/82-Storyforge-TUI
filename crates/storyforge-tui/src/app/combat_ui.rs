@@ -33,6 +33,33 @@ impl App {
         }
     }
 
+    /// Applies the player's pre-roll choice for an added opponent's condition save.
+    pub(in crate::app) fn confirm_additional_opponent_condition_foresight(
+        &mut self,
+        roll_index: Option<usize>,
+    ) {
+        let command = roll_index.map_or(GameCommand::DeclineCombatReaction, |roll_index| {
+            GameCommand::UseAdditionalOpponentConditionSaveForesight { roll_index }
+        });
+        let events = self.dispatch_combat_reaction(command);
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        self.creation_message = Some(if roll_index.is_some() {
+            "Foresight replaced the added opponent's condition save.".to_owned()
+        } else {
+            "The added opponent rolls its condition save normally.".to_owned()
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message = Some(format!(
+                "The response resolved, but the save failed: {error}"
+            ));
+        }
+    }
+
     /// Lists stable-ID targets for the selected combat action, in authored order.
     pub(crate) fn selected_combat_action_targets(&self) -> Vec<CombatTarget> {
         let actions = self.combat_actions();

@@ -29,6 +29,50 @@ pub(in crate::ui) fn render_pending_additional_opponent_foresight(
     lines.join("\n")
 }
 
+pub(in crate::ui) fn render_pending_additional_opponent_condition_foresight(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingAdditionalOpponentConditionForesight,
+    mut lines: Vec<String>,
+) -> String {
+    let opponent = combat
+        .setup
+        .additional_opponents
+        .iter()
+        .find(|opponent| opponent.id == pending.attacker)
+        .map_or_else(
+            || format!("opponent {}", pending.attacker.0),
+            |opponent| opponent.name.clone(),
+        );
+    let condition = app
+        .campaign
+        .as_ref()
+        .map(|campaign| &campaign.ruleset.catalog)
+        .into_iter()
+        .flat_map(|ruleset| ruleset.conditions.iter())
+        .find(|condition| condition.id == pending.condition)
+        .map_or(pending.condition.as_str(), |condition| {
+            condition.title.as_str()
+        });
+    let ability = app
+        .campaign
+        .as_ref()
+        .map(|campaign| &campaign.ruleset.catalog)
+        .into_iter()
+        .flat_map(|ruleset| ruleset.abilities.iter())
+        .find(|ability| ability.id == pending.ability)
+        .map_or(pending.ability.as_str(), |ability| ability.title.as_str());
+    lines.extend([
+        format!("FORESIGHT: {opponent} is making a {condition} save."),
+        format!("{ability} vs DC {}.", pending.dc),
+        "[1-3] Use stored d20  [Enter/Esc] Roll normally".to_owned(),
+    ]);
+    for (index, value) in app.engine.state().foresight_rolls.iter().enumerate() {
+        lines.push(format!("Foresight {} = {value}", index + 1));
+    }
+    lines.join("\n")
+}
+
 /// Keeps the terminal prompt and transcript choices aligned for Protection.
 pub(in crate::ui) fn protection_reaction_choices(
     combat: &storyforge_core::CombatState,
