@@ -5162,3 +5162,28 @@ all-target/all-feature Clippy, and `cargo test --workspace --all-features
 --locked` pass. Academy and the isolated fixture pass strict validation,
 standalone W&W passes strict ruleset validation, and doctor reports `ok` for
 the prepared fixture.
+
+## Phase 6 social Veela Charm harm ending — 2026-12-31
+
+`DuelSetup` can optionally link its primary opponent to a campaign-authored
+Veela Charm target. Content validation rejects missing actors and actors that
+are not eligible targets. Positive damage from the player or an active
+companion ends the linked actor's active charm at the current world minute;
+the evidence path includes direct combat damage and nested targeted, delayed,
+or deflected spell damage. Replay validates the duel link, source, damage
+evidence, and complete before/after charm records. The optional saved link
+defaults absent for older duels, so save schema 13 is unchanged.
+
+Focused core tests cover player damage, companion Strike damage, nested spell
+damage, replay, and a forged timestamp. Content tests cover an unknown actor
+and an existing but ineligible actor. At 80x24, the isolated route charmed
+Iren from Relationships, entered the linked practice ring, and hit the Rain
+Wraith with Diffindo. Iren then showed Neutral and `Remembers being charmed.`
+After quit and relaunch, the duel and remembered status persisted. The route
+uses `scripts/prepare-veela-charm-social-playtest.ps1` and changes only its
+disposable copy.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy,
+all-feature workspace tests, strict Academy and W&W validation, local SRD and
+Wizard campaign validation, and Academy doctor pass. Only local W&W content
+was used; the user will provide the 2014 and 2024 D&D books later.

@@ -1267,7 +1267,8 @@ route check exist only in the disposable pack.
   positions, and the spellbook can select an empty 5-foot center between the
   player and the primary opponent. Vertical positions and unattended-object
   effects remain unsupported. Other spells still need their own actor, area,
-  and object behavior modeled. Conjunctivia's
+  and object behavior modeled. Conjunctivia's ranged attack, necrotic damage,
+  blindness condition, repeat Constitution save, and upcast damage are
   implemented. Typed resistance applies to spell damage targeting either
   combatant in one-opponent duels and to optional typed opponent basic attacks
   targeting the player. Active conditions can grant the same typed resistance
