@@ -1210,9 +1210,11 @@ Handoff context for moving this work to another account is recorded in
   Strength or Dexterity save and halves it on a failure; core resolution and
   replay both validate immediate and save-attached delayed damage outcomes.
   Confringo and Expulso's duel-local radii and shared damage rolls now resolve;
-  the spellbook can select an empty 5-foot center between the player and the
-  modeled opponent. Additional creatures remain open. Conjunctivia's
-  source-specific magical-resistance vulnerability is
+  area membership includes authored additional opponents with duel-axis
+  positions, and the spellbook can select an empty 5-foot center between the
+  player and the primary opponent. Vertical positions and unattended-object
+  effects remain unsupported. Other spells still need their own actor, area,
+  and object behavior modeled. Conjunctivia's
   implemented. Typed resistance applies to spell damage targeting either
   combatant in one-opponent duels and to optional typed opponent basic attacks
   targeting the player. Active conditions can grant the same typed resistance
@@ -1226,9 +1228,10 @@ Handoff context for moving this work to another account is recorded in
   explicit approximation of the source's 5-foot-cube growth. Diffindo's
   Incarcerous counterspell clause and Infirma Cerebra's typed one-save penalty
   are implemented in both packs. The umbrella remains open for the remaining
-  spell effects, additional creatures, object targets, area centers outside the
-  single-opponent duel, general line-of-sight geometry beyond visible-target
-  eligibility, and shield direction. W&W PDF page 15 grants Ritual Casting to
+  spell effects, additional-actor behavior for other spells, object targets,
+  area geometry beyond the one-dimensional duel axis, general line-of-sight
+  geometry beyond visible-target eligibility, and shield direction. W&W PDF
+  page 15 grants Ritual Casting to
   Intellect: a known, ritual-tagged spell takes one extra minute, spends no
   slot, and cannot be upcast. Novum Spirare is tagged as a ritual on page 81.
   Both catalogs grant the feature only to Intellect. Superseded by the
