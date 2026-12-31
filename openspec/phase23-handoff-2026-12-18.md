@@ -2024,3 +2024,16 @@ Eight focused economy tests and the full all-feature workspace suite pass
 (2,084 passed, 11 ignored; all 108 transcripts pass). Formatting, locked
 workspace check, strict Clippy, strict Academy/W&W validation, and Academy
 doctor pass. Guide 23 remains open.
+
+## Guide 23 Heroic Inspiration module split — 2026-12-31
+
+Moved cipher, exam, and investigation check preview, reroll planning, and
+replay into named children of `heroic_inspiration.rs`. Shared resource
+eligibility, die reroll behavior, scene-choice handling, and the existing
+engine-facing paths remain in the parent. Event order, replay checks, and
+serialized data are unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
+transcripts). Strict Academy and W&W validation report zero diagnostics;
+Academy doctor reports `ok`. Guide 23 remains open.

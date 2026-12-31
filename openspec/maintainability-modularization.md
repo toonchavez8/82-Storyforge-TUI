@@ -136,6 +136,8 @@ where ownership is clear.
 | Core `economy.rs` | Stable currency and shop API facade, shared transaction errors, and grouped economy tests |
 | Core `economy/money.rs` | Non-negative currency arithmetic and deterministic integer price modifiers |
 | Core `economy/shop.rs` | Revisioned product stock, quote validation, opening hours, and atomic buy/sell transactions |
+| Core `heroic_inspiration.rs` | Shared feature eligibility and reroll logic, scene-choice planning/replay, and the stable engine-facing facade |
+| Core `heroic_inspiration/{cipher,exam,investigation}.rs` | Domain-specific preview, reroll command planning, and event replay for each check family |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loaded-pack types, filesystem loading, and the stable public validation entrypoint |
 | Content `ruleset/validation.rs` | Ordered cross-catalog diagnostics; focused spell, effect, profile, condition, and character-catalog checks remain in named children |
@@ -834,6 +836,20 @@ strict all-target/all-feature Clippy, strict Academy and standalone W&W
 validation, and Academy doctor pass. Existing quest tests cover deadline,
 reward, and objective-order behavior; no manual terminal route was needed for
 this core-only structural split.
+
+## Heroic Inspiration module split — 2026-12-31
+
+Moved cipher, exam, and investigation preview, command planning, and replay
+handlers into named children under `heroic_inspiration/`. The parent retains
+shared feature eligibility and resource checks, die reroll behavior, scene
+choice planning/replay, existing `heroic_inspiration::*` entrypoints, and the
+grouped tests. Invalid batch handling and event order are unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including all 108 terminal
+transcripts. Strict Academy and W&W validation report zero warnings or errors;
+Academy doctor reports `ok`. No manual terminal route was needed for this
+core-only structural split.
 
 ## Ruleset validation split — 2026-12-31
 

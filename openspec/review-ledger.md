@@ -5360,3 +5360,15 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored), including eight focused
 economy tests and all 108 terminal transcripts. Strict Academy and W&W
 validation report zero warnings or errors; Academy doctor reports `ok`.
+
+## Guide 23 Heroic Inspiration module split — 2026-12-31
+
+Moved the cipher, exam, and investigation preview, planning, and replay
+handlers into focused `heroic_inspiration/` children. The parent keeps shared
+resource eligibility and reroll helpers, scene-choice handling, and the
+existing engine-facing paths. No event order or serialized shape changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the all-feature workspace suite pass (2,084 passed, 11 ignored), including all
+108 terminal transcripts. Strict Academy and W&W validation report zero
+warnings or errors; Academy doctor reports `ok`.
