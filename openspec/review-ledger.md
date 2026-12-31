@@ -1,5 +1,16 @@
 # Review ledger
 
+## Item command protocol module — 2026-12-31
+
+Moved `ItemCommand` and `ItemEvent` into
+`storyforge-core/src/item_command/protocol.rs`; handler and replay logic remain
+in `item_command.rs`. Both existing re-export paths and the serialized event
+shape are preserved, with no save schema change. Twelve focused item-command
+tests pass, including event serialization round trip. Formatting, locked
+workspace check, strict Clippy, and the all-feature suite pass, including all
+108 terminal transcripts. Strict Academy and W&W validation are clean, and
+Academy doctor reports `ok`.
+
 ## Relationship runtime module — 2026-12-31
 
 Moved relationship catalog validation, command planning, state application,

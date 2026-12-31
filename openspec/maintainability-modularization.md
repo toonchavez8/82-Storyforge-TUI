@@ -61,6 +61,9 @@ documentation.
 - [x] Move crafting requests, replay events, and typed errors into
   `storyforge-core/src/crafting/protocol.rs` while preserving serialized
   event shapes and the established crate-level API.
+- [x] Move item requests and replay events into
+  `storyforge-core/src/item_command/protocol.rs` while preserving their
+  serialized event shapes and established module and crate APIs.
 - [x] Move relationship rule construction, command planning, and state
   application into `storyforge-core/src/relationship/runtime.rs` while keeping
   saved state and protocol types at their existing paths.
@@ -631,3 +634,17 @@ The 9 focused relationship tests pass. Formatting, locked workspace check,
 strict Clippy, and the all-feature workspace suite pass (2,076 passed, 11
 ignored, including all 108 terminal transcripts). Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Item command protocol module — 2026-12-31
+
+Moved `ItemCommand` and `ItemEvent` into
+`storyforge-core/src/item_command/protocol.rs`. The parent retains validation,
+event application, and grouped command tests, and re-exports both types at the
+same module and crate paths. The serialized variants and fields are unchanged;
+no save schema or runtime behavior changed.
+
+All 12 focused item-command tests pass, including the existing event
+serialization round trip. `cargo fmt --all --check`, locked workspace check,
+strict all-target/all-feature Clippy, and the all-feature workspace suite pass,
+including all 108 terminal transcripts. Strict Academy and W&W validation
+report zero diagnostics, and Academy doctor reports `ok`.

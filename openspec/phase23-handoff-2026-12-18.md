@@ -1,5 +1,16 @@
 # Phase 23 continuation handoff — 2026-12-18
 
+## Maintainability follow-up — 2026-12-31
+
+`ItemCommand` and `ItemEvent` now live in the documented
+`storyforge-core/src/item_command/protocol.rs` module. The handler facade
+retains its existing public paths and grouped tests; serialized shapes,
+runtime behavior, and save schema are unchanged. Twelve focused tests pass,
+including event serialization round trip. Formatting, locked workspace check,
+strict Clippy, the all-feature workspace suite, strict Academy and W&W
+validation, and Academy doctor all pass. The broader production-file audit
+remains active in `maintainability-modularization.md`.
+
 ## Maintainability continuation — 2026-12-31
 
 The deterministic headless victory, escape, and defeat routes now live in
