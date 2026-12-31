@@ -215,6 +215,8 @@ use combat_social::{
     charm_action_available, combine_roll_modes, resolve_calm_beast, resolve_charm_action,
     resolve_surrender_demand, resolve_surrender_response, retrieve_interaction_item,
 };
+mod social_charm;
+use social_charm::available as social_charm_available;
 mod targeted_spell_commands;
 use targeted_spell_commands::{handle_game_ritual_spell_cast, handle_game_targeted_spell_command};
 mod inventory_commands;

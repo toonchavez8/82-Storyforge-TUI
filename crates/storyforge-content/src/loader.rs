@@ -157,6 +157,9 @@ impl LoadedCampaign {
         )?
         .with_gifts(self.relationships.gifts.clone())
         .and_then(|rules| rules.with_milestones(self.relationships.milestones.clone()))
+        .and_then(|rules| {
+            rules.with_veela_charm_targets(self.relationships.veela_charm_targets.clone())
+        })
     }
 
     /// Calculates a combined fingerprint for unchanged campaign files and a specified ruleset revision.
@@ -624,6 +627,17 @@ mod tests {
                 .actors()
                 .next()
                 .is_none()
+        );
+        fs::write(
+            &path,
+            "(actors: [], memories: [], actions: [], veela_charm_targets: [(actor: \"test.actor.missing\", wisdom_save_modifier: 0)])",
+        )
+        .unwrap();
+        assert!(
+            load_campaign(&destination)
+                .unwrap()
+                .relationship_rules()
+                .is_err()
         );
         fs::write(&path, "(actors: [").unwrap();
         assert!(matches!(

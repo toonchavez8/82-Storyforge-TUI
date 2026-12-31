@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     ActorDefinition, ActorState, AttitudeBand, Memory, MemoryDefinition, MemoryRepeat,
     RelationshipAction, RelationshipAxis, RelationshipCommand, RelationshipEvent,
-    RelationshipRules, VisibleAura,
+    RelationshipRules, VeelaCharmTarget, VisibleAura,
 };
 use crate::{ContentId, GameState};
 
@@ -102,6 +102,43 @@ impl RelationshipRules {
         self.actions.values()
     }
 
+    /// Iterates campaign-authored actors eligible for an out-of-duel charm.
+    pub fn veela_charm_targets(&self) -> impl Iterator<Item = &VeelaCharmTarget> {
+        self.veela_charm_targets.values()
+    }
+
+    /// Adds explicit actor eligibility and save modifiers for non-duel Veela Charm.
+    ///
+    /// # Errors
+    /// Returns a diagnostic when a profile targets an unknown or repeated actor,
+    /// or when its saving throw modifier is outside the supported range.
+    pub fn with_veela_charm_targets(
+        mut self,
+        targets: Vec<VeelaCharmTarget>,
+    ) -> Result<Self, String> {
+        for target in targets {
+            if !self.actors.contains_key(&target.actor)
+                || !(-20..=20).contains(&target.wisdom_save_modifier)
+            {
+                return Err(format!(
+                    "invalid Veela Charm target profile for `{}`",
+                    target.actor
+                ));
+            }
+            let actor = target.actor.clone();
+            if self
+                .veela_charm_targets
+                .insert(actor.clone(), target)
+                .is_some()
+            {
+                return Err(format!(
+                    "duplicate Veela Charm target profile for `{actor}`"
+                ));
+            }
+        }
+        Ok(self)
+    }
+
     /// Returns an actor's current axes, including authored starting values before interaction.
     #[must_use]
     pub fn relationship(
@@ -119,9 +156,63 @@ impl RelationshipRules {
     /// Derives the actor's attitude from the current relationship or starting values.
     #[must_use]
     pub fn attitude(&self, state: &GameState, actor: &ContentId) -> Option<AttitudeBand> {
+        if self.veela_charm_is_active(state, actor) {
+            return Some(AttitudeBand::Warm);
+        }
         let axes = self.relationship(state, actor)?;
         let profile = &self.actor(actor)?.attitude;
         profile.band(profile.score(&axes)?)
+    }
+
+    /// Returns whether the actor's saved Veela Charm effect is active at the world clock.
+    #[must_use]
+    pub fn veela_charm_is_active(&self, state: &GameState, actor: &ContentId) -> bool {
+        let now = world_minute(state);
+        state.relationships.actors.get(actor).is_some_and(|entry| {
+            entry
+                .veela_charms
+                .iter()
+                .any(|record| charm_active(record, now))
+        })
+    }
+
+    /// Returns whether the actor knows the player used Veela Charm after an effect ended.
+    #[must_use]
+    pub fn actor_knows_veela_charm(&self, state: &GameState, actor: &ContentId) -> bool {
+        let now = world_minute(state);
+        state.relationships.actors.get(actor).is_some_and(|entry| {
+            entry.veela_charms.iter().any(|record| {
+                now >= record.applied_at_minute
+                    && (record.ended_at_minute.is_some_and(|ended| now >= ended)
+                        || now >= record.expires_at_minute)
+            })
+        })
+    }
+
+    /// Returns the remaining whole world minutes for the actor's active charm.
+    #[must_use]
+    pub fn veela_charm_minutes_remaining(
+        &self,
+        state: &GameState,
+        actor: &ContentId,
+    ) -> Option<u64> {
+        let now = world_minute(state);
+        state
+            .relationships
+            .actors
+            .get(actor)?
+            .veela_charms
+            .iter()
+            .filter(|record| charm_active(record, now))
+            .map(|record| {
+                record
+                    .ended_at_minute
+                    .map_or(record.expires_at_minute, |ended| {
+                        record.expires_at_minute.min(ended)
+                    })
+                    .saturating_sub(now)
+            })
+            .max()
     }
 
     pub(crate) fn visible_auras(
@@ -306,6 +397,9 @@ impl RelationshipRules {
                     source_event: *source_event,
                 })
             }
+            RelationshipCommand::UseVeelaCharm { .. } => {
+                Err("Veela Charm requires the active ruleset and deterministic dice stream".into())
+            }
         }
     }
 
@@ -338,6 +432,7 @@ impl RelationshipRules {
                     .or_insert_with(|| ActorState {
                         relationship: initial,
                         memories: Vec::new(),
+                        ..ActorState::default()
                     });
                 entry.relationship.insert(*axis, *current);
                 entry.memories.push(memory.clone());
@@ -356,6 +451,29 @@ impl RelationshipRules {
                 }) {
                     entry.discussed = true;
                 }
+            }
+            RelationshipEvent::VeelaCharmResolved {
+                actor,
+                resource,
+                current_resource,
+                current_charms,
+                ..
+            } => {
+                if let Some(character) = state.character.as_mut() {
+                    character
+                        .resources
+                        .insert(resource.clone(), *current_resource);
+                }
+                let initial = self.actors[actor].relationship.clone();
+                let entry = state
+                    .relationships
+                    .actors
+                    .entry(actor.clone())
+                    .or_insert_with(|| ActorState {
+                        relationship: initial,
+                        ..ActorState::default()
+                    });
+                entry.veela_charms.clone_from(current_charms);
             }
         }
     }
@@ -387,6 +505,22 @@ impl RelationshipEvent {
                 memory: memory.clone(),
                 source_event: *source_event,
             },
+            Self::VeelaCharmResolved { actor, .. } => RelationshipCommand::UseVeelaCharm {
+                actor: actor.clone(),
+            },
         }
     }
+}
+
+fn world_minute(state: &GameState) -> u64 {
+    state
+        .world
+        .as_ref()
+        .map_or(0, |world| world.clock.total_minutes)
+}
+
+fn charm_active(record: &super::VeelaCharmRecord, now: u64) -> bool {
+    now >= record.applied_at_minute
+        && now < record.expires_at_minute
+        && record.ended_at_minute.is_none_or(|ended_at| now < ended_at)
 }

@@ -442,6 +442,36 @@ pub fn apply_events_with_campaign_rules(
             continue;
         }
         if let Some(GameEvent::Relationship(event)) = events.get(index) {
+            if matches!(
+                event.as_ref(),
+                crate::RelationshipEvent::VeelaCharmResolved { .. }
+            ) {
+                let command = GameCommand::Relationship(Box::new(event.command()));
+                let expected = handle_command_with_rng(
+                    state,
+                    &command,
+                    &runtime_rules,
+                    &mut rng_from_state(state),
+                );
+                let end = index.saturating_add(expected.len());
+                if expected.is_empty() || events.get(index..end) != Some(expected.as_slice()) {
+                    return;
+                }
+                social_rules.relationships.apply(state, event);
+                apply_events_with_magic_rules_and_shop_locations(
+                    state,
+                    &expected[1..],
+                    inventory_rules,
+                    loot_rules,
+                    ruleset_catalog,
+                    magic_rules,
+                    shop_locations,
+                    quest_rules,
+                    &social_rules.regions,
+                );
+                index = end;
+                continue;
+            }
             if matches!(event.as_ref(), crate::RelationshipEvent::InteractionResolved { action, .. } if social_rules.companions.is_approval(action))
             {
                 return;

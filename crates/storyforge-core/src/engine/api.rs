@@ -13,7 +13,7 @@ use super::{
     LootRules, MagicRules, QuestRules, RulesetCatalog, action_surge, can_observe_duel_opponent,
     class_healing, condition_prevents_actions, configure_carrying_weights,
     duel_observation_seconds, foresight_spell, headmaster_alignment, player_has_condition_tag,
-    tactical_mind,
+    social_charm_available, tactical_mind,
 };
 
 impl GameEngine {
@@ -252,6 +252,28 @@ impl GameEngine {
     #[must_use]
     pub fn relationship_rules(&self) -> &crate::RelationshipRules {
         &self.social_rules.relationships
+    }
+
+    /// Lists present campaign actors that can currently be targeted by Veela Charm.
+    #[must_use]
+    pub fn veela_charm_options(&self) -> Vec<(crate::ContentId, String)> {
+        self.social_rules
+            .relationships
+            .veela_charm_targets()
+            .filter(|target| {
+                social_charm_available(
+                    &self.state,
+                    &self.ruleset_catalog,
+                    &self.social_rules.relationships,
+                    Some(&self.living_world),
+                    &target.actor,
+                )
+            })
+            .filter_map(|target| {
+                let actor = self.social_rules.relationships.actor(&target.actor)?;
+                Some((target.actor.clone(), actor.name.clone()))
+            })
+            .collect()
     }
 
     /// Returns the broad attitudes of present campaign actors when a feature reveals them.

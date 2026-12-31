@@ -166,6 +166,31 @@ pub struct ActorDefinition {
     pub attitude: AttitudeProfile,
 }
 
+/// Campaign-authored social target facts for a non-duel Veela Charm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VeelaCharmTarget {
+    /// Actor who is a humanoid the campaign says would be attracted to the player.
+    pub actor: ContentId,
+    /// Wisdom saving throw modifier used outside a duel.
+    pub wisdom_save_modifier: i8,
+}
+
+/// One saved use of Veela Charm on a campaign actor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VeelaCharmRecord {
+    /// Feature that created the effect.
+    pub feature: ContentId,
+    /// Ruleset condition applied while the charm is active.
+    pub condition: ContentId,
+    /// Absolute world minute when the charm began.
+    pub applied_at_minute: u64,
+    /// Absolute world minute when the charm ends naturally.
+    pub expires_at_minute: u64,
+    /// Absolute world minute when harm ended the effect early, if applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_minute: Option<u64>,
+}
+
 /// Emotional context attached to a remembered action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MemoryEmotion {
@@ -257,6 +282,10 @@ pub struct ActorState {
     pub relationship: BTreeMap<RelationshipAxis, i8>,
     /// Ordered memory occurrences, including discussed and expired ones.
     pub memories: Vec<Memory>,
+    /// Historical Veela Charm effects. Expired records preserve the actor's
+    /// knowledge that the player charmed them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub veela_charms: Vec<VeelaCharmRecord>,
 }
 
 /// Persistent social state. Actors are initialized from content on first interaction.
@@ -337,6 +366,11 @@ pub enum RelationshipCommand {
         /// Occurrence number.
         source_event: u64,
     },
+    /// Attempt the ruleset's once-per-long-rest Veela Charm on a present actor.
+    UseVeelaCharm {
+        /// Campaign actor who is being charmed.
+        actor: ContentId,
+    },
 }
 
 /// Replayable result of a relationship command.
@@ -384,6 +418,29 @@ pub enum RelationshipEvent {
         /// Occurrence number.
         source_event: u64,
     },
+    /// Resolve an out-of-duel Veela Charm save and its resource use atomically.
+    VeelaCharmResolved {
+        /// Campaign actor targeted by the feature.
+        actor: ContentId,
+        /// Feature that supplied the action.
+        feature: ContentId,
+        /// Once-per-long-rest resource spent on the attempt.
+        resource: ContentId,
+        /// Resource before the attempt.
+        previous_resource: crate::CharacterResource,
+        /// Resource after the attempt.
+        current_resource: crate::CharacterResource,
+        /// Target's deterministic Wisdom saving throw.
+        roll: Box<crate::DiceRoll>,
+        /// Player's authored saving throw DC.
+        dc: u8,
+        /// Whether the target resisted the charm.
+        success: bool,
+        /// Charm history before the attempt.
+        previous_charms: Vec<VeelaCharmRecord>,
+        /// Charm history after the attempt.
+        current_charms: Vec<VeelaCharmRecord>,
+    },
 }
 
 /// Validated campaign relationship definitions.
@@ -394,6 +451,7 @@ pub struct RelationshipRules {
     actions: BTreeMap<ContentId, RelationshipAction>,
     gifts: BTreeMap<ContentId, GiftProfile>,
     milestones: BTreeMap<ContentId, RelationshipMilestone>,
+    veela_charm_targets: BTreeMap<ContentId, VeelaCharmTarget>,
 }
 
 #[cfg(test)]
@@ -468,6 +526,129 @@ mod tests {
         state
     }
 
+    fn charm_ruleset() -> crate::RulesetCatalog {
+        let charisma = id("core.ability.charisma");
+        let wisdom = id("core.ability.wisdom");
+        let class = id("test.class.charmer");
+        let feature = id("ww.feature.veela-charm");
+        let resource = id("ww.resource.veela-charm");
+        let condition = id("ww.condition.veela-charmed");
+        crate::RulesetCatalog {
+            abilities: vec![
+                crate::AbilityDefinition {
+                    id: charisma.clone(),
+                    title: "Charisma".into(),
+                    abbreviation: "CHA".into(),
+                    minimum: 1,
+                    maximum: 30,
+                },
+                crate::AbilityDefinition {
+                    id: wisdom.clone(),
+                    title: "Wisdom".into(),
+                    abbreviation: "WIS".into(),
+                    minimum: 1,
+                    maximum: 30,
+                },
+            ],
+            classes: vec![crate::ClassDefinition {
+                id: class,
+                title: "Charmer".into(),
+                hit_die: 6,
+                hit_point_ability: None,
+                prerequisites: Vec::new(),
+                multiclass_prerequisites: Vec::new(),
+            }],
+            resources: vec![crate::ResourceDefinition {
+                id: resource.clone(),
+                title: "Veela Charm Uses".into(),
+                maximum: crate::RuleFormula::Constant(1),
+                recovery: Some("long-rest".into()),
+                short_rest_recovery: None,
+            }],
+            features: vec![crate::FeatureDefinition {
+                id: feature,
+                title: "Veela Charm".into(),
+                description: "Charm an eligible humanoid.".into(),
+                prerequisites: Vec::new(),
+                effects: vec![
+                    crate::AtomicEffect::GrantResource {
+                        resource: resource.clone(),
+                        maximum: crate::RuleFormula::Constant(1),
+                    },
+                    crate::AtomicEffect::CharmHumanoid {
+                        resource,
+                        range_feet: 30,
+                        save_ability: wisdom,
+                        save_dc: crate::RuleFormula::Add(vec![
+                            crate::RuleFormula::Constant(8),
+                            crate::RuleFormula::ProficiencyBonus,
+                            crate::RuleFormula::AbilityModifier(charisma),
+                        ]),
+                        condition: condition.clone(),
+                        duration_rounds: 600,
+                        advantage_if_hostile: true,
+                    },
+                ],
+            }],
+            conditions: vec![crate::ConditionDefinition {
+                id: condition,
+                title: "Charmed".into(),
+                description: "The target is charmed by the Veela.".into(),
+                prevents_actions: false,
+                prevents_hostile_actions: true,
+                ends_when_harmed_by_player: true,
+                attack_rolls_against: None,
+                attack_rolls_by: None,
+                auto_fail_saves: Vec::new(),
+                disadvantage_on_saves: Vec::new(),
+                saving_throw_damage_adjustment: None,
+                tags: Vec::new(),
+                saving_throw_advantage_against: Vec::new(),
+                sustained_action: None,
+                action_escape_ability: None,
+                movement_restriction: None,
+                armor_class_modifier: None,
+                saving_throw_modifiers: BTreeMap::new(),
+                movement_trigger: None,
+                stabilization_check: None,
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn veela_rules(wisdom_save_modifier: i8) -> RelationshipRules {
+        rules()
+            .with_veela_charm_targets(vec![VeelaCharmTarget {
+                actor: id("test.actor.iona"),
+                wisdom_save_modifier,
+            }])
+            .unwrap()
+    }
+
+    fn veela_state(hostile: bool) -> GameState {
+        let mut state = state();
+        let mut character = crate::CharacterAggregate::new(id("test.rules"), "test".into());
+        character.features.insert(id("ww.feature.veela-charm"));
+        character.abilities.insert(id("core.ability.charisma"), 18);
+        character.abilities.insert(id("core.ability.wisdom"), 10);
+        character.classes.push(crate::ClassLevel {
+            class_id: id("test.class.charmer"),
+            level: 1,
+            hit_die: 6,
+        });
+        state.character = Some(character);
+        if hostile {
+            state.relationships.actors.insert(
+                id("test.actor.iona"),
+                ActorState {
+                    relationship: [(RelationshipAxis::Trust, -5)].into(),
+                    ..ActorState::default()
+                },
+            );
+        }
+        state
+    }
+
     fn interact() -> RelationshipCommand {
         RelationshipCommand::Interact {
             action: id("test.action.help"),
@@ -524,6 +705,7 @@ mod tests {
             ActorState {
                 relationship: [(RelationshipAxis::Trust, -4)].into(),
                 memories: Vec::new(),
+                ..ActorState::default()
             },
         );
         assert_eq!(
@@ -963,5 +1145,193 @@ mod tests {
         assert!(!encoded.contains("relationships:"));
         let decoded: GameState = ron::from_str(&encoded).unwrap();
         assert!(decoded.relationships.is_empty());
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the test follows save, replay, forgery, and expiry as one feature lifecycle"
+    )]
+    fn social_veela_charm_uses_hostile_advantage_and_expires_on_world_time() {
+        let rules = veela_rules(-20);
+        let mut initial = veela_state(true);
+        initial.rng_seed = 42;
+        let mut engine = crate::GameEngine::new_with_ruleset(
+            initial.clone(),
+            42,
+            crate::InventoryRules::default(),
+            charm_ruleset(),
+        )
+        .with_relationship_rules(rules.clone());
+        assert!(
+            engine
+                .veela_charm_options()
+                .iter()
+                .any(|(actor, _)| { actor == &id("test.actor.iona") })
+        );
+
+        let events = engine.dispatch(GameCommand::Relationship(Box::new(
+            RelationshipCommand::UseVeelaCharm {
+                actor: id("test.actor.iona"),
+            },
+        )));
+        let GameEvent::Relationship(event) = &events[0] else {
+            panic!("expected the atomic charm result")
+        };
+        let RelationshipEvent::VeelaCharmResolved {
+            roll,
+            previous_resource,
+            current_resource,
+            success,
+            current_charms,
+            ..
+        } = event.as_ref()
+        else {
+            panic!("expected the Veela Charm result")
+        };
+        assert!(!success);
+        assert_eq!(roll.request.mode, crate::RollMode::Advantage);
+        assert_eq!(previous_resource.current, 1);
+        assert_eq!(current_resource.current, 0);
+        assert_eq!(current_charms.len(), 1);
+        assert!(matches!(events.get(1), Some(GameEvent::DiceRolled { .. })));
+        let actor = id("test.actor.iona");
+        assert_eq!(
+            engine.state().relationships.actors[&actor].veela_charms,
+            *current_charms
+        );
+        assert!(
+            engine
+                .relationship_rules()
+                .veela_charm_is_active(engine.state(), &actor)
+        );
+        assert_eq!(
+            engine.relationship_rules().attitude(engine.state(), &actor),
+            Some(AttitudeBand::Warm)
+        );
+        assert_eq!(
+            engine
+                .relationship_rules()
+                .veela_charm_minutes_remaining(engine.state(), &actor),
+            Some(60)
+        );
+
+        let social = crate::SocialRules {
+            relationships: rules.clone(),
+            ..crate::SocialRules::default()
+        };
+        let mut replayed = initial.clone();
+        crate::apply_events_with_social_rules(
+            &mut replayed,
+            &events,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &charm_ruleset(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(replayed.relationships, engine.state().relationships);
+        assert_eq!(replayed.character, engine.state().character);
+        assert_eq!(replayed.rng_counter, engine.state().rng_counter);
+
+        let mut forged = events.clone();
+        let GameEvent::Relationship(event) = &mut forged[0] else {
+            panic!("expected the atomic charm result")
+        };
+        let RelationshipEvent::VeelaCharmResolved { dc, .. } = event.as_mut() else {
+            panic!("expected the Veela Charm result")
+        };
+        *dc = dc.saturating_add(1);
+        let mut rejected = initial.clone();
+        crate::apply_events_with_social_rules(
+            &mut rejected,
+            &forged,
+            &crate::InventoryRules::default(),
+            &crate::LootRules::default(),
+            &charm_ruleset(),
+            &crate::MagicRules::default(),
+            &crate::CraftingRules::default(),
+            None,
+            &crate::QuestRules::default(),
+            &social,
+        );
+        assert_eq!(rejected.relationships, initial.relationships);
+        assert_eq!(rejected.rng_counter, 0);
+
+        let mut resumed: GameState =
+            ron::from_str(&ron::to_string(engine.state()).unwrap()).unwrap();
+        resumed.world.as_mut().unwrap().clock.total_minutes = 60;
+        assert!(!rules.veela_charm_is_active(&resumed, &actor));
+        assert!(rules.actor_knows_veela_charm(&resumed, &actor));
+        assert_eq!(rules.veela_charm_minutes_remaining(&resumed, &actor), None);
+    }
+
+    #[test]
+    fn social_veela_charm_is_single_use_and_nonhostile_targets_roll_normally() {
+        let rules = veela_rules(20);
+        let initial = veela_state(false);
+        let mut engine = crate::GameEngine::new_with_ruleset(
+            initial,
+            77,
+            crate::InventoryRules::default(),
+            charm_ruleset(),
+        )
+        .with_relationship_rules(rules);
+        let command = GameCommand::Relationship(Box::new(RelationshipCommand::UseVeelaCharm {
+            actor: id("test.actor.iona"),
+        }));
+        let events = engine.dispatch(command.clone());
+        assert!(matches!(
+            &events[0],
+            GameEvent::Relationship(event)
+                if matches!(event.as_ref(), RelationshipEvent::VeelaCharmResolved { roll, success: true, .. }
+                    if roll.request.mode == crate::RollMode::Normal)
+        ));
+        let before = engine.state().clone();
+        assert!(matches!(
+            engine.dispatch(command).as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(engine.state().relationships, before.relationships);
+        assert_eq!(engine.state().rng_counter, before.rng_counter);
+    }
+
+    #[test]
+    fn veela_charm_profiles_validate_actor_and_saving_throw_modifier() {
+        assert!(
+            rules()
+                .with_veela_charm_targets(vec![VeelaCharmTarget {
+                    actor: id("test.actor.missing"),
+                    wisdom_save_modifier: 0,
+                }])
+                .is_err()
+        );
+        assert!(
+            rules()
+                .with_veela_charm_targets(vec![VeelaCharmTarget {
+                    actor: id("test.actor.iona"),
+                    wisdom_save_modifier: 21,
+                }])
+                .is_err()
+        );
+        assert!(
+            rules()
+                .with_veela_charm_targets(vec![
+                    VeelaCharmTarget {
+                        actor: id("test.actor.iona"),
+                        wisdom_save_modifier: 0,
+                    },
+                    VeelaCharmTarget {
+                        actor: id("test.actor.iona"),
+                        wisdom_save_modifier: 1,
+                    },
+                ])
+                .is_err()
+        );
+        let old_actor: ActorState = ron::from_str("(relationship: {}, memories: [])").unwrap();
+        assert!(old_actor.veela_charms.is_empty());
     }
 }

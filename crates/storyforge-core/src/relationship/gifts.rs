@@ -298,6 +298,7 @@ impl RelationshipRules {
             .or_insert_with(|| super::ActorState {
                 relationship: initial.relationship.clone(),
                 memories: Vec::new(),
+                ..super::ActorState::default()
             });
         actor.relationship.clone_from(&gift.axes);
         if let Some(memory) = &gift.memory {

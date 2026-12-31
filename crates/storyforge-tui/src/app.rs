@@ -26917,6 +26917,82 @@ mod tests {
     }
 
     #[test]
+    fn relationship_screen_offers_and_resolves_social_veela_charm() {
+        use crate::action::UiAction;
+        use storyforge_core::{ClassLevel, VeelaCharmTarget};
+
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
+        let mut app = App::load_new_pack(&pack).unwrap();
+        let mut campaign = app.campaign.take().unwrap();
+        let save_dir = temporary_save_dir();
+        campaign.root = save_dir.clone();
+        campaign.relationships.veela_charm_targets = vec![VeelaCharmTarget {
+            actor: ContentId::new("academy.actor.iren").unwrap(),
+            wisdom_save_modifier: -20,
+        }];
+
+        let class = campaign.ruleset.catalog.classes.first().unwrap().clone();
+        let mut character = CharacterAggregate::new(
+            campaign.ruleset.manifest.id.clone(),
+            campaign.ruleset.fingerprint.clone(),
+        );
+        character
+            .features
+            .insert(ContentId::new("ww.feature.feat.veela-charm").unwrap());
+        character
+            .abilities
+            .insert(ContentId::new("core.ability.charisma").unwrap(), 18);
+        character.classes.push(ClassLevel {
+            class_id: class.id,
+            level: 1,
+            hit_die: class.hit_die,
+        });
+        let mut state = app.engine.state().clone();
+        state.character = Some(character);
+        app.engine = campaign_engine(state, &campaign).expect("fixture engine should build");
+        app.campaign = Some(campaign);
+        app.screen = Screen::Story;
+        app.update(UiAction::OpenRelationships);
+
+        let options = app.relationship_options();
+        let charm = options
+            .iter()
+            .position(|(_, label, command)| {
+                label == "Use Veela Charm · Iren"
+                    && matches!(
+                        command,
+                        storyforge_core::RelationshipCommand::UseVeelaCharm { .. }
+                    )
+            })
+            .expect("eligible present actor should have a charm option");
+        assert!(rendered_journal(&app).contains("Use Veela Charm · Iren"));
+        app.relationship_selected = charm;
+        app.update(UiAction::Confirm);
+        assert!(
+            app.creation_message
+                .as_deref()
+                .is_some_and(|message| message.contains("is charmed for one hour"))
+        );
+        let actor = ContentId::new("academy.actor.iren").unwrap();
+        assert!(
+            app.engine
+                .relationship_rules()
+                .veela_charm_is_active(app.engine.state(), &actor)
+        );
+        assert!(rendered_journal(&app).contains("Friendly while charmed"));
+
+        let campaign = app.campaign.as_ref().unwrap();
+        let saved = super::load_save(campaign).unwrap().envelope.unwrap();
+        let resumed = campaign_engine(saved.payload.game, campaign).unwrap();
+        assert!(
+            resumed
+                .relationship_rules()
+                .veela_charm_is_active(resumed.state(), &actor)
+        );
+        fs::remove_dir_all(save_dir).unwrap();
+    }
+
+    #[test]
     fn social_demo_connects_memories_quests_and_faction_leadership() {
         use crate::action::UiAction;
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/social-demo");

@@ -1,5 +1,8 @@
 //! Route relationships commands.
 
+mod presence;
+mod veela_charm;
+
 use super::{
     ChaCha8Rng, CommandRoute, GameCommand, GameEvent, GameState, RuntimeRules, rejected_command,
     scene_effect_events,
@@ -10,10 +13,14 @@ pub(super) fn route(
     state: &GameState,
     command: &GameCommand,
     runtime_rules: &RuntimeRules<'_>,
-    _rng: &mut ChaCha8Rng,
+    rng: &mut ChaCha8Rng,
 ) -> CommandRoute {
     CommandRoute::Continue(match command {
         GameCommand::Relationship(command) => {
+            if let Some(events) = veela_charm::resolve(state, command.as_ref(), runtime_rules, rng)
+            {
+                return CommandRoute::Exit(events);
+            }
             if matches!(
                 command.as_ref(),
                 crate::RelationshipCommand::ListenRumor { .. }
@@ -45,23 +52,12 @@ pub(super) fn route(
                 });
             }
             let relationships = &runtime_rules.social.relationships;
-            let actor = match command.as_ref() {
-                crate::RelationshipCommand::GiveGift { actor, .. }
-                | crate::RelationshipCommand::TeachCipher { actor, .. }
-                | crate::RelationshipCommand::MarkMemoryDiscussed { actor, .. } => Some(actor),
-                crate::RelationshipCommand::Interact { action } => relationships
-                    .actions()
-                    .find(|entry| &entry.id == action)
-                    .map(|entry| &entry.actor),
-                crate::RelationshipCommand::ClaimMilestone { milestone } => {
-                    relationships.milestone(milestone).map(|entry| &entry.actor)
-                }
-                crate::RelationshipCommand::ListenRumor { .. }
-                | crate::RelationshipCommand::DisproveRumor { .. } => None,
-            };
-            if let (Some(world), Some(actor)) = (runtime_rules.living_world, actor)
-                && !world.actor_present(state, actor)
-            {
+            if presence::actor_unavailable(
+                state,
+                command.as_ref(),
+                relationships,
+                runtime_rules.living_world,
+            ) {
                 return CommandRoute::Exit(rejected_command(
                     "this actor is unavailable here".into(),
                 ));

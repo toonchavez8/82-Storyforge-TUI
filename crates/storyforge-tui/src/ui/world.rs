@@ -125,10 +125,14 @@ pub(super) fn render_relationships_screen(frame: &mut Frame, area: Rect, app: &A
             let axes = rules
                 .relationship(app.engine.state(), id)
                 .unwrap_or_default();
-            let score = actor.attitude.score(&axes);
-            let band = score.and_then(|score| actor.attitude.band(score));
+            let band = rules.attitude(app.engine.state(), id);
             let attitude = band.map_or_else(|| "Unknown".to_owned(), |band| format!("{band:?}"));
             text.push(format!("{} ({}) · {attitude}", actor.name, actor.pronouns));
+            if let Some(minutes) = rules.veela_charm_minutes_remaining(app.engine.state(), id) {
+                text.push(format!("Friendly while charmed · {minutes} minutes remain"));
+            } else if rules.actor_knows_veela_charm(app.engine.state(), id) {
+                text.push("Remembers being charmed.".into());
+            }
             for axis in [
                 RelationshipAxis::Trust,
                 RelationshipAxis::Respect,
@@ -155,6 +159,7 @@ pub(super) fn render_relationships_screen(frame: &mut Frame, area: Rect, app: &A
                 command,
                 storyforge_core::RelationshipCommand::ListenRumor { .. }
                     | storyforge_core::RelationshipCommand::DisproveRumor { .. }
+                    | storyforge_core::RelationshipCommand::UseVeelaCharm { .. }
             ) && let Err(reason) =
                 rules.plan_with_inventory(app.engine.state(), command, app.engine.inventory_rules())
             {

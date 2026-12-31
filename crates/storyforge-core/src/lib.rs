@@ -225,7 +225,8 @@ pub use relationship::{
     AuraDisposition, GiftImpact, GiftPreference, GiftProfile, GiftReaction, GiftRecord,
     GiftResolution, Memory, MemoryDefinition, MemoryEmotion, MemoryRepeat, RelationshipAction,
     RelationshipAxis, RelationshipCommand, RelationshipEvent, RelationshipMilestone,
-    RelationshipMilestoneKind, RelationshipRules, RelationshipState, VisibleAura,
+    RelationshipMilestoneKind, RelationshipRules, RelationshipState, VeelaCharmRecord,
+    VeelaCharmTarget, VisibleAura,
 };
 pub use rules::{
     AbilityAdjustmentGrant, AbilityDefinition, ArmorStrengthRequirement, AtomicEffect,

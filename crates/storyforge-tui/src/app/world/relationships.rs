@@ -52,6 +52,13 @@ impl App {
                 }
             }
         }
+        for (actor, name) in self.engine.veela_charm_options() {
+            options.push((
+                actor.clone(),
+                format!("Use Veela Charm · {name}"),
+                RelationshipCommand::UseVeelaCharm { actor },
+            ));
+        }
         options.extend(self.gift_options());
         for milestone in rules.milestones() {
             let command = RelationshipCommand::ClaimMilestone {
@@ -363,6 +370,22 @@ impl App {
                     GameEvent::Relationship(event) => match event.as_ref() {
                         storyforge_core::RelationshipEvent::GiftGiven(gift) => {
                             Some(gift.comment.clone())
+                        }
+                        storyforge_core::RelationshipEvent::VeelaCharmResolved {
+                            actor,
+                            success,
+                            ..
+                        } => {
+                            let name = self
+                                .engine
+                                .relationship_rules()
+                                .actor(actor)
+                                .map_or("The actor", |actor| actor.name.as_str());
+                            Some(if *success {
+                                format!("{name} resists Veela Charm.")
+                            } else {
+                                format!("{name} is charmed for one hour and will remember it.")
+                            })
                         }
                         _ => None,
                     },

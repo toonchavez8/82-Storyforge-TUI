@@ -108,6 +108,9 @@ pub struct RelationshipCatalog {
     /// Once-only relationship scenes.
     #[serde(default)]
     pub milestones: Vec<storyforge_core::RelationshipMilestone>,
+    /// Actors explicitly eligible for non-duel Veela Charm and their save modifier.
+    #[serde(default)]
+    pub veela_charm_targets: Vec<storyforge_core::VeelaCharmTarget>,
 }
 
 /// Optional faction definitions and authored actions stored in `factions.ron`.

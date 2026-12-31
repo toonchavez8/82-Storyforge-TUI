@@ -1779,3 +1779,47 @@ order.
 Formatting, locked workspace check, strict Clippy, and all-feature workspace
 tests pass. Academy and the isolated fixture pass strict validation; standalone
 W&W passes strict ruleset validation; doctor reports `ok` for the fixture.
+
+## Phase 6 social Veela Charm timer — 2026-12-31
+
+This slice extends Veela Charm outside a duel. Campaign `relationships.ron`
+can now explicitly name eligible actors and their Wisdom save modifier. The
+active ruleset still supplies the feature, long-rest resource, save DC, and
+condition; hostile or adversarial attitude grants Advantage when the feature
+says so. A failed save consumes the use and stores a defaulted record with an
+absolute one-hour expiry on the shared world clock. While active, relationship
+queries return Warm. After natural expiry, the saved record continues to show
+that the actor knows the charm was used. Existing saves load with no charm
+history; save schema 13 is unchanged.
+
+The Relationships screen now offers the action only for an eligible present
+actor with an available feature use. Core tests cover target profile validation,
+normal and hostile-Advantage saves, resource spending and repeat rejection,
+deterministic replay and forged-event rejection, save/resume, active attitude,
+expiry, and legacy actor-state defaults. Content loader coverage rejects a
+profile that references an unknown actor. The 80x24 TUI test covers selection,
+resolution, status rendering, and save/resume.
+
+An isolated route is prepared by
+`scripts/prepare-veela-charm-social-playtest.ps1`. It copies the Academy pack,
+adds a synthetic target profile for Iren with a -20 Wisdom modifier only in the
+disposable copy, refreshes the copied save fingerprint, and runs strict
+validation. Live terminal verification used `target/veela-charm-social-playtest-2026-12-31-retry`:
+press `O`, Down, Enter; Iren showed Warm and 60 minutes remaining. After quit
+and relaunch, opening Relationships showed the same saved status. The source
+campaign and its attraction data were not changed.
+
+Early ending when the linked actor is harmed by the player or a companion,
+including a transition into a duel, remains open. The current duel opponent
+model has no campaign actor identity, so this slice does not claim that trigger.
+Only local W&W material was used; the user will provide the 2014 and 2024 D&D
+books later. Phase 6 / Guide 13 and the later guide sequence remain active.
+
+Final verification for this slice: `cargo fmt --all -- --check`, locked
+workspace check, strict all-target/all-feature Clippy, and
+`cargo test --workspace --all-features --locked` pass. The full suite reports
+zero failures, including 651 TUI unit tests and 108 transcript playthroughs.
+Strict validation passes for Academy, standalone W&W, the 2014 and 2024 SRD
+rulesets, and the 2014 Wizard, 2024 Wizard, and 2024 Fighter campaign packs.
+Academy doctor reports `ok`. The isolated social Veela fixture also passed
+strict validation and a live terminal save/resume playthrough.
