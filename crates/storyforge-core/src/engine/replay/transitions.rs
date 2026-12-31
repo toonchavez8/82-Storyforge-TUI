@@ -209,6 +209,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::ForesightSpellCastChosen { .. }
             | GameEvent::ForesightCombatActionChosen { .. }
             | GameEvent::ForesightOpponentCheckChosen { .. }
+            | GameEvent::ForesightAdditionalOpponentAttackChosen { .. }
             | GameEvent::CombatHitPointsSensed { .. }
             | GameEvent::RestInterrupted { .. }
             | GameEvent::CombatOpeningSurpriseResolved { .. }
@@ -273,6 +274,7 @@ pub(in crate::engine) fn apply_events_with_magic_rules_and_shop_locations(
             | GameEvent::CombatObjectiveCompleted { .. }
             | GameEvent::CombatThreatAdvanced { .. }
             | GameEvent::CombatReactionOffered { .. }
+            | GameEvent::CombatAdditionalOpponentForesightOffered { .. }
             | GameEvent::CombatProtectionReactionOffered { .. }
             | GameEvent::CombatProtectionReactionUsed { .. }
             | GameEvent::CombatHostileSpellReactionOffered { .. }

@@ -114,8 +114,9 @@ use storyforge_core::{
 };
 
 /// Current on-disk save schema.
-const SAVE_SCHEMA_VERSION: u32 = 12;
-const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 11;
+const SAVE_SCHEMA_VERSION: u32 = 13;
+const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 12;
+const SCHEMA_ELEVEN_SAVE_SCHEMA_VERSION: u32 = 11;
 pub(crate) const WAIT_DURATIONS: [u32; 5] = [5, 15, 30, 60, 120];
 const SCHEMA_NINE_SAVE_SCHEMA_VERSION: u32 = 9;
 const SCHEMA_EIGHT_SAVE_SCHEMA_VERSION: u32 = 8;

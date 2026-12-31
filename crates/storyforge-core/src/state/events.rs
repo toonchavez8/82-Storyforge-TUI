@@ -73,6 +73,13 @@ pub enum GameEvent {
         /// Position in the current Foresight pool.
         roll_index: usize,
     },
+    /// A stored result was chosen for an added opponent's pending attack.
+    ForesightAdditionalOpponentAttackChosen {
+        /// Stable identity of the opponent whose attack is being replaced.
+        attacker: crate::OpponentId,
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
     /// A stored Foresight result replaced a duel attack or check roll.
     ForesightCombatRollUsed {
         /// Position in the current Foresight pool.
@@ -921,6 +928,11 @@ pub enum GameEvent {
     CombatReactionOffered {
         /// Saved attack data and currently available reaction spells.
         pending: Box<crate::PendingEnemyAttack>,
+    },
+    /// An added opponent paused before attacking so the player can choose Foresight.
+    CombatAdditionalOpponentForesightOffered {
+        /// Attack facts retained until the player chooses a stored d20 or rolls normally.
+        pending: Box<crate::PendingAdditionalOpponentForesight>,
     },
     /// An enemy attack paused before rolling for the Protection choice.
     CombatProtectionReactionOffered {

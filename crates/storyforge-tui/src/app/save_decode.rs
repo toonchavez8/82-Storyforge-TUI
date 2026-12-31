@@ -3,11 +3,11 @@
 use super::{
     ContentId, LEGACY_SAVE_SCHEMA_VERSION, LEGACY_VERSIONED_SAVE_SCHEMA_VERSION, LegacySaveFile,
     PREVIOUS_SAVE_SCHEMA_VERSION, Result, SAVE_SCHEMA_VERSION, SCHEMA_EIGHT_SAVE_SCHEMA_VERSION,
-    SCHEMA_FIVE_SAVE_SCHEMA_VERSION, SCHEMA_FOUR_SAVE_SCHEMA_VERSION,
-    SCHEMA_NINE_SAVE_SCHEMA_VERSION, SCHEMA_SEVEN_SAVE_SCHEMA_VERSION,
-    SCHEMA_SIX_SAVE_SCHEMA_VERSION, SCHEMA_THREE_SAVE_SCHEMA_VERSION, SaveCompatibility,
-    SaveEnvelope, SavePayload, SaveSlot, backfill_signature_spell_resources,
-    migrate_published_save_if_needed,
+    SCHEMA_ELEVEN_SAVE_SCHEMA_VERSION, SCHEMA_FIVE_SAVE_SCHEMA_VERSION,
+    SCHEMA_FOUR_SAVE_SCHEMA_VERSION, SCHEMA_NINE_SAVE_SCHEMA_VERSION,
+    SCHEMA_SEVEN_SAVE_SCHEMA_VERSION, SCHEMA_SIX_SAVE_SCHEMA_VERSION,
+    SCHEMA_THREE_SAVE_SCHEMA_VERSION, SaveCompatibility, SaveEnvelope, SavePayload, SaveSlot,
+    backfill_signature_spell_resources, migrate_published_save_if_needed,
 };
 
 pub(super) fn update_save_ruleset_origin(
@@ -68,6 +68,7 @@ pub(super) fn decode_compatible_save(
             envelope.schema_version,
             SAVE_SCHEMA_VERSION
                 | PREVIOUS_SAVE_SCHEMA_VERSION
+                | SCHEMA_ELEVEN_SAVE_SCHEMA_VERSION
                 | SCHEMA_NINE_SAVE_SCHEMA_VERSION
                 | SCHEMA_EIGHT_SAVE_SCHEMA_VERSION
                 | SCHEMA_SEVEN_SAVE_SCHEMA_VERSION

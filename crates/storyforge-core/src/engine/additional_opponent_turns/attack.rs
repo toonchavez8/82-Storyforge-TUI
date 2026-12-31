@@ -3,7 +3,8 @@
 use super::super::{
     ChaCha8Rng, CombatState, CombatTarget, GameEvent, GameState, RulesetCatalog,
     append_combat_damage_event, available_reaction_spells, combat_attack_roll_mode,
-    duel_armor_class_with_cover, player_base_armor_class, roll_attack_with_mode, roll_dice,
+    duel_armor_class_with_cover, foresight_pool_size, player_base_armor_class,
+    player_has_condition_tag, roll_attack_with_mode, roll_dice,
 };
 use super::player_hit_points;
 use crate::{BattlefieldActor, DuelOpponentDefinition, OpponentId};
@@ -21,6 +22,17 @@ pub(super) fn append_opponent_attack(
     let target_ac = additional_attack_target_ac(state, combat, definition.id, ruleset)?;
     let mode =
         combat_attack_roll_mode(state, Some(combat), attacker, CombatTarget::Player, ruleset);
+    if can_offer_additional_opponent_foresight(state, combat, definition, ruleset) {
+        events.push(GameEvent::CombatAdditionalOpponentForesightOffered {
+            pending: Box::new(crate::PendingAdditionalOpponentForesight {
+                attacker: definition.id,
+                attack_modifier: i16::from(definition.attack.attack_bonus),
+                attack_mode: mode,
+                target_ac,
+            }),
+        });
+        return Ok(true);
+    }
     let attack = roll_attack_with_mode(
         rng,
         &format!("{} attack", definition.name),
@@ -72,6 +84,23 @@ pub(super) fn append_opponent_attack(
         )?;
     }
     Ok(false)
+}
+
+fn can_offer_additional_opponent_foresight(
+    state: &GameState,
+    combat: &CombatState,
+    definition: &DuelOpponentDefinition,
+    ruleset: &RulesetCatalog,
+) -> bool {
+    foresight_pool_size(state, ruleset).is_some()
+        && !state.foresight_rolls.is_empty()
+        && combat.foresight_used_round != Some(combat.round)
+        && definition.targeting.visible
+        && !player_has_condition_tag(combat, ruleset, crate::ConditionTag::Blinded)
+        && !combat.area_blocks_sight_between(
+            CombatTarget::Player,
+            CombatTarget::AdditionalOpponent(definition.id),
+        )
 }
 
 fn additional_attack_target_ac(

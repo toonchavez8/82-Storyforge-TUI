@@ -235,6 +235,7 @@ pub(super) fn handle_command_inner(
         command,
         GameCommand::DeclineCombatReaction
             | GameCommand::UseProtectionReaction
+            | GameCommand::UseAdditionalOpponentAttackForesight { .. }
             | GameCommand::UsePreparedCounter
             | GameCommand::ResistCombatCondition { .. }
     ) || matches!(
@@ -312,6 +313,22 @@ pub(super) fn handle_command_inner(
     {
         return rejected_command(
             "respond to the opponent's surrender before taking another action".to_owned(),
+        );
+    }
+    if state
+        .combat
+        .as_ref()
+        .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+        && !matches!(
+            command,
+            GameCommand::UseAdditionalOpponentAttackForesight { .. }
+                | GameCommand::DeclineCombatReaction
+                | GameCommand::SelectNextChoice { .. }
+                | GameCommand::SelectPreviousChoice { .. }
+        )
+    {
+        return rejected_command(
+            "choose or decline Foresight before the added opponent attacks".to_owned(),
         );
     }
     if state
@@ -461,6 +478,7 @@ pub(super) fn handle_command_inner(
         | GameCommand::CombatActionAtTargetWithForesight { .. }
         | GameCommand::CombatActionWithForesight { .. }
         | GameCommand::CombatActionWithOpponentForesight { .. }
+        | GameCommand::UseAdditionalOpponentAttackForesight { .. }
         | GameCommand::UseActionSurge { .. }
         | GameCommand::CastSpellAtTargetWithForesight { .. }
         | GameCommand::CastAdjustedSpellWithForesight { .. }

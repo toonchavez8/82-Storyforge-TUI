@@ -86,6 +86,7 @@ pub(super) fn apply(
         | GameEvent::ForesightSpellCastChosen { .. }
         | GameEvent::ForesightCombatActionChosen { .. }
         | GameEvent::ForesightOpponentCheckChosen { .. }
+        | GameEvent::ForesightAdditionalOpponentAttackChosen { .. }
         | GameEvent::CombatHitPointsSensed { .. }
         | GameEvent::RestInterrupted { .. }
         | GameEvent::CombatOpeningSurpriseResolved { .. }

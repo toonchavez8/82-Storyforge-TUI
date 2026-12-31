@@ -195,6 +195,19 @@ pub fn apply_events_with_campaign_rules(
             index += count;
             continue;
         }
+        if let Some(GameEvent::ForesightAdditionalOpponentAttackChosen { roll_index, .. }) =
+            events.get(index)
+        {
+            let command = GameCommand::UseAdditionalOpponentAttackForesight {
+                roll_index: *roll_index,
+            };
+            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
+            else {
+                return;
+            };
+            index += count;
+            continue;
+        }
         if matches!(
             events.get(index),
             Some(GameEvent::ForesightCombatRollUsed { .. })

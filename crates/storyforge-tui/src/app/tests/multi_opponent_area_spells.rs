@@ -6,15 +6,15 @@ use std::{
 };
 
 use storyforge_core::{
-    CharacterResource, CombatState, CombatTarget, ContentId, DiceGroup, DiceRollRequest,
-    DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition, GameEvent,
-    OpponentId, RollMode, SpellEffectApplication, SpellSlotState,
+    BattlefieldActor, CharacterResource, CombatState, CombatTarget, ContentId, DiceGroup,
+    DiceRollRequest, DuelCreatureKind, DuelOpponent, DuelOpponentAttack, DuelOpponentDefinition,
+    GameCommand, GameEvent, OpponentId, RollMode, SpellEffectApplication, SpellSlotState,
 };
 
 use crate::action::UiAction;
 
-use super::super::CampaignLaunchMode;
-use super::{App, campaign_engine, level_up_fixture_for_class};
+use super::super::{CampaignLaunchMode, Focus};
+use super::{App, assert_terminal_contains, campaign_engine, level_up_fixture_for_class};
 
 #[test]
 fn spellbook_expulso_pushes_an_additional_opponent_and_resumes_its_position() {
@@ -207,6 +207,145 @@ fn spellbook_foresight_replaces_a_visible_additional_opponents_save_and_resumes(
 }
 
 #[test]
+fn additional_opponent_attack_foresight_prompt_resumes_from_a_saved_turn() {
+    let (mut app, save_dir, additional_id) = additional_opponent_attack_app(None);
+    let offered = app.engine.dispatch(GameCommand::CombatAction {
+        action: storyforge_core::CombatAction::EndTurn,
+    });
+    app.sync_character_from_engine();
+    assert!(
+        offered.iter().any(|event| matches!(
+            event,
+            GameEvent::CombatAdditionalOpponentForesightOffered { pending }
+                if pending.attacker == additional_id
+        )),
+        "the additional opponent should pause before rolling: {offered:#?}"
+    );
+    assert_terminal_contains(&app, "FORESIGHT: Second training shade is about to attack.");
+    app.persist_save().expect("the pending attack should save");
+
+    let pack = academy_pack_path();
+    let mut resume_campaign = App::load_new_pack(&pack)
+        .expect("the Academy campaign should reload")
+        .campaign
+        .expect("the reloaded app should keep its campaign");
+    resume_campaign.root.clone_from(&save_dir);
+    let mut resumed = App::load_campaign_mode(resume_campaign, CampaignLaunchMode::Load)
+        .expect("the pending Foresight choice should resume");
+    resumed.focus = Focus::Actions;
+    assert!(
+        resumed
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| {
+                combat
+                    .pending_additional_opponent_foresight
+                    .as_ref()
+                    .is_some_and(|pending| {
+                        pending.attacker == additional_id && pending.target_ac > 0
+                    })
+            })
+    );
+    assert_terminal_contains(&resumed, "[1-3] Use stored roll");
+
+    resumed.update(UiAction::UseOpponentForesight(0));
+    assert!(
+        resumed
+            .engine
+            .state()
+            .event_log
+            .iter()
+            .any(|event| matches!(
+                event,
+                GameEvent::ForesightAdditionalOpponentAttackChosen {
+                    attacker,
+                    roll_index: 0
+                } if *attacker == additional_id
+            ))
+    );
+    assert!(resumed.engine.state().event_log.iter().any(|event| matches!(
+        event,
+        GameEvent::ForesightCombatRollUsed { index: 0, roll }
+            if roll.request.label == "Second training shade attack" && roll.dice[0].value == 20
+    )));
+    assert_eq!(resumed.engine.state().foresight_rolls, [3]);
+    assert!(
+        resumed
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| {
+                combat.pending_additional_opponent_foresight.is_none()
+                    && combat.foresight_used_round.is_some()
+            })
+    );
+
+    resumed
+        .persist_save()
+        .expect("the resolved attack should save");
+    let mut saved_campaign = App::load_new_pack(&pack)
+        .expect("the Academy campaign should reload")
+        .campaign
+        .expect("the reloaded app should keep its campaign");
+    saved_campaign.root.clone_from(&save_dir);
+    let restored = App::load_campaign_mode(saved_campaign, CampaignLaunchMode::Load)
+        .expect("the resolved attack should resume");
+    assert_eq!(restored.engine.state().foresight_rolls, [3]);
+    assert!(
+        restored
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| { combat.pending_additional_opponent_foresight.is_none() })
+    );
+
+    fs::remove_dir_all(save_dir).expect("the temporary save should be removed");
+}
+
+#[test]
+fn additional_opponent_attack_foresight_can_be_declined_for_a_normal_roll() {
+    let (mut app, save_dir, _) = additional_opponent_attack_app(None);
+    app.engine.dispatch(GameCommand::CombatAction {
+        action: storyforge_core::CombatAction::EndTurn,
+    });
+    app.sync_character_from_engine();
+    app.focus = Focus::Actions;
+    assert!(
+        app.engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+    );
+
+    app.update(UiAction::Confirm);
+
+    assert!(app.engine.state().event_log.iter().any(|event| matches!(
+        event,
+        GameEvent::DiceRolled { roll }
+            if roll.request.label == "Second training shade attack"
+    )));
+    assert!(!app.engine.state().event_log.iter().any(|event| matches!(
+        event,
+        GameEvent::ForesightAdditionalOpponentAttackChosen { .. }
+    )));
+    assert_eq!(app.engine.state().foresight_rolls, [20, 3]);
+    assert!(
+        app.engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| { combat.pending_additional_opponent_foresight.is_none() })
+    );
+
+    fs::remove_dir_all(save_dir).expect("the temporary save should be removed");
+}
+
+#[test]
 #[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
 fn prepare_expulso_additional_opponent_terminal_fixture() {
     prepare_area_spell_terminal_fixture(
@@ -285,6 +424,50 @@ fn prepare_foresight_additional_opponent_terminal_fixture() {
 
     println!(
         "Prepared the additional-opponent Foresight playtest at {}",
+        destination.display()
+    );
+    println!(
+        "Launch with: cargo run -p storyforge-tui -- play --pack {}",
+        destination.display()
+    );
+}
+
+#[test]
+#[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
+fn prepare_foresight_additional_opponent_attack_terminal_fixture() {
+    let source_pack = academy_pack_path();
+    let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let destination =
+        std::env::var_os("STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_ATTACK_PLAYTEST_DESTINATION")
+            .map_or_else(
+                || project_root.join("target/foresight-additional-opponent-attack-playtest"),
+                PathBuf::from,
+            );
+    assert!(
+        !destination.exists(),
+        "choose a new playtest destination to preserve existing saves"
+    );
+    copy_directory(&source_pack, &destination)
+        .expect("the isolated Academy playtest copy should be created");
+
+    let (mut app, temporary_save_dir, _) = additional_opponent_attack_app(Some(&destination));
+    app.engine.dispatch(GameCommand::CombatAction {
+        action: storyforge_core::CombatAction::EndTurn,
+    });
+    app.sync_character_from_engine();
+    assert!(
+        app.engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| { combat.pending_additional_opponent_foresight.is_some() })
+    );
+    app.persist_save()
+        .expect("the prepared attack prompt should save into its isolated copy");
+    fs::remove_dir_all(temporary_save_dir)
+        .expect("the temporary test save should be removed after exporting the copy");
+    println!(
+        "Prepared the additional-opponent Foresight attack playtest at {}",
         destination.display()
     );
     println!(
@@ -455,6 +638,39 @@ fn grant_foresight(state: &mut storyforge_core::GameState) {
             ContentId::new("ww.feature.school.divination.foresight").expect("valid feature ID"),
         );
     state.foresight_rolls = vec![20, 3];
+}
+
+fn additional_opponent_attack_app(save_root: Option<&Path>) -> (App, PathBuf, OpponentId) {
+    let (mut app, save_dir, _, additional_id) =
+        area_spell_app("ww.spell.incarcerous", "core.ability.strength", save_root);
+    let campaign = app
+        .campaign
+        .take()
+        .expect("the Academy campaign should load");
+    let mut state = app.engine.state().clone();
+    let combat = state
+        .combat
+        .as_mut()
+        .expect("the fixture should have a duel");
+    combat.setup.enemy_attack_bonus = -20;
+    combat.bonus_action_used = true;
+    let attacker = combat
+        .setup
+        .additional_opponents
+        .iter_mut()
+        .find(|opponent| opponent.id == additional_id)
+        .expect("the fixture should have the added opponent");
+    attacker.position_feet = 5;
+    attacker.targeting.distance_feet = 5;
+    if let Some(battlefield) = combat.battlefield.as_mut() {
+        battlefield
+            .positions
+            .insert(BattlefieldActor::AdditionalOpponent(additional_id), 5);
+    }
+    grant_foresight(&mut state);
+    app.engine = campaign_engine(state, &campaign).expect("the fixture campaign should build");
+    app.campaign = Some(campaign);
+    (app, save_dir, additional_id)
 }
 
 fn academy_pack_path() -> PathBuf {

@@ -5007,3 +5007,34 @@ campaigns pass strict validation with zero diagnostics. Doctor reports ok
 on the isolated playtest copy. The 80x24 route doused both seeded flames and
 resumed in round 2 with nine rounds remaining. This work used local W&W only;
 the user will provide D&D 2014/2024 sources later.
+
+## Phase 5.3 Foresight before an additional opponent's attack — 2026-12-31
+
+Local W&W PDF page 23 supports Foresight on a visible creature's roll. Before
+a visible additional opponent's basic attack, Storyforge offers a stored d20
+or a normal roll. Visibility, blocked sight, range, and the one-use-per-round
+gate are checked before pausing. A hit continues through the existing
+post-roll reaction path. Other active rolls and condition saves during an
+additional opponent's response remain open.
+
+Replay validates the stable attacker, pending modifier and target AC, selected
+pool index, stored die, and following attack resolution. Invalid indices do
+not mutate combat, the Foresight pool, or RNG. The serialized prompt resumes
+from save schema 13; schema 12 and schema 11 fixtures still upgrade. W&W pack
+versions and fingerprints are unchanged.
+
+Focused core and TUI tests pass. The core cases cover a visible prompt,
+one-use-per-round, a second opponent, hidden-opponent fallback, replay, and
+forged events. TUI cases cover stored and normal rolls and prompt/resolution
+save-resume. At 80x24, an isolated fixture opened on the prompt; `j`, then `1`
+used the stored 20, showed the ordinary reaction after a hit, and resumed at
+round 2 after Esc, quit, and relaunch. The isolated fixture destination is
+configurable through
+`STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_ATTACK_PLAYTEST_DESTINATION`.
+
+Formatting, locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,068 passed, 9 ignored; 909 core, 380 content, 648 TUI, 108
+terminal transcripts). Strict Academy, standalone W&W, local D&D 2014/2024
+SRD, and both Wizard campaign validation report zero warnings or errors.
+Academy and the isolated playtest copy pass doctor. Only the local W&W page
+23 was used; the user will provide the D&D 2014/2024 books later.

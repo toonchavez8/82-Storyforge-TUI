@@ -322,7 +322,7 @@ use enemy_turns::{append_downed_enemy_turn, append_enemy_turn, append_enemy_turn
 mod additional_opponent_turns;
 use additional_opponent_turns::{
     append_additional_opponent_responses, append_pending_additional_opponent_attack_resolution,
-    has_living_additional_opponents,
+    has_living_additional_opponents, resolve_pending_additional_opponent_attack_foresight,
 };
 mod hostile_spells;
 use condition_projection::append_condition_turn_start;

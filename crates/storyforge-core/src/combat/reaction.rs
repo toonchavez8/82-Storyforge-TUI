@@ -9,6 +9,8 @@ pub enum CombatReactionTrigger {
     HitByAttack,
     /// An attack on a nearby ally is waiting for the Protection choice.
     Protection,
+    /// An added opponent's attack is waiting for a pre-roll Foresight choice.
+    AdditionalOpponentPreRoll,
     /// An opponent's spell is waiting for its effects to resolve.
     OpponentCastSpell,
     /// A magical effect applied a condition that the character can resist.
@@ -34,6 +36,8 @@ impl CombatState {
             Some(CombatReactionTrigger::ConditionApplied)
         } else if self.pending_protection_attack.is_some() {
             Some(CombatReactionTrigger::Protection)
+        } else if self.pending_additional_opponent_foresight.is_some() {
+            Some(CombatReactionTrigger::AdditionalOpponentPreRoll)
         } else if self.pending_enemy_attack.is_some() {
             Some(CombatReactionTrigger::HitByAttack)
         } else if self.pending_enemy_spell.is_some() {
@@ -64,6 +68,9 @@ pub(crate) fn reaction_accepts(trigger: CombatReactionTrigger, command: &GameCom
         GameCommand::DeclineCombatReaction => return true,
         GameCommand::UseProtectionReaction => {
             return trigger == CombatReactionTrigger::Protection;
+        }
+        GameCommand::UseAdditionalOpponentAttackForesight { .. } => {
+            return trigger == CombatReactionTrigger::AdditionalOpponentPreRoll;
         }
         GameCommand::UsePreparedCounter | GameCommand::DeflectHostileSpell { .. } => {
             return trigger == CombatReactionTrigger::OpponentCastSpell;

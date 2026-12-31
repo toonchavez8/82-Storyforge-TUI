@@ -950,9 +950,49 @@ preview. The shade uses the stored 20 on its Strength save. The combat log
 should record the successful save and the pool should retain only the 3. Quit
 and reopen the same pack to check the saved encounter state.
 
-Additional-opponent attacks and other checks that resolve automatically still
-have no pre-roll Foresight prompt. Keep those mechanics pending until the turn
-flow can pause before rolling and present a playable choice.
+Additional-opponent attacks and other checks that resolve automatically need
+their own pre-roll prompt and validation. The basic-attack prompt is documented
+below; other active d20 checks and condition saves remain open.
+
+## Pre-roll Foresight on an additional opponent's basic attack - 2026-12-31
+
+Wands & Wizards page 23 permits a stored result on a visible creature's roll.
+When a visible additional opponent is about to make its basic attack, the duel
+pauses before rolling. The player can choose a stored Foresight result or let
+the attack roll normally. Foresight is still limited to one use per round.
+Blinded or blocked sight, an invisible opponent, and an opponent that cannot
+attack the player do not open the prompt. If the attack hits, the existing
+post-roll reaction path still applies.
+
+The pending attack captures the opponent ID, attack modifier, roll mode, and
+target AC so save/resume resolves the same attack. Core replay checks the
+selected stored face and attack outcome. The prompt is serialized as an
+optional combat field; save schema 13 reads schemas 12 and 11. Content
+fingerprints do not change. Automatic checks other than this basic attack,
+including condition saves, remain open.
+
+Run the focused core and TUI checks:
+
+```powershell
+cargo test -p storyforge-core --lib foresight_additional_opponent_tests --locked
+cargo test -p storyforge-tui --bin storyforge-tui --all-features additional_opponent_attack_foresight --locked
+cargo test -p storyforge-tui --bin storyforge-tui --all-features schema_twelve_targeted_spell_event_defaults_to_one_target_and_upgrades --locked
+cargo test -p storyforge-tui --bin storyforge-tui --all-features schema_eleven_saves_still_upgrade_to_schema_thirteen --locked
+```
+
+Prepare and launch the isolated 80x24 encounter:
+
+```powershell
+$playtest = Join-Path (Get-Location) "target/foresight-additional-opponent-attack-manual"
+$env:STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_ATTACK_PLAYTEST_DESTINATION = $playtest
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_foresight_additional_opponent_attack_terminal_fixture -- --ignored --nocapture
+cargo run -p storyforge-tui -- play --pack $playtest
+```
+
+The fixture resumes at the pre-roll prompt. Press `j` to focus Actions, then
+press `1` to spend the first stored d20, or Enter/Esc to roll normally. If the
+attack hits, Esc declines the ordinary post-roll reaction. Quit and launch the
+same pack again to verify the saved round and remaining Foresight pool.
 
 ## Cipher Foresight - 2026-12-21
 

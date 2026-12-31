@@ -1,9 +1,14 @@
+#[path = "foresight_combat/replay.rs"]
+mod replay;
+
 use super::{
     ChaCha8Rng, CombatAction, CombatActor, CombatTarget, DiceGroup, DiceRoll, DiceRollRequest,
     GameCommand, GameEvent, GameState, InventoryRules, RulesetCatalog, RuntimeRules,
     apply_events_with_magic_rules_and_shop_locations, foresight_pool_size, handle_command_with_rng,
     rejected_command, rng_from_state, roll_attack_with_mode,
 };
+
+pub(super) use replay::{apply, replay};
 
 pub(super) fn plan(
     state: &GameState,
@@ -192,153 +197,4 @@ pub(super) fn matches_roll(roll: &DiceRoll, expected: &DiceRollRequest) -> bool 
         && die.kept
         && (1..=20).contains(&die.value)
         && roll.total == i16::from(die.value).saturating_add(request.modifier)
-}
-
-pub(super) fn apply(
-    state: &mut GameState,
-    events: &[GameEvent],
-    index: usize,
-    ruleset: &RulesetCatalog,
-) {
-    let Some(GameEvent::ForesightCombatRollUsed {
-        index: pool_index,
-        roll,
-    }) = events.get(index)
-    else {
-        return;
-    };
-    let [die] = roll.dice.as_slice() else {
-        return;
-    };
-    let valid = foresight_pool_size(state, ruleset).is_some()
-        && state.foresight_rolls.get(*pool_index) == Some(&die.value)
-        && matches_roll(roll, &roll.request)
-        && events[..index].iter().any(|event| {
-            matches!(event, GameEvent::CombatActionDeclared { action }
-                if action.supports_foresight_attack() || action.supports_foresight_check() || action.supports_opponent_foresight())
-        })
-        && (matches!(events.get(index + 1), Some(GameEvent::CombatAttackResolved {
-            attacker: CombatActor::Player, total, ..
-        }) if *total == roll.total)
-            || valid_contest_check(events, index, roll)
-            || matches!(events.get(index + 1), Some(GameEvent::CombatEscapeResolved { total, .. })
-                if *total == roll.total && roll.request.label == "Escape check")
-            || matches!(events.get(index + 1), Some(GameEvent::CombatStabilizationCheckResolved { total, .. })
-                if *total == roll.total && roll.request.label.ends_with(" stabilization check"))
-            || matches!(events.get(index + 1), Some(GameEvent::CombatIntimidationResolved { .. })
-                if roll.request.label == "Combat intimidation")
-            || valid_opponent_check(state, events, index, roll, ruleset))
-        && state
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.foresight_used_round != Some(combat.round));
-    if valid {
-        state.foresight_rolls.remove(*pool_index);
-        if let Some(combat) = state.combat.as_mut() {
-            combat.foresight_used_round = Some(combat.round);
-        }
-    }
-}
-
-fn valid_opponent_check(
-    state: &GameState,
-    events: &[GameEvent],
-    index: usize,
-    roll: &DiceRoll,
-    ruleset: &RulesetCatalog,
-) -> bool {
-    let Some(combat) = state.combat.as_ref() else {
-        return false;
-    };
-    if !super::can_observe_duel_opponent(state, ruleset) {
-        return false;
-    }
-    let prior = index.checked_sub(1).and_then(|prior| events.get(prior));
-    if matches!(prior, Some(GameEvent::SustainedSpellActionResolved { save, .. }) if save.as_ref() == roll)
-    {
-        return true;
-    }
-    if !matches!(prior, Some(GameEvent::DiceRolled { .. })) {
-        return false;
-    }
-    match events.get(index + 1) {
-        Some(GameEvent::CombatGrappleResolved { opponent_total, .. }) => {
-            *opponent_total == roll.total
-                && roll.request.label == format!("{} grapple defense", combat.setup.enemy_name)
-        }
-        Some(GameEvent::CombatDisarmResolved { opponent_total, .. }) => {
-            *opponent_total == roll.total
-                && roll.request.label == format!("{} disarm defense", combat.setup.enemy_name)
-        }
-        _ => false,
-    }
-}
-
-fn valid_contest_check(events: &[GameEvent], index: usize, roll: &DiceRoll) -> bool {
-    matches!(
-        roll.request.label.as_str(),
-        "Grapple: Strength (Athletics) check" | "Disarm: Strength (Athletics) check"
-    ) && matches!(events.get(index + 1), Some(GameEvent::DiceRolled { .. }))
-        && matches!(events.get(index + 2), Some(
-            GameEvent::CombatGrappleResolved { player_total, .. }
-                | GameEvent::CombatDisarmResolved { player_total, .. }
-        ) if *player_total == roll.total)
-}
-
-pub(super) fn replay(
-    state: &mut GameState,
-    events: &[GameEvent],
-    index: usize,
-    runtime: &RuntimeRules<'_>,
-    action: CombatAction,
-    roll_index: usize,
-    opponent: bool,
-) -> Option<usize> {
-    let target = events
-        .get(index.saturating_add(1)..)
-        .unwrap_or_default()
-        .iter()
-        .find_map(|event| match event {
-            GameEvent::CombatAttackResolved {
-                attacker: CombatActor::Player,
-                target: Some(target),
-                ..
-            } => Some(*target),
-            _ => None,
-        })
-        .unwrap_or(CombatTarget::Enemy);
-    let command = if opponent {
-        GameCommand::CombatActionWithOpponentForesight { action, roll_index }
-    } else if target != CombatTarget::Enemy {
-        GameCommand::CombatActionAtTargetWithForesight {
-            action,
-            target,
-            roll_index,
-        }
-    } else {
-        GameCommand::CombatActionWithForesight { action, roll_index }
-    };
-    let expected = handle_command_with_rng(state, &command, runtime, &mut rng_from_state(state));
-    if !matches!(
-        expected.first(),
-        Some(
-            GameEvent::ForesightCombatActionChosen { .. }
-                | GameEvent::ForesightOpponentCheckChosen { .. }
-        )
-    ) || events.get(index..index.checked_add(expected.len())?) != Some(expected.as_slice())
-    {
-        return None;
-    }
-    apply_events_with_magic_rules_and_shop_locations(
-        state,
-        &expected[1..],
-        runtime.inventory,
-        runtime.loot,
-        runtime.ruleset,
-        runtime.magic,
-        runtime.shop_locations,
-        runtime.quests,
-        &runtime.social.regions,
-    );
-    Some(expected.len())
 }

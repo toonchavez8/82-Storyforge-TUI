@@ -2,6 +2,33 @@
 
 use super::super::{App, CombatTarget};
 
+pub(in crate::ui) fn render_pending_additional_opponent_foresight(
+    app: &App,
+    combat: &storyforge_core::CombatState,
+    pending: &storyforge_core::PendingAdditionalOpponentForesight,
+    mut lines: Vec<String>,
+) -> String {
+    let name = combat
+        .setup
+        .additional_opponents
+        .iter()
+        .find(|opponent| opponent.id == pending.attacker)
+        .map_or_else(
+            || format!("opponent {}", pending.attacker.0),
+            |opponent| opponent.name.clone(),
+        );
+    lines.extend([
+        String::new(),
+        format!("FORESIGHT: {name} is about to attack."),
+        "Choose a recorded d20, or let the attack roll normally.".to_owned(),
+        "[1-3] Use stored roll  [Enter/Esc] Roll normally".to_owned(),
+    ]);
+    for (index, value) in app.engine.state().foresight_rolls.iter().enumerate() {
+        lines.push(format!("Foresight {} = {value}", index + 1));
+    }
+    lines.join("\n")
+}
+
 /// Keeps the terminal prompt and transcript choices aligned for Protection.
 pub(in crate::ui) fn protection_reaction_choices(
     combat: &storyforge_core::CombatState,

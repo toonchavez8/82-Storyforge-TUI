@@ -141,6 +141,29 @@ pub(super) fn transcript_view_inner(app: &App) -> crate::transcript::View {
         }
         Screen::Story => {
             if let Some(combat) = &app.engine.state().combat {
+                if let Some(pending) = &combat.pending_additional_opponent_foresight {
+                    let name = combat
+                        .setup
+                        .additional_opponents
+                        .iter()
+                        .find(|opponent| opponent.id == pending.attacker)
+                        .map_or_else(
+                            || format!("opponent {}", pending.attacker.0),
+                            |opponent| opponent.name.clone(),
+                        );
+                    let actions =
+                        std::iter::once("Roll normally".to_owned())
+                            .chain(app.engine.state().foresight_rolls.iter().enumerate().map(
+                                |(index, value)| format!("Use Foresight {} ({value})", index + 1),
+                            ))
+                            .collect();
+                    return View {
+                        key: format!("additional-opponent-foresight:{}", combat.round),
+                        heading: "Foresight choice".into(),
+                        body: format!("{name} is about to attack."),
+                        actions,
+                    };
+                }
                 if let Some(pending) = &combat.pending_protection_attack {
                     return View {
                         key: format!("protection-reaction:{}", combat.round),

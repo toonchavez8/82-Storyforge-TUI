@@ -16,6 +16,16 @@ impl App {
         foresight: Option<usize>,
         opponent: bool,
     ) {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+        {
+            self.confirm_additional_opponent_foresight(foresight);
+            return;
+        }
         if self.confirm_pending_combat_reaction() {
             return;
         }
@@ -120,6 +130,15 @@ impl App {
             .is_some_and(|combat| combat.pending_enemy_spell.is_some())
         {
             self.confirm_hostile_spell_reaction();
+            return true;
+        }
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+        {
             return true;
         }
         if self

@@ -1609,7 +1609,41 @@ Formatting, locked workspace check, strict Clippy, and the all-feature
 workspace test suite pass (2,063 passed, 8 ignored; 907 core, 645 TUI, 108
 terminal transcripts). Academy, W&W, local D&D 2014/2024 SRD, and both Wizard
 campaigns pass strict validation with zero diagnostics. Academy doctor reports
-`ok`. The next open Foresight item is a pre-roll choice for attacks and checks
-that resolve automatically during an additional opponent's response. Passive
-checks have no roll to replace. No external D&D rules sources were used; the
-user will provide the 2014/2024 books later.
+`ok`. The additional opponent's visible basic attack now has a pre-roll
+Foresight choice. Other active automatic d20 rolls and condition saves during
+an additional opponent's response remain open; passive checks have no roll to
+replace. No external D&D rules sources were used; the user will provide the
+2014/2024 books later.
+
+## Phase 5.3 Foresight before an additional opponent's attack — 2026-12-31
+
+Local W&W page 23 supports using one stored result on a visible creature's
+roll. The duel now pauses before a visible additional opponent's basic attack
+and lets the player spend a stored d20 or roll normally. The offer is gated by
+opponent visibility, player sight, range, and the once-per-round Foresight
+limit. The existing post-hit reaction flow still follows a hit. Other active
+d20 checks and condition saves during automatic additional-opponent responses
+remain open.
+
+The pending attack stores its stable opponent ID, modifier, roll mode, and
+target AC. Core replay verifies the choice, pool index, stored face, and
+resulting resolution. Invalid indices leave combat, the pool, and RNG intact.
+The prompt survives save/resume. Save schema is 13; schemas 12 and 11 upgrade
+through the decoder. W&W content versions and fingerprints did not change.
+
+At 80x24, the prepared isolated Academy fixture opened directly on the
+additional opponent's attack prompt. After `j`, key `1` used the stored 20 and
+the log showed the hit at 20 vs AC 10. The normal Protego reaction prompt
+appeared; Esc declined it. Quit and relaunch resumed at round 2. The TUI test
+also verifies that roll 3 remains after spending 20 and that both prompt and
+resolved state persist across save/resume. The fixture uses
+`STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_ATTACK_PLAYTEST_DESTINATION` to
+choose a fresh isolated path.
+
+`cargo fmt --all --check`, locked workspace check, strict all-target/all-feature
+Clippy, and the all-feature workspace suite pass (2,068 passed, 9 ignored;
+909 core, 380 content, 648 TUI, and 108 terminal transcripts). Academy,
+standalone W&W, local D&D 2014/2024 SRD, and both Wizard campaigns pass strict
+validation with zero warnings or errors. Academy and the isolated playtest
+copy pass doctor with save schema 13. This work used local W&W only; the user
+will provide the 2014 and 2024 D&D books later.

@@ -8,17 +8,19 @@ use super::{
     ChaCha8Rng, CombatOutcome, CombatState, CombatTarget, GameEvent, GameState, RulesetCatalog,
     append_combat_end, append_condition_action_save, append_condition_turn_end,
     append_condition_turn_start, append_round_advance, condition_prevents_actions,
-    event_batch_downed_target, project_conditions_from_events,
+    event_batch_downed_target, foresight_combat, foresight_spell, project_conditions_from_events,
 };
 use crate::{DuelOpponentDefinition, OpponentId};
 
 mod attack;
 mod movement;
 mod pending_attack;
+mod pending_foresight;
 
 use attack::append_opponent_attack;
 use movement::{move_opponent_toward_player, opponent_can_attack_player};
 pub(super) use pending_attack::append_pending_additional_opponent_attack_resolution;
+pub(super) use pending_foresight::resolve_pending_additional_opponent_attack_foresight;
 
 pub(super) fn has_living_additional_opponents(events: &[GameEvent], combat: &CombatState) -> bool {
     let mut projected = combat.clone();
@@ -54,6 +56,20 @@ pub(super) fn append_additional_opponent_responses(
     project_opponent_hit_points(&events, &mut projected_combat);
     let mut projected_state = state.clone();
     projected_state.combat = Some(projected_combat.clone());
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            GameEvent::ForesightCombatRollUsed { .. } => {
+                foresight_combat::apply(&mut projected_state, &events, index, ruleset);
+            }
+            GameEvent::ForesightSpellRollUsed { .. } => {
+                foresight_spell::apply(&mut projected_state, &events, index, ruleset);
+            }
+            _ => {}
+        }
+    }
+    if let Some(projected) = projected_state.combat.as_ref() {
+        projected_combat = projected.clone();
+    }
 
     for definition in definitions.iter().skip(start_index) {
         let target = CombatTarget::AdditionalOpponent(definition.id);

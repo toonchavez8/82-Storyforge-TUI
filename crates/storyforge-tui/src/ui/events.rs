@@ -1,6 +1,7 @@
 //! Events rendering and presentation.
 
 mod combat;
+mod foresight;
 mod other;
 mod spells;
 
@@ -11,6 +12,7 @@ use super::{
 };
 
 pub(super) use combat::combat_event_line;
+use foresight::foresight_event_line;
 use other::{cipher_event_line, companion_event_line, item_event_line, school_event_line};
 pub(super) use spells::spell_condition_event_line;
 use spells::spell_held_object_knockback_event_line;
@@ -100,15 +102,10 @@ pub(super) fn game_event_line_inner(
     event: &GameEvent,
     condition_definitions: &[storyforge_core::ConditionDefinition],
 ) -> String {
+    if let Some(line) = foresight_event_line(event) {
+        return line;
+    }
     match event {
-        GameEvent::ForesightCombatRollUsed { roll, .. } => format!("Foresight roll: {}", roll.total),
-        GameEvent::ForesightSpellRollUsed { roll, .. } => format!("Foresight spell roll: {}", roll.total),
-        GameEvent::ForesightAdjustedSpellCastChosen { .. }
-        | GameEvent::ForesightSpellCastChosen { .. }
-        | GameEvent::ForesightCombatActionChosen { .. }
-        | GameEvent::ForesightOpponentCheckChosen { .. } => String::new(),
-        GameEvent::ForesightRefreshed { rolls } => format!("Foresight recorded: {rolls:?}"),
-        GameEvent::ForesightRollUsed { value, .. } => format!("Foresight used: {value}"),
         GameEvent::Companion(event) => companion_event_line(event),
         GameEvent::SceneChoiceResolved { choice_id } => format!("Choice: {choice_id}"),
         GameEvent::HuntedCreatureTrackingStarted { tracking } => hunted_tracking_text(tracking),

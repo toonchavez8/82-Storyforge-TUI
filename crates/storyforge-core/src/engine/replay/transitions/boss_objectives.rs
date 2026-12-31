@@ -327,7 +327,21 @@ pub(super) fn apply(
         }
         GameEvent::CombatReactionOffered { pending } => {
             if let Some(combat) = state.combat.as_mut() {
+                if let Some(attacker) = pending.attacker_opponent
+                    && combat
+                        .pending_additional_opponent_foresight
+                        .as_ref()
+                        .is_some_and(|prompt| prompt.attacker == attacker)
+                {
+                    combat.pending_additional_opponent_foresight = None;
+                }
                 combat.pending_enemy_attack = Some((**pending).clone());
+                state.advance_combat_reaction_sequence();
+            }
+        }
+        GameEvent::CombatAdditionalOpponentForesightOffered { pending } => {
+            if let Some(combat) = state.combat.as_mut() {
+                combat.pending_additional_opponent_foresight = Some((**pending).clone());
                 state.advance_combat_reaction_sequence();
             }
         }
@@ -358,6 +372,7 @@ pub(super) fn apply(
             if let Some(combat) = state.combat.as_mut() {
                 combat.pending_enemy_attack = None;
                 combat.pending_protection_attack = None;
+                combat.pending_additional_opponent_foresight = None;
                 combat.pending_enemy_spell = None;
                 combat.pending_condition_resistance = None;
             }
@@ -434,6 +449,14 @@ pub(super) fn apply(
                     .is_some_and(|pending| pending.attacker_opponent == Some(*attacker))
             {
                 combat.pending_enemy_attack = None;
+            }
+            if let Some(combat) = state.combat.as_mut()
+                && combat
+                    .pending_additional_opponent_foresight
+                    .as_ref()
+                    .is_some_and(|pending| pending.attacker == *attacker)
+            {
+                combat.pending_additional_opponent_foresight = None;
             }
         }
         _ => unreachable!("event routed to the wrong replay handler"),

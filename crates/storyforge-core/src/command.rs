@@ -331,6 +331,12 @@ pub enum GameCommand {
         roll_index: usize,
     },
 
+    /// Replaces a visible added opponent's pending attack with a stored d20.
+    UseAdditionalOpponentAttackForesight {
+        /// Position in the current Foresight pool.
+        roll_index: usize,
+    },
+
     /// Declines the currently pending combat reaction.
     DeclineCombatReaction,
 
@@ -771,6 +777,9 @@ impl GameCommand {
             Self::CombatActionAtTargetWithForesight { .. } => "combat-action-targeted-foresight",
             Self::CombatActionWithForesight { .. } => "combat-action-foresight",
             Self::CombatActionWithOpponentForesight { .. } => "combat-opponent-foresight",
+            Self::UseAdditionalOpponentAttackForesight { .. } => {
+                "additional-opponent-attack-foresight"
+            }
             Self::DeclineCombatReaction
             | Self::UseProtectionReaction
             | Self::UsePreparedCounter

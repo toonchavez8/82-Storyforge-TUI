@@ -63,6 +63,7 @@ impl App {
                 if self.screen == Screen::Story
                     && self.engine.state().combat.as_ref().is_some_and(|combat| {
                         combat.pending_protection_attack.is_some()
+                            || combat.pending_additional_opponent_foresight.is_some()
                             || combat.pending_enemy_attack.is_some()
                             || combat.pending_enemy_spell.is_some()
                             || combat.pending_condition_resistance.is_some()
@@ -105,6 +106,12 @@ impl App {
             .combat
             .as_ref()
             .is_some_and(|combat| combat.pending_protection_attack.is_some());
+        let pending_foresight = self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some());
         let pending_condition = self.engine.state().combat.as_ref().is_some_and(|combat| {
             combat.pending_condition_resistance.is_some()
                 || !combat.pending_hazard_resistances.is_empty()
@@ -122,6 +129,8 @@ impl App {
             "You let the attack against your ally proceed.".to_owned()
         } else if pending_condition {
             "You let the condition remain.".to_owned()
+        } else if pending_foresight {
+            "The added opponent rolls its attack normally.".to_owned()
         } else {
             "You take the hit.".to_owned()
         });

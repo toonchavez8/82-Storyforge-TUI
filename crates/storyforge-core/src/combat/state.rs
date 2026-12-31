@@ -84,6 +84,9 @@ pub struct CombatState {
     /// Incoming attack waiting for the player to use or decline a reaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_enemy_attack: Option<PendingEnemyAttack>,
+    /// Visible added opponent's attack waiting for a pre-roll Foresight choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_additional_opponent_foresight: Option<PendingAdditionalOpponentForesight>,
     /// Enemy attack waiting for the player to use the Protection Fighting Style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_protection_attack: Option<PendingProtectionAttack>,
@@ -188,6 +191,22 @@ pub struct PendingEnemyAttack {
     /// Missing values retain the legacy primary opponent behavior.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attacker_opponent: Option<crate::OpponentId>,
+}
+
+/// An added opponent's attack paused before its d20 so Foresight can replace it.
+///
+/// Capturing the attack facts before prompting ties the chosen result to this
+/// attack after a save and resume.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingAdditionalOpponentForesight {
+    /// Stable identity of the opponent making the attack.
+    pub attacker: crate::OpponentId,
+    /// Attack bonus after encounter-authored modifiers.
+    pub attack_modifier: i16,
+    /// Advantage state captured before the player chooses.
+    pub attack_mode: crate::RollMode,
+    /// Armor Class captured before the player chooses.
+    pub target_ac: u8,
 }
 
 /// An enemy attack paused before rolling while the player considers Protection.
@@ -501,6 +520,7 @@ impl CombatState {
             foresight_used_round: None,
             observed_rounds: 0,
             pending_enemy_attack: None,
+            pending_additional_opponent_foresight: None,
             pending_protection_attack: None,
             pending_enemy_spell: None,
             pending_delayed_spell: None,

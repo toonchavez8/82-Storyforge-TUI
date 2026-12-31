@@ -7,6 +7,32 @@ use super::{
 };
 
 impl App {
+    /// Applies the player's pre-roll choice for an added opponent's attack.
+    pub(in crate::app) fn confirm_additional_opponent_foresight(
+        &mut self,
+        roll_index: Option<usize>,
+    ) {
+        let command = roll_index.map_or(GameCommand::DeclineCombatReaction, |roll_index| {
+            GameCommand::UseAdditionalOpponentAttackForesight { roll_index }
+        });
+        let events = self.dispatch_combat_reaction(command);
+        if let Some(GameEvent::CommandRejected { reason }) = events.first() {
+            self.creation_message = Some(reason.clone());
+            return;
+        }
+        self.record_game_rolls(&events);
+        self.sync_character_from_engine();
+        self.creation_message = Some(if roll_index.is_some() {
+            "Foresight replaced the added opponent's attack roll.".to_owned()
+        } else {
+            "The added opponent rolls its attack normally.".to_owned()
+        });
+        if let Err(error) = self.persist_save() {
+            self.creation_message =
+                Some(format!("The attack resolved, but the save failed: {error}"));
+        }
+    }
+
     /// Lists stable-ID targets for the selected combat action, in authored order.
     pub(crate) fn selected_combat_action_targets(&self) -> Vec<CombatTarget> {
         let actions = self.combat_actions();
@@ -580,6 +606,15 @@ impl App {
     }
 
     pub(crate) fn combat_action_choice_count(&self) -> usize {
+        if self
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+        {
+            return 1;
+        }
         if self
             .engine
             .state()

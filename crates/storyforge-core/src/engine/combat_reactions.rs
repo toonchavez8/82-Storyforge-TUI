@@ -111,6 +111,18 @@ pub(super) fn decline_combat_reaction(
     if state
         .combat
         .as_ref()
+        .is_some_and(|combat| combat.pending_additional_opponent_foresight.is_some())
+    {
+        return super::resolve_pending_additional_opponent_attack_foresight(
+            state,
+            None,
+            ruleset_catalog,
+            rng,
+        );
+    }
+    if state
+        .combat
+        .as_ref()
         .is_some_and(|combat| combat.pending_condition_resistance.is_some())
     {
         return match append_pending_hostile_spell_turn_resolution(

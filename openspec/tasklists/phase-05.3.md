@@ -1,9 +1,8 @@
 # Phase 05.3 tasklist: Wands & Wizards level-one creation
 
-Current content versions: Academy 0.1.216, embedded W&W 1.4-storyforge.228,
-standalone W&W 1.4-storyforge.213, D&D 2014 SRD 0.1.13 and 2024 SRD 0.1.19.
-Save schema 11 remains current. Version numbers in completed checklist entries
-are historical milestone values;
+Current W&W content versions: Academy 0.1.231, embedded W&W
+1.4-storyforge.247, and standalone W&W 1.4-storyforge.232. Save schema 13 is
+current. Version numbers in completed checklist entries are historical values;
 the unchecked feat, class/school, and spell-data work below remains open.
 
 ## Martial Artist unarmed damage
@@ -793,9 +792,11 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
 - [x] Replace a targeted spell saving throw for a visible, stable-ID additional
   opponent. Verify target selection, the selected pool result, replay, and save
   resume through the spellbook.
-- [ ] Offer a pre-roll Foresight choice for attacks and checks resolved
-  automatically during an additional opponent's response. Passive checks have
-  no roll to replace.
+- [x] Offer a pre-roll Foresight choice for a visible additional opponent's
+  basic attack. Verify visibility, one use per round, replay, and save resume.
+- [ ] Offer the pre-roll choice for other active d20 rolls during an additional
+  opponent's response, including condition saves. Passive checks have no die to
+  replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional
