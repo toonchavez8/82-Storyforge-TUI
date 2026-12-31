@@ -4842,3 +4842,18 @@ victories in 9–12 rounds with three aid actions total. This covers simulation
 plumbing for support and a one-slot policy; the level-five party-versus-three-
 enemy fixture, general actor/object protection, and remaining source-dependent
 reactions stay open. No save schema or D&D source rules changed.
+
+## Phase 5.3 Beast Whisperer companion-damage playtest — 2026-12-30
+
+Ran `prepare-beast-whisperer-companion-playtest.ps1` into a fresh isolated
+Academy copy and played the documented route at 80×24. Iren was recruited at
+the Rain Gate; Beast Whisperer then succeeded against `AdditionalOpponent(74)`
+and the first save/resume showed that target Calmed in round 2. Iren's direct
+strike dealt 3 damage to the linked primary target. The event log recorded
+`CombatConditionsEndedByCompanionDamage` with the prior condition on opponent
+74 and an empty current condition list. The second save/resume showed round 2,
+Iren marked as acted, and no remaining conditions. The Phase 5.3 terminal
+checkbox is closed; companion-applied condition effects remain open because
+those actions are not modeled. Strict pack validation reports zero warnings
+and errors, and `doctor` reports `ok`. No D&D source rules or save schema
+changed.

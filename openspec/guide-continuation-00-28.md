@@ -795,6 +795,14 @@ is selected, and confirm. Press `U`, choose Iren's strike, and confirm. The
 primary beast takes damage and the linked second beast loses its calm. Quit and
 resume the same copy to confirm the condition stays ended.
 
+The isolated 80×24 route passed. Iren's direct strike dealt 3 damage to the
+linked primary beast, and the replay-checked
+`CombatConditionsEndedByCompanionDamage` event removed the second beast's
+calm. After the next quit and resume, the round-2 save showed Iren as acted
+and no remaining conditions. Strict validation reported zero warnings and
+errors; `doctor` reported `ok`. Companion-applied condition effects remain
+open because no companion duel action currently applies a condition.
+
 ## Monster Hunting track study - 2026-12-21
 
 Guide 13 gains a playable Academy track-study route. A Magizoology character

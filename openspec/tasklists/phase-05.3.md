@@ -858,8 +858,14 @@ saved pool defaults to empty for older saves.
     same beast or an explicitly linked identical beast. Record and replay the
     condition transition; verify save round-trip and provide an isolated
     Academy terminal fixture.
-  - [ ] Run the isolated 80×24 route and confirm the linked beast remains
-    uncalmed after save and resume.
+  - [x] Run the isolated 80×24 route and confirm the linked beast remains
+    uncalmed after save and resume. The companion-strike fixture calmed the
+    stable-ID second beast, saved and resumed it in round 2, then Iren dealt
+    3 damage to the linked primary beast. The replayed
+    `CombatConditionsEndedByCompanionDamage` event removed the second beast's
+    calm; the saved round-2 state resumed with an empty condition list and Iren
+    marked as acted. Strict pack validation reported zero warnings and errors;
+    the fixture doctor reported `ok`.
   - [ ] End calm when companion actions impose a condition after such actions
     are modeled. Current companion duel actions do not impose conditions.
 
