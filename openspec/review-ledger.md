@@ -5411,3 +5411,17 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and W&W validation report
 zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 combat workflow modules — 2026-12-31
+
+Moved legal combat-action and target selection into `app/combat_ui/actions.rs`;
+pending Foresight, hostile-spell, resistance, and Protection reactions now live
+in `app/combat_ui/reactions.rs`. The small facade keeps the prior app module
+path. All method source lines are preserved, and only the target-name helper's
+internal visibility changed to support both siblings. No gameplay state,
+command ordering, key binding, event shape, or save representation changed.
+
+`cargo fmt --all -- --check`, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and all-feature workspace tests pass (2,084
+passed, 11 ignored), including all 108 terminal transcripts. Strict Academy
+and W&W validation report zero diagnostics; Academy doctor reports `ok`.

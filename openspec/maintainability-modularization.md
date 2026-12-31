@@ -160,6 +160,7 @@ where ownership is clear.
 | TUI `ui/world.rs` | Focused-screen dispatch and shared world text helpers; screen renderers live in `ui/world/{campaign,companions,investigations,regions,relationships,school}.rs` |
 | TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
 | TUI `app/save_migrations.rs` | Compatibility facade; `save_migrations/published.rs` owns exact release gates and version updates, `creation.rs` owns configured-draft step migrations, and `backfills.rs` owns idempotent missing-state repairs |
+| TUI `app/combat_ui.rs` | Combat workflow facade; `combat_ui/actions.rs` owns legal action and target selection, while `combat_ui/reactions.rs` owns pending reaction choices and command dispatch |
 | TUI `app/spellbook/casting.rs` | Staged-cast facade; setup, target/area/condition choices, and confirmation live in `casting/{setup,targets,resolution}.rs`, while spell-list movement and preparation feedback live in `options.rs` |
 | TUI `app/rest.rs` | Module facade that re-exports short-rest and long-rest draft types from focused child modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
@@ -929,3 +930,20 @@ tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests and all 108
 terminal transcripts. Strict Academy and standalone W&W validation report zero
 diagnostics; Academy doctor reports `ok`. The existing terminal transcripts
 exercise cast selection, confirmation, save, and resume.
+
+## Combat action and reaction modules — 2026-12-31
+
+Moved legal combat-action availability, target selection, surrender responses,
+and choice counts to `app/combat_ui/actions.rs`. Moved added-opponent
+Foresight, hostile-spell and condition-resistance prompts, Protection choices,
+reaction dispatch, and their option helpers to `app/combat_ui/reactions.rs`.
+`combat_ui.rs` remains a small facade. All method source lines are preserved;
+the target-name helper is crate-app-visible so both sibling responsibilities
+can use the same display lookup. App state, command order, key bindings, and
+serialized events are unchanged.
+
+Formatting, the locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,084 passed, 11 ignored), including all 108 terminal transcripts.
+Strict Academy and Wands & Wizards validation report zero diagnostics; Academy
+doctor reports `ok`. No interaction path changed, so the transcript suite
+continues to exercise combat action and reaction routes.

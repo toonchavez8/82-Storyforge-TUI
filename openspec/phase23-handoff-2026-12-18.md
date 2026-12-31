@@ -2077,3 +2077,16 @@ Formatting, the locked workspace check, strict Clippy, all-feature workspace
 tests (2,084 passed, 11 ignored), strict Academy and W&W validation, and Academy
 doctor pass. The TUI suite includes all 108 terminal transcripts. Guide 23 and
 the workspace production-file audit remain open.
+
+## Guide 23 combat workflow modules — 2026-12-31
+
+Split legal combat-action availability and target selection from pending
+reaction choices and dispatch. The two focused children preserve all method
+source lines, with only crate-app visibility added to the shared target-name
+helper. App state, command order, key bindings, and event serialization are
+unchanged.
+
+Formatting, locked workspace check, strict Clippy, all-feature tests (2,084
+passed, 11 ignored), Academy and W&W strict validation, and Academy doctor
+pass. All 108 terminal transcripts pass. Guide 23 and the production-file
+audit remain open.
