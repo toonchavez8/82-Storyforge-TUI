@@ -31,6 +31,12 @@ pub struct Run {
     pub slots_spent: u64,
     /// Sorcery points expended.
     pub sorcery_points_spent: u64,
+    /// Successful support actions resolved by an authored companion.
+    pub companion_actions: u64,
+    /// Successful aid actions resolved by an authored companion.
+    pub companion_aids: u64,
+    /// Companion spell slots expended while providing support.
+    pub companion_slots_spent: u64,
     /// Reactions resolved.
     pub reactions: u64,
     /// Objectives completed during the run.
@@ -50,6 +56,12 @@ pub struct Request {
     pub runs: u32,
     /// Maximum rounds per run.
     pub max_rounds: u32,
+    /// Whether the player policy spends its single first-level slot before cantrips.
+    pub limited_resources: bool,
+    /// Whether objective and hazard behavior is disabled for a damage-race fixture.
+    pub combat_only: bool,
+    /// Optional authored companion configured to use its support tactic.
+    pub support_companion: Option<String>,
 }
 
 /// Exact totals for external analysis of a simulation.
@@ -61,6 +73,12 @@ pub struct Report {
     pub first_seed: u64,
     /// Number of runs.
     pub runs: u32,
+    /// Whether the player policy spends its single first-level slot before cantrips.
+    pub limited_resources: bool,
+    /// Whether objective and hazard behavior is disabled for a damage-race fixture.
+    pub combat_only: bool,
+    /// Optional authored companion configured to use its support tactic.
+    pub support_companion: Option<String>,
     /// Player victories.
     pub victories: u32,
     /// Player defeats.
@@ -81,6 +99,12 @@ pub struct Report {
     pub total_slots_spent: u64,
     /// Total sorcery points spent.
     pub total_sorcery_points_spent: u64,
+    /// Total successful companion actions.
+    pub total_companion_actions: u64,
+    /// Total successful companion aid actions.
+    pub total_companion_aids: u64,
+    /// Total companion spell slots spent while providing support.
+    pub total_companion_slots_spent: u64,
     /// Total reactions resolved.
     pub total_reactions: u64,
     /// Number of runs completing each objective.
@@ -121,6 +145,9 @@ pub fn simulate<E>(
         encounter: request.encounter.clone(),
         first_seed: request.first_seed,
         runs: request.runs,
+        limited_resources: request.limited_resources,
+        combat_only: request.combat_only,
+        support_companion: request.support_companion.clone(),
         victories: 0,
         defeats: 0,
         other: 0,
@@ -131,6 +158,9 @@ pub fn simulate<E>(
         total_player_hp: 0,
         total_slots_spent: 0,
         total_sorcery_points_spent: 0,
+        total_companion_actions: 0,
+        total_companion_aids: 0,
+        total_companion_slots_spent: 0,
         total_reactions: 0,
         objectives: BTreeMap::new(),
         terminal_reasons: BTreeMap::new(),
@@ -154,6 +184,15 @@ pub fn simulate<E>(
         report.total_sorcery_points_spent = report
             .total_sorcery_points_spent
             .saturating_add(result.sorcery_points_spent);
+        report.total_companion_aids = report
+            .total_companion_aids
+            .saturating_add(result.companion_aids);
+        report.total_companion_actions = report
+            .total_companion_actions
+            .saturating_add(result.companion_actions);
+        report.total_companion_slots_spent = report
+            .total_companion_slots_spent
+            .saturating_add(result.companion_slots_spent);
         report.total_reactions = report.total_reactions.saturating_add(result.reactions);
         *report.terminal_reasons.entry(result.reason).or_default() += 1;
         for objective in result.objectives {
@@ -174,6 +213,9 @@ mod tests {
             first_seed: 7,
             runs: 3,
             max_rounds: 10,
+            limited_resources: false,
+            combat_only: false,
+            support_companion: None,
         };
         let report = simulate(&request, |seed, _| -> Result<Run, std::io::Error> {
             Ok(Run {
@@ -186,6 +228,9 @@ mod tests {
                 player_hp: 4,
                 slots_spent: 1,
                 sorcery_points_spent: 0,
+                companion_actions: 2,
+                companion_aids: 1,
+                companion_slots_spent: 0,
                 reactions: 2,
                 objectives: vec!["test.objective".into()],
                 reason: "finished".into(),
@@ -198,6 +243,8 @@ mod tests {
         );
         assert_eq!(report.objectives["test.objective"], 3);
         assert_eq!(report.total_reactions, 6);
+        assert_eq!(report.total_companion_aids, 3);
+        assert_eq!(report.total_companion_actions, 6);
     }
 
     #[test]
@@ -207,6 +254,9 @@ mod tests {
             first_seed: u64::MAX,
             runs: 2,
             max_rounds: 1,
+            limited_resources: false,
+            combat_only: false,
+            support_companion: None,
         };
         assert!(matches!(
             simulate(&request, |_, _| -> Result<Run, std::io::Error> {

@@ -284,10 +284,14 @@
   ally-damage reactions beyond the 2014 Protection route. Preserve prompt
   identity, replay checks, and resource costs for each supported trigger.
 - [ ] Add general protect-actor and protect-object objectives beyond the
-  existing interactable-backed object route, and extend action resolution for
-  the Guide 16 party-versus-three-enemies balance fixture.
-  Include its support-companion and limited-resource cases in deterministic
-  simulation coverage.
+  existing interactable-backed object route.
+- [ ] Extend action resolution for the Guide 16 level-five party-versus-three-
+  enemies balance fixture after the user supplies source-backed character and
+  encounter rules.
+- [x] Add deterministic simulation options for an authored support companion
+  and a player with exactly one first-level slot before cantrip-only actions.
+  The combat-only fixture records player slot use, companion actions, aid, and
+  companion slot use; a repeated-seed test verifies deterministic output.
 - [ ] Add further boss phase effects or combatant AI actions only when an
   authored scenario and player evidence establish the behavior to support.
   The currently supported objective, phase, and action set is recorded above

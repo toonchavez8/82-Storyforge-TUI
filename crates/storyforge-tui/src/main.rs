@@ -207,6 +207,15 @@ enum SimulateCommand {
         /// Maximum rounds per run.
         #[arg(long, default_value_t = 30)]
         max_rounds: u32,
+        /// Spend the headless character's one first-level slot before using cantrips.
+        #[arg(long)]
+        limited_resources: bool,
+        /// Disable objectives and hazards to measure the authored duel's damage race.
+        #[arg(long)]
+        combat_only: bool,
+        /// Recruit this authored companion and let them use the Support tactic.
+        #[arg(long)]
+        support_companion: Option<String>,
         /// Write the exact report totals as JSON.
         #[arg(long)]
         output: Option<PathBuf>,
@@ -277,16 +286,22 @@ fn run_cli() -> Result<()> {
                     runs,
                     first_seed,
                     max_rounds,
+                    limited_resources,
+                    combat_only,
+                    support_companion,
                     output,
                 },
-        }) => simulate::combat(
-            &pack,
-            &encounter,
+        }) => simulate::combat(simulate::CombatOptions {
+            pack: &pack,
+            encounter: &encounter,
             runs,
             first_seed,
             max_rounds,
-            output.as_deref(),
-        ),
+            limited_resources,
+            combat_only,
+            support_companion: support_companion.as_deref(),
+            output: output.as_deref(),
+        }),
         Some(Command::Doctor { pack, save, output }) => {
             doctor_report(pack.as_deref(), save.as_deref(), output.as_deref())
         }

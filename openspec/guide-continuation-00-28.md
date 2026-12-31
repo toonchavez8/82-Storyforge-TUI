@@ -1754,3 +1754,22 @@ Clippy, and the full all-feature test suite pass (2,047 passed, three ignored;
 899 core tests, 638 TUI unit tests, and all 108 terminal transcripts). Strict
 Academy and W&W validation report zero warnings and errors; Academy doctor
 reports `ok`.
+
+## Guide 16 support and limited-resource simulation — 2026-12-30
+
+The combat simulator can now run an authored support companion and a player
+with one first-level slot before the policy falls back to cantrips. Its
+`--combat-only` mode keeps the encounter's duel attacks but disables objective,
+boss, threat, AI-goal, and hazard behavior for a damage-race fixture. The JSON
+report records player slot use, companion actions, aid, and companion slot use.
+
+```powershell
+cargo run -p storyforge-tui --locked -- simulate combat observatory.encounter.shattered-observatory --pack campaigns/shattered-observatory --runs 2 --first-seed 1 --max-rounds 30 --combat-only --limited-resources --support-companion observatory.actor.keeper
+```
+
+The deterministic Observatory check uses seed 2 twice. Both runs end in
+victory, spend one player slot, and record three keeper aid actions; the
+keeper's aid is free in this authored content. Seeds 1–2 produce victories in
+9–12 rounds and three aid actions total. The Guide 16 level-five party versus
+three-enemy fixture, general protection objectives, and additional reaction
+triggers remain open. No new edition rules or save fields were added.

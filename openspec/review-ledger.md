@@ -4829,3 +4829,16 @@ untouched. Pass 5 found no active mana, private-pack, or unfinished-marker
 matches outside Guide 23. The vault-wide Markdown link scan found one broken
 local repository link in `Prompt.md`; that Obsidian issue remains for the user
 to fix. The focused Guide 16 fences and repository `git diff --check` pass.
+
+## Guide 16 support and limited-resource simulation — 2026-12-30
+
+Added `simulate combat --combat-only --limited-resources
+--support-companion observatory.actor.keeper`. The fixture keeps the authored
+duel attacks and disables objective, boss, threat, AI-goal, and hazard behavior.
+Its JSON report includes player slots, companion actions, aid, and companion
+slots. A seed-2 repeat test returns the same victory twice, spending one player
+slot and recording three keeper aid actions per run. Seeds 1–2 produce two
+victories in 9–12 rounds with three aid actions total. This covers simulation
+plumbing for support and a one-slot policy; the level-five party-versus-three-
+enemy fixture, general actor/object protection, and remaining source-dependent
+reactions stay open. No save schema or D&D source rules changed.

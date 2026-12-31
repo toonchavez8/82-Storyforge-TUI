@@ -47,6 +47,8 @@ documentation.
   data shapes.
 - [x] Separate rumor models, deterministic transmission planning, and event
   replay while preserving the existing `Rumor*` imports.
+- [x] Split the TUI combat simulator's CLI/reporting layer from its encounter
+  policy and deterministic fixture runner.
 - [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -534,3 +536,14 @@ pass (2,043 passed, three ignored; 637 TUI unit tests and 108 terminal
 transcripts). Strict Academy, W&W, D&D 2014 and 2024 ruleset, and Wizard
 campaign validation report zero diagnostics. Academy doctor reports `ok`.
 The living-world wait/resume terminal transcript passed.
+
+## Combat simulation runner split — 2026-12-30
+
+`simulate.rs` owns CLI options, campaign setup, and report output.
+`simulate/runner.rs` owns event accounting, the encounter loop, and the
+repeatable fixture. Its `runner/policy.rs` module owns player action selection
+and support-companion choices. This leaves the simulator's responsibilities
+in named modules while preserving its CLI behavior and keeping all encounter
+resolution in the existing core handler.
+The support and one-slot simulation test, strict Clippy, and full workspace
+suite pass. No save data changed.
