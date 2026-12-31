@@ -1928,3 +1928,14 @@ UI module imports and layout snapshots remain intact. Formatting, workspace
 check, strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored),
 including 651 TUI unit tests and all 108 transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 world screen rendering split — 2026-12-31
+
+Kept focused-screen dispatch and shared world text helpers in `ui/world.rs`;
+moved relationship, companion, region, investigation, campaign, and school
+screen rendering to named child modules. Existing helper and dispatcher paths
+remain stable. Formatting, locked workspace check, strict Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests
+and all 108 transcripts. Strict Academy and standalone W&W validation report
+zero diagnostics; Academy doctor reports `ok`. No save or interaction behavior
+changed. Guide 23 and the workspace-wide module review remain open.

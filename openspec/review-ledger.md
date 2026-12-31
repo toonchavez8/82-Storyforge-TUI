@@ -5260,3 +5260,14 @@ all-target/all-feature Clippy, and all-feature tests pass (2,084 passed, 11
 ignored), including 651 TUI unit tests and 108 transcripts. Strict Academy and
 standalone W&W validation report zero diagnostics; Academy doctor reports `ok`.
 No layout or input behavior changed.
+
+## Guide 23 world screen rendering split — 2026-12-31
+
+Moved the relationship, companion, region, investigation, campaign, and school
+screen renderers from `ui/world.rs` into focused named children. The root keeps
+screen dispatch and shared world text helpers, preserving existing call paths.
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature workspace tests pass (2,084 passed, 11 ignored), including 651 TUI
+unit tests and all 108 transcripts. Strict Academy and W&W validation report
+zero diagnostics; Academy doctor reports `ok`. This structural split leaves
+rendering and input behavior unchanged.

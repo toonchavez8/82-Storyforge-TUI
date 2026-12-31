@@ -106,6 +106,16 @@ facade. Formatting, locked check, strict Clippy, and all-feature tests pass
 108 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
 
+### Guide 23 world screen rendering split — 2026-12-31
+
+Kept focused-screen dispatch and shared world text helpers in `ui/world.rs`.
+Moved the relationship, companion, region, investigation, campaign, and school
+screen renderers into named `ui/world/` modules. Existing dispatcher, helper,
+and UI import paths remain stable. Formatting, locked workspace check, strict
+Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including 651
+TUI unit tests and all 108 transcripts. Strict Academy and W&W validation
+report zero diagnostics; Academy doctor reports `ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their
