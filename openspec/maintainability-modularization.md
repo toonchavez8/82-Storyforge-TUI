@@ -141,7 +141,8 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
-| TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, and navigation and transient workflow types in their owning app modules |
+| TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
+| TUI `app/rest.rs` | Module facade that re-exports short-rest and long-rest draft types from focused child modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
 | Core `level_up.rs` | Plan validation, spell choices and resource grants |
@@ -696,3 +697,17 @@ unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
 validation report zero diagnostics, and Academy doctor reports `ok`. Save and
 migration tests pass. No manual route was needed because the extraction does
 not change terminal behavior.
+
+## Rest workflow split — 2026-12-31
+
+Split the mixed rest-selection workflow into `app/rest/short.rs` for Hit Die,
+slot-recovery, and short-rest spell-exchange choices, and `app/rest/long.rs`
+for spell preparation, cantrip exchange, and mastery exchange. `app/rest.rs`
+remains the compatibility facade for the existing draft and mode paths. The
+command dispatch, event handling, and save behavior are unchanged.
+
+Formatting, the locked workspace check, strict all-target/all-feature Clippy,
+and the all-feature workspace suite pass (2,084 passed, 11 ignored), including
+651 TUI unit tests and all 108 terminal transcripts. Strict Academy and
+standalone W&W validation report zero diagnostics, and Academy doctor reports
+`ok`. No manual route was needed because the refactor changes no interaction.

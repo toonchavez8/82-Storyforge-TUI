@@ -5237,3 +5237,15 @@ locked workspace check, strict Clippy, and all-feature tests pass (2,084 passed,
 11 ignored), including 651 TUI unit tests and all 108 terminal transcripts.
 Strict Academy and standalone W&W validation report zero diagnostics; Academy
 doctor reports `ok`.
+
+## Guide 23 rest workflow split — 2026-12-31
+
+Moved short-rest selection and recovery behavior to `app/rest/short.rs` and
+long-rest preparation and exchange behavior to `app/rest/long.rs`. The
+`app/rest.rs` facade preserves the existing module paths. The split leaves
+command dispatch, events, and saves unchanged. Formatting, the locked workspace
+check, strict all-target/all-feature Clippy, and all-feature tests pass (2,084
+passed, 11 ignored), including 651 TUI unit tests and all 108 terminal
+transcripts. Strict Academy and standalone W&W validation report zero
+diagnostics; Academy doctor reports `ok`. No manual playtest was needed for the
+structural change.

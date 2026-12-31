@@ -1908,3 +1908,13 @@ behavior were not changed. Formatting, workspace check, strict Clippy, and the
 all-feature suite pass (2,084 passed, 11 ignored), including 651 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 rest workflow split — 2026-12-31
+
+Separated short-rest recovery and spell exchange state from long-rest spell,
+cantrip, and mastery preparation in `app/rest/short.rs` and
+`app/rest/long.rs`. `app/rest.rs` re-exports the existing draft and mode types;
+the TUI command and save behavior remain the same. Formatting, workspace check,
+strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
+651 TUI unit tests and all 108 terminal transcripts. Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.
