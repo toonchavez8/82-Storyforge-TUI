@@ -1,11 +1,86 @@
 //! Level-up draft validation and class progression.
 
 use super::super::{
-    App, CharacterAggregate, CharacterChoiceKind, ClassMagicProfile, ClassMagicProgression,
-    ContentId, Focus, LevelUpChoiceGrant, LevelUpMode, LevelUpSelection, LevelUpWorkflow,
-    LoadedCampaign, RulesetCatalog, Screen, StagedFeatureChoices, apply_option,
-    option_matches_spell_level,
+    App, CharacterAggregate, CharacterChoiceKind, CharacterOptionDefinition, ClassMagicProfile,
+    ClassMagicProgression, ContentId, Focus, LevelUpChoiceGrant, LevelUpSelection, LoadedCampaign,
+    RulesetCatalog, Screen, apply_option,
 };
+
+/// The active level-up section shown in the selection screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LevelUpMode {
+    /// Choose which existing class gains a level.
+    Class,
+    /// Select newly granted cantrips.
+    Cantrips,
+    /// Select newly granted leveled spells.
+    Spells,
+    /// Exchange previously known leveled spells.
+    Replacements,
+    /// Select newly granted Metamagic options.
+    Metamagic,
+    /// Select options from one ruleset-defined class progression category.
+    FeatureChoices(usize),
+    /// Review staged picks and apply the class level.
+    Review,
+}
+
+/// Transient choices for a level-up, kept out of the save until confirmed.
+#[derive(Debug, Clone)]
+pub(crate) struct LevelUpWorkflow {
+    /// Existing classes with a next progression row.
+    pub(crate) class_options: Vec<ContentId>,
+    /// The casting class whose next progression row is being applied.
+    pub(crate) class_id: ContentId,
+    /// Class level before the pending level.
+    pub(crate) previous_level: u8,
+    /// Class level after the pending level.
+    pub(crate) next_level: u8,
+    /// Hit die available on Review for this class, when the pack configures HP gains.
+    pub(crate) hit_die: Option<u8>,
+    /// Number of new cantrips required by the next progression row.
+    pub(crate) cantrips_required: usize,
+    /// Number of new leveled spells required by the next progression row.
+    pub(crate) spells_required: usize,
+    /// Maximum number of optional replacements allowed by the row.
+    pub(crate) replacements_allowed: usize,
+    /// Number of new Metamagic options required by the next progression row.
+    pub(crate) metamagic_required: usize,
+    /// Choice categories offered by the next class progression row.
+    pub(crate) feature_choices: Vec<LevelUpChoiceGrant>,
+    /// Highest spell level currently supported by the next row's slots.
+    pub(crate) maximum_spell_level: u8,
+    /// The spell choices staged for the core level-up command.
+    pub(crate) selection: LevelUpSelection,
+    /// Current section of the chooser.
+    pub(crate) mode: LevelUpMode,
+    /// Candidate cursor for the active section.
+    pub(crate) selected: usize,
+    /// Previously known spell awaiting its replacement choice.
+    pub(crate) pending_replacement_source: Option<ContentId>,
+    /// Feedback about an incomplete selection or rejected command.
+    pub(crate) message: Option<String>,
+}
+
+type StagedFeatureChoices = (
+    Vec<LevelUpChoiceGrant>,
+    std::collections::BTreeMap<ContentId, Vec<ContentId>>,
+);
+
+pub(super) fn option_matches_spell_level(
+    option: &CharacterOptionDefinition,
+    grant: &LevelUpChoiceGrant,
+    character: &CharacterAggregate,
+    catalog: &RulesetCatalog,
+) -> bool {
+    grant.spell_level.is_none_or(|spell_level| {
+        character.spellcasting.known_spells.contains(&option.id)
+            && catalog
+                .spells
+                .iter()
+                .any(|spell| spell.id == option.id && spell.level == spell_level)
+    })
+}
 
 impl App {
     /// Opens a level-up draft after checking the active class progression.

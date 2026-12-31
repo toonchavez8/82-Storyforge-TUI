@@ -1,9 +1,25 @@
 //! Resolve Flexible Casting conversions and expose available cast modes.
 
 use super::super::{
-    App, CharacterResource, ContentId, FlexibleCastingAction, FlexibleCastingDraft,
-    FlexibleCastingMode, FlexibleCastingProfile, FmtWrite, GameCommand, GameEvent,
+    App, CharacterResource, ContentId, FlexibleCastingAction, FlexibleCastingProfile, FmtWrite,
+    GameCommand, GameEvent,
 };
+
+/// Which direction the spellbook's Flexible Casting chooser is operating.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlexibleCastingMode {
+    /// Turn available class resources into a spell slot.
+    CreateSlot,
+    /// Turn an available spell slot into class resources.
+    ConvertSlot,
+}
+
+/// Unsaved Flexible Casting choice shown before the core command is dispatched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FlexibleCastingDraft {
+    pub(crate) mode: FlexibleCastingMode,
+    pub(crate) slot_level: u8,
+}
 
 impl App {
     pub(in crate::app) fn flexible_casting_data(

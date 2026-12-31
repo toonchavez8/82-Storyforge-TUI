@@ -1,10 +1,72 @@
 //! Short-rest and long-rest selection workflows.
 
 use super::{
-    App, BTreeMap, ContentId, GameCommand, GameEvent, LongRestCantripExchange, LongRestDraft,
-    LongRestMasteryOption, LongRestMode, Screen, ShortRestDraft, ShortRestMode, SpellDefinition,
-    SpellPreparation, UiAction,
+    App, BTreeMap, ContentId, GameCommand, GameEvent, LongRestCantripExchange,
+    LongRestMasteryExchange, Screen, SpellDefinition, SpellPreparation, UiAction,
 };
+
+/// Unsaved choices for the current short-rest workflow.
+#[derive(Debug, Clone)]
+pub(crate) struct ShortRestDraft {
+    return_to: Screen,
+    pub(crate) selected: usize,
+    pub(crate) hit_dice: u8,
+    pub(crate) slots: BTreeMap<u8, u8>,
+    pub(crate) mode: ShortRestMode,
+    pub(crate) exchange: Option<storyforge_core::ShortRestSpellExchange>,
+    previous_spell: Option<ContentId>,
+}
+
+/// The current step of a short-rest spell exchange.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShortRestMode {
+    /// Select Hit Dice and slot recovery.
+    Rest,
+    /// Select a prepared spell to replace.
+    PreviousSpell,
+    /// Select the new prepared spell.
+    ReplacementSpell,
+}
+
+/// Unsaved spell, mastery, and recovery selections for a long rest.
+#[derive(Debug, Clone)]
+pub(crate) struct LongRestDraft {
+    return_to: Screen,
+    pub(crate) selected: usize,
+    pub(crate) spells: Vec<ContentId>,
+    pub(crate) mode: LongRestMode,
+    pub(crate) exchange: Option<LongRestCantripExchange>,
+    pub(crate) mastery_exchange: Option<LongRestMasteryExchange>,
+    // Spell exchanges update prepared spells; weapon exchanges only update selections.
+    mastery_exchange_is_spell: bool,
+    mastery_replacement_was_prepared: bool,
+    previous_cantrip: Option<ContentId>,
+    previous_mastery: Option<(ContentId, ContentId)>,
+    prepares_spells: bool,
+}
+
+/// The active step in long-rest preparation or a replacement choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LongRestMode {
+    /// Choose spells to prepare for the coming day.
+    Preparation,
+    /// Choose a known cantrip to replace.
+    PreviousCantrip,
+    /// Choose the replacement cantrip.
+    ReplacementCantrip,
+    /// Choose a weapon mastery or spell mastery to replace.
+    PreviousMastery,
+    /// Choose the replacement mastery.
+    ReplacementMastery,
+}
+
+/// Choice text shown by the shared long-rest spell and weapon mastery flow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LongRestMasteryOption {
+    pub(crate) id: ContentId,
+    pub(crate) title: String,
+    pub(crate) description: String,
+}
 
 impl App {
     pub(crate) fn long_rest_spell_options(&self) -> Vec<&SpellDefinition> {

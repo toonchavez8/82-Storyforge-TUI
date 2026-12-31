@@ -67,6 +67,16 @@ define timing or quantity for other sustenance, and no profile currently gives
 a general old-age mortality threshold. Those two rules remain open without
 blocking completed traits.
 
+### Guide 23 workflow-state split — 2026-12-31
+
+Moved transient rest, inventory, shop, level-up, and Flexible Casting types
+from `app.rs` into the modules that own those workflows. The root retains its
+existing crate-visible paths through re-exports. No save field or interaction
+changed. Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite pass with 2,084 tests passed and 11 ignored, including 651 TUI
+unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
+validation report zero diagnostics, and Academy doctor reports `ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

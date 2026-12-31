@@ -76,8 +76,22 @@ mod terminal;
 mod transcript;
 mod weapon_rerolls;
 mod world;
+pub(crate) use inventory::{InventoryEntry, InventoryEntrySource};
+pub(crate) use level_up::{LevelUpMode, LevelUpWorkflow};
 pub(crate) use navigation::JournalTab;
 pub use navigation::{Focus, IdentityField, Screen};
+#[expect(
+    unused_imports,
+    reason = "preserve the established crate-visible app path"
+)]
+pub(crate) use rest::LongRestMasteryOption;
+pub(crate) use rest::{LongRestDraft, LongRestMode, ShortRestDraft, ShortRestMode};
+pub(crate) use shop_ui::{ShopEntry, ShopMode};
+#[expect(
+    unused_imports,
+    reason = "preserve the established crate-visible app path"
+)]
+pub(crate) use spellbook::{FlexibleCastingDraft, FlexibleCastingMode};
 pub(crate) use weapon_rerolls::PendingWeaponDamageRerolls;
 
 use color_eyre::Result;
@@ -764,44 +778,6 @@ fn read_save(
         ruleset_fingerprint,
     )
 }
-#[derive(Debug, Clone)]
-pub(crate) struct ShortRestDraft {
-    return_to: Screen,
-    pub(crate) selected: usize,
-    pub(crate) hit_dice: u8,
-    pub(crate) slots: BTreeMap<u8, u8>,
-    pub(crate) mode: ShortRestMode,
-    pub(crate) exchange: Option<storyforge_core::ShortRestSpellExchange>,
-    previous_spell: Option<ContentId>,
-}
-
-/// The current step of a short-rest spell exchange.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ShortRestMode {
-    /// Select Hit Dice and slot recovery.
-    Rest,
-    /// Select a prepared spell to replace.
-    PreviousSpell,
-    /// Select the new prepared spell.
-    ReplacementSpell,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct LongRestDraft {
-    return_to: Screen,
-    pub(crate) selected: usize,
-    pub(crate) spells: Vec<ContentId>,
-    pub(crate) mode: LongRestMode,
-    pub(crate) exchange: Option<LongRestCantripExchange>,
-    pub(crate) mastery_exchange: Option<LongRestMasteryExchange>,
-    // Spell exchanges update prepared spells; weapon exchanges only update selections.
-    mastery_exchange_is_spell: bool,
-    mastery_replacement_was_prepared: bool,
-    previous_cantrip: Option<ContentId>,
-    previous_mastery: Option<(ContentId, ContentId)>,
-    prepares_spells: bool,
-}
-
 /// The field currently being entered for a written cipher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CipherField {
@@ -826,132 +802,6 @@ pub(crate) enum CipherOption {
     Teach { cipher: u64, actor: ContentId },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LongRestMode {
-    Preparation,
-    PreviousCantrip,
-    ReplacementCantrip,
-    PreviousMastery,
-    ReplacementMastery,
-}
-
-/// Choice text shown by the shared long-rest spell and weapon mastery flow.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LongRestMasteryOption {
-    pub(crate) id: ContentId,
-    pub(crate) title: String,
-    pub(crate) description: String,
-}
-
-/// The active level-up section shown in the selection screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LevelUpMode {
-    /// Choose which existing class gains a level.
-    Class,
-    /// Select newly granted cantrips.
-    Cantrips,
-    /// Select newly granted leveled spells.
-    Spells,
-    /// Exchange previously known leveled spells.
-    Replacements,
-    /// Select newly granted Metamagic options.
-    Metamagic,
-    /// Select options from one ruleset-defined class progression category.
-    FeatureChoices(usize),
-    /// Review staged picks and apply the class level.
-    Review,
-}
-
-/// Transient choices for a level-up, kept out of the save until confirmed.
-#[derive(Debug, Clone)]
-pub(crate) struct LevelUpWorkflow {
-    /// Existing classes with a next progression row.
-    pub(crate) class_options: Vec<ContentId>,
-    /// The casting class whose next progression row is being applied.
-    pub(crate) class_id: ContentId,
-    /// Class level before the pending level.
-    pub(crate) previous_level: u8,
-    /// Class level after the pending level.
-    pub(crate) next_level: u8,
-    /// Hit die available on Review for this class, when the pack configures HP gains.
-    pub(crate) hit_die: Option<u8>,
-    /// Number of new cantrips required by the next progression row.
-    pub(crate) cantrips_required: usize,
-    /// Number of new leveled spells required by the next progression row.
-    pub(crate) spells_required: usize,
-    /// Maximum number of optional replacements allowed by the row.
-    pub(crate) replacements_allowed: usize,
-    /// Number of new Metamagic options required by the next progression row.
-    pub(crate) metamagic_required: usize,
-    /// Choice categories offered by the next class progression row.
-    pub(crate) feature_choices: Vec<LevelUpChoiceGrant>,
-    /// Highest spell level currently supported by the next row's slots.
-    pub(crate) maximum_spell_level: u8,
-    /// The spell choices staged for the core level-up command.
-    pub(crate) selection: LevelUpSelection,
-    /// Current section of the chooser.
-    pub(crate) mode: LevelUpMode,
-    /// Candidate cursor for the active section.
-    pub(crate) selected: usize,
-    /// Previously known spell awaiting its replacement choice.
-    pub(crate) pending_replacement_source: Option<ContentId>,
-    /// Feedback about an incomplete selection or rejected command.
-    pub(crate) message: Option<String>,
-}
-
-type StagedFeatureChoices = (
-    Vec<LevelUpChoiceGrant>,
-    std::collections::BTreeMap<ContentId, Vec<ContentId>>,
-);
-
-fn option_matches_spell_level(
-    option: &CharacterOptionDefinition,
-    grant: &LevelUpChoiceGrant,
-    character: &CharacterAggregate,
-    catalog: &RulesetCatalog,
-) -> bool {
-    grant.spell_level.is_none_or(|spell_level| {
-        character.spellcasting.known_spells.contains(&option.id)
-            && catalog
-                .spells
-                .iter()
-                .any(|spell| spell.id == option.id && spell.level == spell_level)
-    })
-}
-
-/// Which authoritative inventory model supplied a displayed item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InventoryEntrySource {
-    /// A creation-time item grant retained on the character aggregate.
-    StartingKit,
-    /// An item held by the runtime game inventory.
-    Carried,
-}
-
-/// Display data assembled from character, game, and ruleset state.
-#[derive(Debug, Clone)]
-pub(crate) struct InventoryEntry {
-    pub(crate) definition_id: ContentId,
-    pub(crate) title: String,
-    pub(crate) description: String,
-    pub(crate) source: InventoryEntrySource,
-    pub(crate) quantity: u32,
-    pub(crate) unique_instance: Option<ItemInstanceId>,
-    pub(crate) quality: Option<ItemQuality>,
-    pub(crate) use_effect: Option<ItemUseEffect>,
-    pub(crate) charges: Option<u16>,
-    pub(crate) kind: Option<String>,
-    pub(crate) slot_cost: Option<u16>,
-    pub(crate) equipment_slot: Option<EquipmentSlot>,
-    pub(crate) equipped_slot: Option<EquipmentSlot>,
-    pub(crate) offhand_action: Option<ItemInstanceId>,
-    pub(crate) requires_attunement: bool,
-    pub(crate) attuned: bool,
-    pub(crate) quest_item: bool,
-    pub(crate) effects: Vec<String>,
-    pub(crate) tags: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PuzzleUiAction {
     Start,
@@ -960,46 +810,6 @@ pub(crate) enum PuzzleUiAction {
     Hint(ContentId),
     Bypass(usize),
     Reset,
-}
-
-/// Whether the shop screen lists products to buy or owned items to sell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum ShopMode {
-    #[default]
-    Buy,
-    Sell,
-}
-
-/// Which direction the spellbook's Flexible Casting chooser is operating.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FlexibleCastingMode {
-    CreateSlot,
-    ConvertSlot,
-}
-
-/// Unsaved Flexible Casting choice shown before the core command is dispatched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FlexibleCastingDraft {
-    pub(crate) mode: FlexibleCastingMode,
-    pub(crate) slot_level: u8,
-}
-
-/// Display data derived from an active campaign shop and current inventory.
-#[derive(Debug, Clone)]
-pub(crate) struct ShopEntry {
-    pub(crate) shop_id: ContentId,
-    pub(crate) shop_title: String,
-    pub(crate) item_id: ContentId,
-    pub(crate) item_title: String,
-    pub(crate) description: String,
-    pub(crate) stock: u32,
-    pub(crate) owned_quantity: u32,
-    pub(crate) max_quantity: u32,
-    pub(crate) unique_instance: Option<ItemInstanceId>,
-    pub(crate) unit_price: Option<Money>,
-    pub(crate) modifiers: PriceModifiers,
-    pub(crate) price_error: Option<String>,
-    pub(crate) blocked_reason: Option<String>,
 }
 
 /// Draft text and selection for an active spell appearance.

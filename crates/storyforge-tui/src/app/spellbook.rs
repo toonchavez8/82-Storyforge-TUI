@@ -7,3 +7,5 @@ mod metamagic;
 mod multi_target;
 mod object_targets;
 mod options;
+
+pub(crate) use flexible_casting::{FlexibleCastingDraft, FlexibleCastingMode};

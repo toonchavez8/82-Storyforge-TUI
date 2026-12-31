@@ -2,8 +2,8 @@
 
 use super::super::{
     App, CharacterOptionDefinition, ContentId, LevelUpMode, SpellDefinition, apply_option,
-    option_matches_spell_level,
 };
+use super::workflow::option_matches_spell_level;
 
 impl App {
     /// Returns the modes configured for the open level-up draft.

@@ -141,7 +141,7 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
-| TUI `app.rs` | Shared application state and workflow coordination; durable save-file operations live in `app/save_io.rs`; navigation identifiers live in `app/navigation.rs` |
+| TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`; navigation and transient workflow types live with their owning app modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
 | Core `level_up.rs` | Plan validation, spell choices and resource grants |
@@ -664,3 +664,20 @@ Clippy, and the all-feature workspace suite pass, including 651 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and standalone W&W validation
 report zero diagnostics; Academy doctor reports `ok`. The broader production
 module review remains open.
+
+## TUI workflow-state types — 2026-12-31
+
+Moved rest drafts and selection modes to `app/rest.rs`, inventory entry view
+models to `app/inventory.rs`, shop modes and entries to `app/shop_ui.rs`,
+level-up workflow state to `app/level_up/workflow.rs`, and Flexible Casting
+draft types to `app/spellbook/flexible_casting.rs`. `app.rs` retains the same
+crate-visible re-exports, so callers and tests keep their existing paths. The
+new types describe unsaved UI workflow state; serialized gameplay state stays
+in core and the save schema is unchanged.
+
+Formatting, the locked workspace check, strict Clippy, and the all-feature
+workspace suite pass with 2,084 tests passed and 11 ignored, including 651 TUI
+unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
+validation report no diagnostics, and Academy doctor reports `ok`. No manual
+terminal route was needed because this extraction changes neither input nor
+rendering.

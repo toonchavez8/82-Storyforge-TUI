@@ -1887,3 +1887,13 @@ recovery. The open items are the interval and quantity for other sustenance
 needs, which the checked-in source does not define, and general old-age
 mortality only if a rules profile supplies thresholds. No rule was inferred,
 and no D&D sourcebook material was used.
+
+## Guide 23 workflow-state split — 2026-12-31
+
+Moved transient draft and view-model types for rest, inventory, shop, level-up,
+and Flexible Casting out of `app.rs` into their owning workflow modules. The
+app root re-exports the types at the existing crate paths. No gameplay state,
+save representation, input handling, or rendering changed. All-feature
+workspace tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and W&W validation and Academy
+doctor pass. The workspace-wide production-file review remains open.

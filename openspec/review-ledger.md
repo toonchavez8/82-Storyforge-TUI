@@ -5214,3 +5214,14 @@ sustenance interval and quantity remain unspecified by the checked-in source,
 and general old-age mortality remains gated on a profile-defined threshold.
 Updated the Phase 5.3 checklist, Guide 07 status, and handoff record. No runtime,
 save, content, or sourcebook rules changed.
+
+## Guide 23 workflow-state split — 2026-12-31
+
+Moved transient UI types for rest, inventory, shop, level-up, and Flexible
+Casting into the modules that implement those workflows. `app.rs` keeps the
+existing crate-visible paths through re-exports. No gameplay or save data
+changed. Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace suite pass (2,084 passed, 11 ignored), including 651 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and standalone W&W validation
+report zero diagnostics; Academy doctor reports `ok`. No manual playtest was
+needed for the structural change.

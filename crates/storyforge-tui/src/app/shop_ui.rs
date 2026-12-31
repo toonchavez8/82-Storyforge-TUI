@@ -1,9 +1,35 @@
 //! Shop entries, quotes, and transactions.
 
 use super::{
-    App, Focus, ItemCommand, Money, Result, Screen, ShopEntry, ShopMode,
+    App, ContentId, Focus, ItemCommand, ItemInstanceId, Money, PriceModifiers, Result, Screen,
     shop_entries_for_definition,
 };
+
+/// Whether the shop screen lists products to buy or owned items to sell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ShopMode {
+    #[default]
+    Buy,
+    Sell,
+}
+
+/// Display data derived from an active campaign shop and current inventory.
+#[derive(Debug, Clone)]
+pub(crate) struct ShopEntry {
+    pub(crate) shop_id: ContentId,
+    pub(crate) shop_title: String,
+    pub(crate) item_id: ContentId,
+    pub(crate) item_title: String,
+    pub(crate) description: String,
+    pub(crate) stock: u32,
+    pub(crate) owned_quantity: u32,
+    pub(crate) max_quantity: u32,
+    pub(crate) unique_instance: Option<ItemInstanceId>,
+    pub(crate) unit_price: Option<Money>,
+    pub(crate) modifiers: PriceModifiers,
+    pub(crate) price_error: Option<String>,
+    pub(crate) blocked_reason: Option<String>,
+}
 
 impl App {
     /// Returns shop rows available at the authoritative current world location.

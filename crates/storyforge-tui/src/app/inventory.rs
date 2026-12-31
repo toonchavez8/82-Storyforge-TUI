@@ -1,9 +1,42 @@
 //! Inventory presentation, equipment, and item commands.
 
 use super::{
-    App, ContentId, EquipmentSlot, FmtWrite, GameCommand, GameEvent, InventoryEntry,
-    InventoryEntrySource, ItemCommand, ItemEvent, ItemInstance, ItemInstanceId,
+    App, ContentId, EquipmentSlot, FmtWrite, GameCommand, GameEvent, ItemCommand, ItemEvent,
+    ItemInstance, ItemInstanceId, ItemQuality, ItemUseEffect,
 };
+
+/// Which authoritative inventory model supplied a displayed item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InventoryEntrySource {
+    /// A creation-time item grant retained on the character aggregate.
+    StartingKit,
+    /// An item held by the runtime game inventory.
+    Carried,
+}
+
+/// Display data assembled from character, game, and ruleset state.
+#[derive(Debug, Clone)]
+pub(crate) struct InventoryEntry {
+    pub(crate) definition_id: ContentId,
+    pub(crate) title: String,
+    pub(crate) description: String,
+    pub(crate) source: InventoryEntrySource,
+    pub(crate) quantity: u32,
+    pub(crate) unique_instance: Option<ItemInstanceId>,
+    pub(crate) quality: Option<ItemQuality>,
+    pub(crate) use_effect: Option<ItemUseEffect>,
+    pub(crate) charges: Option<u16>,
+    pub(crate) kind: Option<String>,
+    pub(crate) slot_cost: Option<u16>,
+    pub(crate) equipment_slot: Option<EquipmentSlot>,
+    pub(crate) equipped_slot: Option<EquipmentSlot>,
+    pub(crate) offhand_action: Option<ItemInstanceId>,
+    pub(crate) requires_attunement: bool,
+    pub(crate) attuned: bool,
+    pub(crate) quest_item: bool,
+    pub(crate) effects: Vec<String>,
+    pub(crate) tags: Vec<String>,
+}
 
 impl App {
     /// Returns the creation grants and runtime items currently owned by the character.
