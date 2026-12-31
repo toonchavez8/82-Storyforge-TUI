@@ -614,6 +614,10 @@ Recall of information delivered outside scene narratives remains open.
     latest result for each creature, and exclude out-of-range observations.
     Verify study completion timing, the recall boundary, serialization, and the
     journal's terminal rendering.
+    - [x] Play the isolated 80×24 track-study route, mark the mooncalf Hunted,
+      follow its tracks, save, and resume. Memories shows the Day 1 00:20 study
+      facts and the northeast, 20-foot observation at A Narrow Route with the
+      successful Wisdom check. Strict validation and doctor pass.
   - [x] Recall the latest accepted residence invitation per residence. Keep
     the authorized occupant and received time, and verify invalid inviters,
     feature gating, expiry, serialization, and the Memories rendering.

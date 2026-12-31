@@ -1702,9 +1702,12 @@ sensed location for each creature within the recall window. Track facts use
 the ten-minute study completion time; sensed locations retain the scene,
 direction, distance, and observation time. Invalid, out-of-range, and
 scene-mismatched tracking results are omitted. The event timeline supplies
-these entries without new saved fields. The manual route is documented in the
-Phase 5.3 tasklist but was not run interactively for this slice. Other
-recorded information delivered outside scenes and conversations remains open.
+these entries without new saved fields. An isolated 80×24 run studied and
+marked the mooncalf, followed its tracks, saved, and resumed. Memories showed
+the Day 1 00:20 track facts and the northeast, 20-foot observation at A Narrow
+Route, along with the successful Wisdom check. Strict validation reported zero
+warnings and errors; `doctor` reported `ok`. Other recorded information
+delivered outside scenes and conversations remains open.
 
 ## Keen Mind residence invitation recall — 2026-12-30
 

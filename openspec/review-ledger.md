@@ -4857,3 +4857,14 @@ checkbox is closed; companion-applied condition effects remain open because
 those actions are not modeled. Strict pack validation reports zero warnings
 and errors, and `doctor` reports `ok`. No D&D source rules or save schema
 changed.
+
+## Keen Mind Monster Hunting recall playtest — 2026-12-30
+
+Ran `prepare-monster-hunting-playtest.ps1` into a fresh isolated Academy pack.
+At 80×24, studied the mooncalf tracks, selected the Hunted mark, and followed
+the tracks. After quitting and resuming, Journal → Memories rendered the track
+result at Day 1 00:20 as Beast, Medium, 30 feet, and the sensed location as
+northeast at 20 feet in A Narrow Route. The successful Wisdom check (18 − 1 =
+17 against DC 12) and its event time were visible. Strict validation reported
+zero warnings and errors; `doctor` reported `ok`. The broader recorded-
+information recall item remains open. No save schema or D&D rules changed.
