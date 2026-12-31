@@ -18,7 +18,8 @@ use super::{App, campaign_engine, level_up_fixture_for_class};
 
 #[test]
 fn spellbook_expulso_pushes_an_additional_opponent_and_resumes_its_position() {
-    let (mut app, save_dir, spell, additional_id) = expulso_app(None);
+    let (mut app, save_dir, spell, additional_id) =
+        area_spell_app("ww.spell.expulso", "core.ability.constitution", None);
     app.update(UiAction::OpenSpellbook);
     app.spellbook_selected = app
         .spellbook_entries()
@@ -112,12 +113,41 @@ fn spellbook_expulso_pushes_an_additional_opponent_and_resumes_its_position() {
 #[test]
 #[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
 fn prepare_expulso_additional_opponent_terminal_fixture() {
+    prepare_area_spell_terminal_fixture(
+        "ww.spell.expulso",
+        "core.ability.constitution",
+        "STORYFORGE_EXPULSO_PLAYTEST_DESTINATION",
+        "expulso-additional-opponent-playtest",
+        "Expulso",
+    );
+}
+
+#[test]
+#[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
+fn prepare_confringo_additional_opponent_terminal_fixture() {
+    prepare_area_spell_terminal_fixture(
+        "ww.spell.confringo",
+        "core.ability.dexterity",
+        "STORYFORGE_CONFRINGO_PLAYTEST_DESTINATION",
+        "confringo-additional-opponent-playtest",
+        "Confringo",
+    );
+}
+
+/// Builds an isolated Academy copy with the requested area spell encounter.
+fn prepare_area_spell_terminal_fixture(
+    spell_id: &str,
+    save_ability_id: &str,
+    destination_env: &str,
+    default_directory: &str,
+    spell_name: &str,
+) {
     let source_pack = academy_pack_path();
     let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let destination = std::env::var_os("STORYFORGE_EXPULSO_PLAYTEST_DESTINATION")
+    let destination = std::env::var_os(destination_env)
         .map(PathBuf::from)
         .map_or_else(
-            || project_root.join("target/expulso-additional-opponent-playtest"),
+            || project_root.join("target").join(default_directory),
             |path| {
                 if path.is_absolute() {
                     path
@@ -133,14 +163,15 @@ fn prepare_expulso_additional_opponent_terminal_fixture() {
     copy_directory(&source_pack, &destination)
         .expect("the isolated Academy playtest copy should be created");
 
-    let (app, temporary_save_dir, _, _) = expulso_app(Some(&destination));
+    let (app, temporary_save_dir, _, _) =
+        area_spell_app(spell_id, save_ability_id, Some(&destination));
     app.persist_save()
         .expect("the prepared encounter should be saved into its isolated copy");
     fs::remove_dir_all(temporary_save_dir)
         .expect("the temporary test save should be removed after exporting the copy");
 
     println!(
-        "Prepared an isolated Expulso additional-opponent playtest at {}",
+        "Prepared an isolated {spell_name} additional-opponent playtest at {}",
         destination.display()
     );
     println!(
@@ -150,7 +181,11 @@ fn prepare_expulso_additional_opponent_terminal_fixture() {
 }
 
 /// Builds the same deterministic spellbook encounter for tests and terminal setup.
-fn expulso_app(save_root: Option<&Path>) -> (App, PathBuf, ContentId, OpponentId) {
+fn area_spell_app(
+    spell_id: &str,
+    save_ability_id: &str,
+    save_root: Option<&Path>,
+) -> (App, PathBuf, ContentId, OpponentId) {
     let (mut app, save_dir) = level_up_fixture_for_class(5, "ww.casting.willpower", None);
     let mut campaign = app
         .campaign
@@ -159,8 +194,8 @@ fn expulso_app(save_root: Option<&Path>) -> (App, PathBuf, ContentId, OpponentId
     if let Some(root) = save_root {
         campaign.root = root.to_path_buf();
     }
-    let spell = ContentId::new("ww.spell.expulso").expect("valid spell ID");
-    let constitution = ContentId::new("core.ability.constitution").expect("valid ability ID");
+    let spell = ContentId::new(spell_id).expect("valid spell ID");
+    let save_ability = ContentId::new(save_ability_id).expect("valid ability ID");
     let mut state = app.engine.state().clone();
     let character = state
         .character
@@ -186,7 +221,7 @@ fn expulso_app(save_root: Option<&Path>) -> (App, PathBuf, ContentId, OpponentId
     setup.victory_target = None;
     setup
         .enemy_saving_throw_modifiers
-        .insert(constitution.clone(), -20);
+        .insert(save_ability.clone(), -20);
     setup.opponent = Some(DuelOpponent {
         kind: DuelCreatureKind::Living,
         distance_feet: 30,
@@ -230,7 +265,7 @@ fn expulso_app(save_root: Option<&Path>) -> (App, PathBuf, ContentId, OpponentId
             on_ground: None,
             wearing_shoes: None,
         },
-        saving_throw_modifiers: [(constitution, -20)].into(),
+        saving_throw_modifiers: [(save_ability, -20)].into(),
         identical_to: None,
     }];
     state.combat = Some(CombatState::from_setup(setup));

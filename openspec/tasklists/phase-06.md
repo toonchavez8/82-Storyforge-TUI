@@ -1043,8 +1043,9 @@ Handoff context for moving this work to another account is recorded in
   area-point playtests cover damage, radius, shared rolls, replay, and
   save/resume. The Academy spellbook TUI regression casts Expulso in an
   encounter with an additional opponent and verifies its pushed position after
-  save/resume. Manual Confringo verification against an added opponent remains
-  open.
+  save/resume. An isolated 80x24 Confringo run verified an added opponent's
+  Dexterity save and damage against the same shared 8d6 roll, then resumed in
+  round 2 with the slot spent. The event log retained both target applications.
 - [x] Implement Expulso from PDF page 73 in both W&W catalogs. A visible
   creature or legal empty point within 90 feet centers a 10-foot-radius sphere.
   Every modeled creature in the area makes a Constitution save against one
@@ -2110,15 +2111,15 @@ the slot or advancing RNG. Save and resume while the condition is active and
 verify its duration and save DC. The PDF's extra targets from higher-level
 slots are unsupported; the current duel can target only its single opponent.
 
-Manual Confringo check: use an Academy duel fixture with Confringo known and a
-visible opponent within 90 feet. Open p, highlight Confringo, and confirm its
-description explains that an empty 5-foot point between the caster and opponent
-is supported, while additional creatures and unattended flammable-object
-ignition are not. Stage the spell and verify the preview shows a Dexterity save,
-8d6 fire damage, and half damage on success. At slot 3, force both save
-outcomes and verify full damage on failure and half on success. Repeat at slot
-4, confirm the 15-foot radius and extra d6 are applied before save halving, and
-check the slot, HP, event log, replay, and save/resume state.
+Manual Confringo check: use an Academy duel fixture with Confringo known, a
+visible opponent within 90 feet, and an authored additional opponent whose
+duel-axis position lies in the sphere. Open `p`, highlight Confringo, and
+confirm its description names both supported opponent positions. Stage the
+spell and check its Dexterity save, shared 8d6 fire damage, and half damage on
+success. Confirm each target has its own save and both applications use the
+same roll. At slot 3, force both save outcomes; repeat at slot 4 to check the
+15-foot radius and extra d6. Save and resume the encounter. Vertical position
+and unattended flammable-object ignition remain unsupported.
 
 Manual Expulso check: use an Academy duel fixture with Expulso known and a
 visible opponent within 90 feet. Confirm the spell description reports supported

@@ -1474,9 +1474,9 @@ position.
 
 `cargo fmt --all --check`, `cargo check --workspace --locked`, strict
 all-target/all-feature Clippy, and
-`cargo test --workspace --all-features --locked` pass (2,053 passed, four
-ignored; 902 core tests, 641 TUI unit
-tests, 108 terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset,
+`cargo test --workspace --all-features --locked` pass (2,053 passed, five
+ignored; 902 core tests, 644 TUI tests with 641 passed and three ignored, and
+108 terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset,
 and both Wizard campaign validations report zero diagnostics. Academy doctor
 reports `ok`; its current ruleset fingerprint is
 `44b12a8e0068db43368dff816b979a39c4fc7736a055822d58ab231fe80cdf35` and
@@ -1499,7 +1499,20 @@ did not push itself, and the shade moved to 15 feet. Its response moved it to
 spent. The save event log contains both the 25-to-15 push snapshot and the
 15-to-10 response movement.
 
-Manual Confringo verification against an added opponent remains open. Vertical
+The analogous Confringo fixture is prepared with:
+
+```powershell
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_confringo_additional_opponent_terminal_fixture -- --ignored
+cargo run -p storyforge-tui -- play --pack target/confringo-additional-opponent-playtest
+```
+
+At 80x24, the primary opponent at 30 feet and the additional shade at 25 feet
+both failed Dexterity saves (13 - 20 = -7 against DC 11). The shared 8d6 roll
+totaled 29 and both targets took 29 fire damage. After quit and relaunch, the
+duel resumed in round 2 with the 3rd-level slot spent. The serialized event
+contains both stable target IDs and the same damage roll for each.
+
+Manual Confringo verification against an added opponent is complete. Vertical
 position, co-located push direction, unattended flammable-object ignition,
 and Expulso's unattended-object displacement and audible boom remain
 unsupported. This change used the local W&W source only; no external D&D rules

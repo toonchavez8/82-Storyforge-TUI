@@ -4912,5 +4912,16 @@ their Constitution saves; the center did not push itself, and the shade moved
 to 15 feet. It moved to 10 feet during its response. After quitting and
 relaunching, the duel resumed in round 2 with the slot spent. The serialized
 save retains both the 25-to-15 push snapshot and the 15-to-10 response move.
-The isolated copy passes strict validation and doctor. Manual Confringo
-verification against an added opponent remains open.
+The isolated copy passes strict validation and doctor.
+
+## Phase 6 Confringo additional-opponent playtest — 2026-12-30
+
+Prepared an isolated Academy copy with the ignored
+`prepare_confringo_additional_opponent_terminal_fixture` test and played the
+spell at 80x24. Selected Confringo from `p`, staged it with `z`, and confirmed
+the cast. The primary opponent at 30 feet and added shade at 25 feet each
+failed Dexterity saves: 13 - 20 = -7 against DC 11. Both took 29 fire damage
+from the same shared 8d6 roll. The event log records separate target IDs and
+damage applications. After quitting and relaunching, the duel resumed in
+round 2 with the 3rd-level slot spent. The fixture passes strict validation
+and doctor.
