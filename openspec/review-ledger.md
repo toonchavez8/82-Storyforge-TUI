@@ -4879,3 +4879,14 @@ and `academy.residence.iren`; a second quit and resume preserved the entry.
 The fresh helper copy passed strict Academy validation with zero warnings and
 errors, and Academy doctor reported `ok`. No D&D source rules or save schema
 changed.
+
+## Phase 6 hostile Sagittario modifier playtest — 2026-12-30
+
+Ran `prepare-hostile-sagittario-playtest.ps1` in a fresh Academy copy and
+played the practice-ring encounter at 80×24. The Rain Wraith's attack total
+was 25 against AC 16. Its damage roll was 7+4=11, reducing Mira from 49 to
+38 HP. After quitting and relaunching, the duel resumed at round 3 with 38 HP.
+The serialized event confirms the +4 casting-ability modifier reached the
+damage roll. Strict validation reported zero warnings and errors; `doctor`
+reported `ok`. This closes the manual Sagittario gate only. Other hostile
+spell effects and duel gaps remain open.

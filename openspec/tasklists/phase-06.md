@@ -1367,8 +1367,13 @@ save/resume states.
     and replay apply it to `CastingAbilityDamage` and `Knockback`. Coverage
     checks Sagittario-shaped damage (W&W PDF p. 65) and Depulso-shaped movement
     (p. 70), and rejects a forged modifier. The optional field defaults absent
-    in older actions, so save schema 11 remains unchanged. Manual playtesting,
-    other effect families, and the broader duel gaps above remain open.
+    in older actions, so this addition needs no save migration.
+    - [x] Manually play the isolated hostile Sagittario route at 80×24. The
+      Rain Wraith attack total was 25 against AC 16; its 1d8+4 damage roll was
+      11, moving Mira from 49 to 38 HP. After quit and resume, the duel opened
+      at round 3 with 38 HP. Strict pack validation had zero warnings and
+      errors, and `doctor` reported `ok`.
+    Other effect families and the broader duel gaps above remain open.
   - [x] Apply the feature-only `ResistDamageType` passive when typed damage
     targets the player. Spell and movement-trigger damage halves after any
     save adjustment; replay recomputes the active feature resistance and

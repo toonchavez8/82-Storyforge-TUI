@@ -1794,3 +1794,15 @@ showed `Residence invitation · Iren [Day 1 04:00]` and
 `academy.residence.iren`; a second quit and resume preserved the entry. The
 fresh helper copy passed strict validation with zero warnings or errors, and
 `doctor` reported `ok`. No save schema or D&D rules changed.
+
+## Phase 6 hostile Sagittario modifier playtest — 2026-12-30
+
+Added `prepare-hostile-sagittario-playtest.ps1`, which builds a disposable
+Academy copy with a synthetic hostile Sagittario action. At 80×24, the Rain
+Wraith rolled 25 against AC 16, then rolled 1d8+4 for 11 damage; Mira went
+from 49 to 38 HP. After quitting and relaunching, the terminal resumed the
+same duel at round 3 with 38 HP. The saved event records the attack modifier
+and damage modifier as +20 and +4. Strict validation reported zero warnings
+and errors, and `doctor` reported `ok`. The fixture values are test setup,
+not new W&W rules or save fields. Other Phase 6 effect families and duel gaps
+remain open.
