@@ -1783,3 +1783,14 @@ Charisma skill checks for ten minutes. The Academy offers a finished dose
 because the source gives no formula. The exact .240 save upgrade preserves
 stock, and the [Phase 6 tasklist](tasklists/phase-06.md) records the terminal
 route. Other potion and spell effects remain under review.
+
+## Orbis manual upcast and repeat-save mode - 2026-12-31
+
+Completed the remaining manual Orbis checks in the [Phase 6 tasklist](tasklists/phase-06.md).
+An isolated 80x24 practice-ring run cast Orbis with a third-level slot and
+recorded `slot_level: Some(3)` and 4d6 damage. A separate isolated run cast
+Diffindo while Orbis restraint was active and recorded a Dexterity save with
+Disadvantage and two d20 results. Both fixtures stay under ignored `target/`;
+campaign content was not changed. Guide 13 and Phase 6 remain open for their
+other work. Only local W&W material was used; the user will provide the 2014
+and 2024 D&D sources later.

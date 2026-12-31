@@ -5125,3 +5125,29 @@ terminal transcripts). Strict Academy, standalone W&W, local D&D 2014/2024
 SRD, and both Wizard campaign validation report zero warnings or errors.
 Academy and the isolated playtest copy pass doctor. Only the local W&W page
 23 was used; the user will provide the D&D 2014/2024 books later.
+
+## Phase 6 Orbis manual upcast and save mode — 2026-12-31
+
+Completed the two Orbis checks that remained pending in the Phase 6 tasklist.
+The isolated 80x24 route entered the practice ring with `j` then Enter, cast
+Orbis from a third-level slot, and showed the Rain Wraith Restrained in round
+2 with one third-level slot spent. Its saved `SpellCastResolved` event records
+`slot_level: Some(3)`, and the dice log records 4d6 initial damage.
+
+A second isolated route cast Diffindo while the Rain Wraith was restrained.
+The saved Dexterity save records Disadvantage, two d20 results, and the lower
+result kept. Both routes use only disposable copies under ignored `target/`;
+the campaign and source fixture were not changed. The repeat-save comparison
+and upcast check are complete. The fresh route can be prepared with
+`scripts/prepare-orbis-playtest.ps1`.
+
+This was a manual terminal and save inspection of existing W&W content; no
+edition-sourcebook rules were used. The user will provide the 2014 and 2024
+D&D books later. Phase 6 / Guide 13 remains active for its other open spell,
+combat, and source-backed clauses.
+
+`cargo fmt --all --check`, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked` pass. Academy and the isolated fixture pass strict validation,
+standalone W&W passes strict ruleset validation, and doctor reports `ok` for
+the prepared fixture.

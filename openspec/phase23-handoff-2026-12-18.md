@@ -1745,3 +1745,26 @@ and both Wizard campaigns pass strict validation; Academy doctor reports
 `ok`. Only the local W&W guide was used for this slice. Movement-triggered
 condition saves and any other active automatic d20 rolls in added-opponent
 responses remain open; passive checks have no die to replace.
+
+## Phase 6 Orbis manual upcast and save mode — 2026-12-31
+
+The two remaining manual Orbis checks in `tasklists/phase-06.md` are complete.
+In a fresh isolated Academy copy at 80x24, the player focused Actions with
+`j`, entered the practice ring, and cast Orbis using a third-level slot. The
+terminal showed the Rain Wraith Restrained in round 2 with one third-level
+slot spent. The saved cast event records `slot_level: Some(3)` and 4d6 damage.
+
+A separate disposable copy recorded a subsequent Diffindo Dexterity save
+while Orbis was active. The save mode is Disadvantage and the saved roll has
+two d20 results. The fixture is reproducible with
+`scripts/prepare-orbis-playtest.ps1`; it only modifies a copy under ignored
+`target/`. The bundled campaign and source fixture are unchanged.
+
+Only local W&W material was used. The user will provide the 2014 and 2024 D&D
+sourcebooks later. Phase 6 / Guide 13 remains active for other open spell,
+combat, and unsupported-source clauses; later guides remain in dependency
+order.
+
+Formatting, locked workspace check, strict Clippy, and all-feature workspace
+tests pass. Academy and the isolated fixture pass strict validation; standalone
+W&W passes strict ruleset validation; doctor reports `ok` for the fixture.

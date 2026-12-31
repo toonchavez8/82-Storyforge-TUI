@@ -2305,10 +2305,13 @@ Advantage for opponent saves.
   save/resume, Crush with Orbis resolves, and voluntary release removes the
   condition without advancing the round or spending another slot. The fixture
   added Orbis and a level-2 slot and controlled Rain Wraith save/check modifiers
-  and HP only inside ignored `target/`; no source fixture was changed. A manual
-  repeat-Dexterity-save roll-mode comparison and manual upcast check remain
-  pending. Guide 13 and Phase 6 stay active for other spell work and
-  source-backed unsupported clauses.
+  and HP only inside ignored `target/`; no source fixture was changed. A
+  separate 80x24 route then cast Orbis with a level-3 slot and recorded
+  `slot_level: Some(3)` plus 4d6 damage. A subsequent Diffindo cast while
+  restrained recorded a Dexterity save with Disadvantage and two d20 results.
+  The repeat-save and upcast checks are complete; Guide 13 and Phase 6 stay
+  active for other spell work and source-backed unsupported clauses. Use
+  `scripts/prepare-orbis-playtest.ps1` to create a fresh isolated route.
 
 The current duel applies and sustains the initial effect on one opponent and
 supports repeat crushing, escape, and release. Orbis prevents that opponent's
