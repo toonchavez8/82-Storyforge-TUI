@@ -5305,3 +5305,18 @@ campaign dispatcher. Formatting, locked workspace check, strict Clippy, and
 the all-feature suite pass (2,084 passed, 11 ignored), including 921 core
 tests and all 108 terminal transcripts. Strict Academy and W&W validation
 report zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 campaign item and world replay split — 2026-12-31
+
+Moved item-use, crafting, potion-deconstruction, and magic-item-identification
+batch replay into `engine/replay/campaign/items.rs`. Moved scene-authorized
+observations and tracking, aging and substance checks, residence invitations,
+sunlight damage, and additional-opponent validation into `world.rs`. The
+ordered dispatcher and generic replay path retain their prior behavior; no
+gameplay rule, `GameEvent` shape, or save schema changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+the full all-feature suite pass (2,084 passed, 11 ignored), including 921 core
+tests, 651 TUI unit tests, and all 108 terminal transcripts. Strict Academy
+and standalone W&W validation report zero diagnostics; Academy doctor reports
+`ok`.

@@ -127,9 +127,11 @@ where ownership is clear.
 | File | Responsibilities to separate |
 | --- | --- |
 | Core `engine.rs` | Shared state and module wiring; command dispatch, spell contexts, and public API are split into child modules |
-| Core `engine/replay/campaign.rs` | Ordered campaign-aware replay; Inspiration / Foresight, social, and combat / rest handlers live in `campaign/{inspiration,social,combat}.rs`; item and passive-world groups remain under review |
+| Core `engine/replay/campaign.rs` | Ordered campaign-aware dispatcher; Inspiration / Foresight, social, combat / rest, item / crafting, and world handlers live in focused child modules |
 | Core `engine/replay/campaign/social.rs` | Companion conversations and turns, relationship interactions, companion goals, regional transitions, and faction replay |
 | Core `engine/replay/campaign/combat.rs` | Delayed spells, reactions, short and long rests, combat actions, and targeted spell batch replay |
+| Core `engine/replay/campaign/items.rs` | Item use, crafting, potion deconstruction, and magic-item identification batch replay |
+| Core `engine/replay/campaign/world.rs` | Scene-authorized observation and tracking checks, living-world event validation, and direct aging, residence, and sunlight application |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
@@ -790,6 +792,22 @@ spell batches into `engine/replay/campaign/combat.rs`. Its focused helpers run
 in the original order and preserve each event batch's consumed count and
 stop-on-invalid behavior. No command rule, `GameEvent` variant, serialized
 field, or save schema changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
+651 TUI unit tests, and all 108 terminal transcripts. Strict Academy and
+standalone W&W validation report zero diagnostics; Academy doctor reports
+`ok`. No manual terminal route was needed for this replay-only structural split.
+
+## Campaign item and world replay split — 2026-12-31
+
+Moved item-use, crafting, potion-deconstruction, and magic-item-identification
+batch replay into `engine/replay/campaign/items.rs`. Moved scene-authorized
+observations and tracking plus aging, substance, residence, sunlight, and
+additional-opponent checks into `world.rs`. Observation and living-world
+handlers keep direct application separate from events that still pass through
+the generic event applier. The dispatcher retains event order and rejection
+behavior; no event or save format changed.
 
 Formatting, locked workspace check, strict all-target/all-feature Clippy, and
 all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,

@@ -1972,3 +1972,18 @@ strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
 921 core tests, 651 TUI unit tests, and all 108 transcripts. Strict Academy and
 W&W validation report zero diagnostics; Academy doctor reports `ok`. Event and
 save serialization are unchanged.
+
+## Guide 23 campaign item and world replay split — 2026-12-31
+
+Moved item use, crafting, potion deconstruction, and magic-item identification
+replay into `engine/replay/campaign/items.rs`. Moved scene-authorized
+observations and tracking, aging and substance checks, residence invitations,
+sunlight damage, and additional-opponent validation into `world.rs`. The
+dispatcher preserves its prior event order and invalid-batch stopping
+behavior. No gameplay rule, `GameEvent` variant, serialized field, or save
+schema changed.
+
+Formatting, locked workspace check, strict Clippy, and all-feature tests pass
+(2,084 passed, 11 ignored), including 921 core tests, 651 TUI unit tests, and
+all 108 terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`. Guide 23 remains open.

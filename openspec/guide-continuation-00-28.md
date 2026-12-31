@@ -1935,3 +1935,19 @@ the terminal resumed the duel at round 2 with 49 HP, and the save retained the
 three-point pool. Strict validation reported zero warnings and errors, and
 `doctor` reported `ok`. This verifies the no-save deflection path; redirected
 spells and other reaction types remain open.
+
+## Guide 23 campaign item and world replay split — 2026-12-31
+
+Moved item use, crafting, potion deconstruction, and magic-item identification
+replay into `engine/replay/campaign/items.rs`. Moved scene-authorized
+observations and tracking, aging and substance checks, residence invitations,
+sunlight damage, and additional-opponent validation into `world.rs`, split
+between observation and living-world handlers. The dispatcher keeps the same
+event order and stops at the same invalid batches. No gameplay rule, event
+serialization, or save schema changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 921 core tests,
+651 TUI unit tests, and all 108 terminal transcripts. Strict Academy and W&W
+validation report zero warnings or errors; Academy doctor reports `ok`. Guide
+23 and the workspace-wide production-module review remain open.

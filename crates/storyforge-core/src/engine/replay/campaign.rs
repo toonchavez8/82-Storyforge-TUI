@@ -1,18 +1,17 @@
 //! Campaign event replay.
 mod combat;
 mod inspiration;
+mod items;
 mod social;
+mod world;
 
 use super::super::{
-    BTreeMap, CraftingEvent, CraftingInput, CraftingRules, GameCommand, GameEvent, GameState,
-    InventoryRules, LootRules, MagicRules, QuestRules, RulesetCatalog, RuntimeRules,
-    append_duel_start, append_encounter_start, apply_sunlight_damage_event,
-    can_study_creature_tracks, configure_carrying_weights, handle_command_with_rng,
-    magic_item_identification, potion_deconstruction, valid_hunted_tracking,
+    BTreeMap, CraftingRules, GameCommand, GameEvent, GameState, InventoryRules, LootRules,
+    MagicRules, QuestRules, RulesetCatalog, RuntimeRules, append_duel_start,
+    append_encounter_start, configure_carrying_weights, handle_command_with_rng,
 };
 use super::{
-    apply_events_with_magic_rules_and_shop_locations, replay_command_batch,
-    replay_craft_completion, replay_item_use, rng_from_state,
+    apply_events_with_magic_rules_and_shop_locations, replay_command_batch, rng_from_state,
 };
 
 /// Catalogs and derived replay rules shared with focused campaign handlers.
@@ -233,206 +232,21 @@ pub fn apply_events_with_campaign_rules(
             combat::Step::Invalid => return,
             combat::Step::Unhandled => {}
         }
-        if let Some(GameEvent::Item(item)) = events.get(index)
-            && let Some(instance) = match item.as_ref() {
-                crate::ItemEvent::ItemUsed(resolution) => Some(resolution.item.instance_id),
-                crate::ItemEvent::ItemStabilized(resolution) => Some(resolution.item.instance_id),
-                crate::ItemEvent::ItemConditionRemoved(resolution) => {
-                    Some(resolution.item.instance_id)
-                }
-                crate::ItemEvent::ItemTimedConditionApplied(resolution) => {
-                    Some(resolution.item.instance_id)
-                }
-                _ => None,
+        match items::replay(state, events, index, &context) {
+            items::Step::Applied(count) => {
+                index += count;
+                continue;
             }
-        {
-            let Some(applied_count) =
-                replay_item_use(state, events, index, &runtime_rules, instance)
-            else {
-                return;
-            };
-            index += applied_count;
-            continue;
+            items::Step::Invalid => return,
+            items::Step::Unhandled => {}
         }
-
-        if let Some(GameEvent::Crafting(crafting_event)) = events.get(index)
-            && let CraftingEvent::CraftCompleted {
-                recipe,
-                ingredient_quality,
-                check,
-                ..
-            } = crafting_event.as_ref()
-        {
-            let input = if let Some(grade) = ingredient_quality {
-                CraftingInput::IngredientQuality(*grade)
-            } else if let Some(index) = check.as_ref().and_then(|check| check.foresight_index) {
-                CraftingInput::Foresight(index)
-            } else {
-                CraftingInput::Standard
-            };
-            let Some(applied_count) =
-                replay_craft_completion(state, events, index, &runtime_rules, recipe, input)
-            else {
-                return;
-            };
-            index += applied_count;
-            continue;
-        }
-        if matches!(events.get(index), Some(GameEvent::PotionDeconstructed(_))) {
-            let Some(applied_count) =
-                potion_deconstruction::replay(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += applied_count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::MagicItemIdentified { .. })
-        ) {
-            let Some(applied_count) =
-                magic_item_identification::replay(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += applied_count;
-            continue;
-        }
-        if let Some(event @ GameEvent::DisguiseInspected { .. }) = events.get(index)
-            && (index == 0
-                || !matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                )
-                || !crate::appearance::valid_disguise_inspection(state, ruleset_catalog, event))
-        {
-            return;
-        }
-        if let Some(GameEvent::VisualObservationResolved { observation }) = events.get(index)
-            && (index == 0
-                || !matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                )
-                || !crate::vision::valid_observation(state, ruleset_catalog, observation))
-        {
-            return;
-        }
-        if let Some(
-            event @ (GameEvent::MagicSenseStarted { .. }
-            | GameEvent::MagicAuraInspected { .. }
-            | GameEvent::MagicSenseEnded),
-        ) = events.get(index)
-        {
-            let follows_choice = index > 0
-                && matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                );
-            let valid = match event {
-                GameEvent::MagicSenseStarted { sense } => {
-                    crate::magic_sense::valid_start(state, ruleset_catalog, sense)
-                }
-                GameEvent::MagicAuraInspected { source } => {
-                    state.magic_sense.as_ref().is_some_and(|sense| {
-                        sense.scene == state.active_scene && sense.can_inspect(source)
-                    })
-                }
-                GameEvent::MagicSenseEnded => state.magic_sense.is_some(),
-                _ => false,
-            };
-            if !follows_choice || !valid {
-                return;
+        match world::replay(state, events, index, &context) {
+            world::Step::Applied(count) => {
+                index += count;
+                continue;
             }
-        }
-        if let Some(GameEvent::HuntedCreatureTrackingStarted { tracking }) = events.get(index)
-            && (index == 0
-                || !matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                )
-                || !valid_hunted_tracking(state, ruleset_catalog, tracking))
-        {
-            return;
-        }
-        if let Some(GameEvent::CreatureTracksStudied {
-            tracks,
-            previous_hunted,
-            ..
-        }) = events.get(index)
-            && (index == 0
-                || !matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                )
-                || !matches!(
-                    events.get(index + 1),
-                    Some(GameEvent::ClockAdvanced { minutes: 10 })
-                )
-                || !can_study_creature_tracks(state, ruleset_catalog, tracks)
-                || state.hunted_creature.as_ref().map(|entry| &entry.creature)
-                    != previous_hunted.as_ref())
-        {
-            return;
-        }
-        if let Some(GameEvent::MagicalAgingResolved { effect, roll }) = events.get(index) {
-            if !crate::aging::valid_event(state, ruleset_catalog, events, index) {
-                return;
-            }
-            crate::aging::apply(state, effect, roll.as_deref());
-            index += 1;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::SubstanceInteractionResolved { .. })
-        ) {
-            if !crate::substance::valid_event(state, ruleset_catalog, events, index) {
-                return;
-            }
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::ResidenceInvitationGranted {
-            residence,
-            occupant,
-        }) = events.get(index)
-        {
-            if index == 0
-                || !matches!(
-                    events.get(index - 1),
-                    Some(GameEvent::SceneChoiceResolved { .. })
-                )
-                || !residence.is_valid_for(ruleset_catalog)
-                || !residence.occupants.contains(occupant)
-            {
-                return;
-            }
-            state
-                .residence_invitations
-                .insert(residence.id.clone(), occupant.clone());
-            index += 1;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::CombatSunlightDamageApplied { .. })
-        ) {
-            apply_sunlight_damage_event(state, events, index, ruleset_catalog);
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::CombatOpponentAttackResolved { attacker, .. }) = events.get(index)
-            && !state.combat.as_ref().is_some_and(|combat| {
-                combat
-                    .additional_opponents
-                    .iter()
-                    .any(|opponent| opponent.id == *attacker && opponent.hit_points > 0)
-            })
-        {
-            // Stop before replaying the attack's following damage event.
-            return;
+            world::Step::Invalid => return,
+            world::Step::Validated | world::Step::Unhandled => {}
         }
         apply_events_with_magic_rules_and_shop_locations(
             state,
