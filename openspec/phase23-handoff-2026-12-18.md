@@ -1473,8 +1473,9 @@ additional opponent, persists the save, reloads it, and verifies the pushed
 position.
 
 `cargo fmt --all --check`, `cargo check --workspace --locked`, strict
-all-target/all-feature Clippy, and `cargo test --workspace --all-features
---locked` pass (2,053 passed, three ignored; 902 core tests, 641 TUI unit
+all-target/all-feature Clippy, and
+`cargo test --workspace --all-features --locked` pass (2,053 passed, four
+ignored; 902 core tests, 641 TUI unit
 tests, 108 terminal transcripts). Strict Academy, W&W, D&D 2014/2024 ruleset,
 and both Wizard campaign validations report zero diagnostics. Academy doctor
 reports `ok`; its current ruleset fingerprint is
@@ -1482,9 +1483,25 @@ reports `ok`; its current ruleset fingerprint is
 campaign fingerprint is
 `aa8a45b3973b587e4ba8fb13bd3b973641ad82f0f2246c4063985c97c6dbf376`.
 
-A manual isolated 80x24 route with an additional opponent remains pending.
-Vertical position, co-located push direction, unattended flammable-object
-ignition, and Expulso's unattended-object displacement and audible boom remain
+The isolated 80x24 Expulso route passed. The reusable fixture is created by
+running the ignored `prepare_expulso_additional_opponent_terminal_fixture`
+TUI test, then launching the isolated copy:
+
+```powershell
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_expulso_additional_opponent_terminal_fixture -- --ignored
+cargo run -p storyforge-tui -- play --pack target/expulso-additional-opponent-playtest
+```
+
+The cast spent one 3rd-level slot. With the primary opponent at 30 feet and
+the additional shade at 25, both failed their Constitution saves; the center
+did not push itself, and the shade moved to 15 feet. Its response moved it to
+10 feet. After quit and relaunch, the duel resumed in round 2 with the slot
+spent. The save event log contains both the 25-to-15 push snapshot and the
+15-to-10 response movement.
+
+Manual Confringo verification against an added opponent remains open. Vertical
+position, co-located push direction, unattended flammable-object ignition,
+and Expulso's unattended-object displacement and audible boom remain
 unsupported. This change used the local W&W source only; no external D&D rules
 material was consulted. The user will provide the 2014 and 2024 D&D sources
 later.

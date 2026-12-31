@@ -4901,3 +4901,16 @@ applications and the pool changed from 5/5 to 3/5; Mira stayed at 49 HP. After
 quit and relaunch, the duel resumed at round 2 with 49 HP and the spent pool.
 Strict validation reported zero warnings and errors; `doctor` reported `ok`.
 Redirected spells and other hostile reaction types remain open.
+
+## Phase 6 Expulso additional-opponent playtest — 2026-12-30
+
+Prepared an isolated Academy copy with the ignored
+`prepare_expulso_additional_opponent_terminal_fixture` test and played it at
+80×24. Selected Expulso from the spellbook and cast with one 3rd-level slot.
+The primary opponent at 30 feet and the added shade at 25 feet both failed
+their Constitution saves; the center did not push itself, and the shade moved
+to 15 feet. It moved to 10 feet during its response. After quitting and
+relaunching, the duel resumed in round 2 with the slot spent. The serialized
+save retains both the 25-to-15 push snapshot and the 15-to-10 response move.
+The isolated copy passes strict validation and doctor. Manual Confringo
+verification against an added opponent remains open.

@@ -1043,7 +1043,8 @@ Handoff context for moving this work to another account is recorded in
   area-point playtests cover damage, radius, shared rolls, replay, and
   save/resume. The Academy spellbook TUI regression casts Expulso in an
   encounter with an additional opponent and verifies its pushed position after
-  save/resume. A manual isolated 80x24 route remains pending.
+  save/resume. Manual Confringo verification against an added opponent remains
+  open.
 - [x] Implement Expulso from PDF page 73 in both W&W catalogs. A visible
   creature or legal empty point within 90 feet centers a 10-foot-radius sphere.
   Every modeled creature in the area makes a Constitution save against one
@@ -1057,8 +1058,21 @@ Handoff context for moving this work to another account is recorded in
   Academy predecessor fingerprints and standalone patch compatibility. Focused
   tests cover added-opponent damage, direction-aware push, replay, and
   save/resume. The Academy spellbook TUI regression verifies the additional
-  opponent's push survives save/resume. A manual isolated 80x24 route remains
-  pending.
+  opponent's push survives save/resume. Manual 80x24 playtest passed from an
+  isolated fixture. Prepare and launch it with:
+  ```powershell
+  cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_expulso_additional_opponent_terminal_fixture -- --ignored
+  cargo run -p storyforge-tui -- play --pack target/expulso-additional-opponent-playtest
+  ```
+  If that copy already exists, set
+  `STORYFORGE_EXPULSO_PLAYTEST_DESTINATION` to a new absolute or
+  repo-relative path before running the ignored test.
+  In the copy, select Expulso from `p`, press `z`, then Enter. With the primary
+  opponent at 30 feet and the additional shade at 25, both failed saves; the
+  center did not push itself and the shade moved to 15 feet. Its response then
+  moved it to 10 feet. After quit and relaunch, the duel resumed in round 2
+  with the 3rd-level slot spent. The saved event log retained the 25-to-15
+  push and 15-to-10 response movement.
 - [x] Implement W&W Finite Incantatem from PDF page 74 against active, modeled
   spell conditions. New conditions retain their source spell and effective
   level; selection can be explicit or randomly chosen, Transfiguration and
