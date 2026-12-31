@@ -1860,3 +1860,19 @@ changed; the Academy source campaign remains unchanged.
 
 Only local W&W material was used. The user will provide the 2014 and 2024 D&D
 books later. Phase 6 / Guide 13 and the later guide sequence remain active.
+
+## Guide 23 TUI navigation-state split — 2026-12-31
+
+The screen, journal-tab, identity-field, and dashboard-focus identifiers now
+live in `crates/storyforge-tui/src/app/navigation.rs`, a focused module shared
+by input routing and rendering. `app.rs` re-exports the public `Screen`,
+`IdentityField`, and `Focus` types at their existing paths and retains the
+crate-visible `JournalTab` path. The module documents that these are
+application-local identifiers, separate from the serializable gameplay state.
+
+This is a structural change only: input behavior, rendering, event ordering,
+save data, and save schema are unchanged. Workspace formatting, check, strict
+Clippy, and the all-feature tests pass, including 651 TUI unit tests and 108
+terminal transcripts. Academy and standalone W&W pass strict validation, and
+Academy doctor reports `ok`. The remaining workspace production-file review
+stays open.

@@ -141,8 +141,8 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
-| TUI `app.rs` | Shared application state and workflow coordination; durable save-file operations live in `app/save_io.rs` |
-| TUI `app/routing.rs` | Keyboard routing and screen transitions |
+| TUI `app.rs` | Shared application state and workflow coordination; durable save-file operations live in `app/save_io.rs`; navigation identifiers live in `app/navigation.rs` |
+| TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
 | Core `level_up.rs` | Plan validation, spell choices and resource grants |
 | Core `regions.rs` | Regional definitions, influence, income and travel |
@@ -648,3 +648,19 @@ serialization round trip. `cargo fmt --all --check`, locked workspace check,
 strict all-target/all-feature Clippy, and the all-feature workspace suite pass,
 including all 108 terminal transcripts. Strict Academy and W&W validation
 report zero diagnostics, and Academy doctor reports `ok`.
+
+## TUI navigation-state module — 2026-12-31
+
+Moved the screen identifier, journal tab, identity field, and dashboard focus
+types from the application root to `storyforge-tui/src/app/navigation.rs`.
+The module documents their UI-local ownership: routing and rendering share
+these values, while serializable gameplay state remains in `storyforge-core`.
+`app.rs` re-exports `Screen`, `IdentityField`, and `Focus` at their existing
+public paths and keeps `JournalTab` crate-visible at its existing path.
+
+No input behavior, rendering, event ordering, saved data, or save schema
+changed. Formatting, locked workspace check, strict all-target/all-feature
+Clippy, and the all-feature workspace suite pass, including 651 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and standalone W&W validation
+report zero diagnostics; Academy doctor reports `ok`. The broader production
+module review remains open.

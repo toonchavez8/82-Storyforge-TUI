@@ -5187,3 +5187,19 @@ Formatting, locked workspace check, strict all-target/all-feature Clippy,
 all-feature workspace tests, strict Academy and W&W validation, local SRD and
 Wizard campaign validation, and Academy doctor pass. Only local W&W content
 was used; the user will provide the 2014 and 2024 D&D books later.
+
+## Guide 23 TUI navigation-state split — 2026-12-31
+
+Moved `Screen`, `JournalTab`, `IdentityField`, and `Focus` from the TUI
+application root into `storyforge-tui/src/app/navigation.rs`. The app root
+re-exports the types at their previous paths. The new module owns navigation
+identifiers used across input routing and rendering and documents why they
+remain UI-local instead of entering saved gameplay state. No save schema or
+runtime behavior changed.
+
+`cargo fmt --all -- --check`, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and `cargo test --workspace --all-features
+--locked` pass. The TUI suite reports 651 passed and 9 ignored; all 108
+terminal transcripts pass. Academy and standalone W&W strict validation report
+no diagnostics, and Academy doctor reports `ok`. No manual terminal route was
+needed because the refactor does not change an interaction or rendered layout.
