@@ -175,6 +175,9 @@ pub(super) fn resolve_combat_action_at_target(
                 .as_ref()
                 .is_none_or(|spell| !ending_dedications.contains(spell))
         });
+        projected_combat
+            .areas
+            .retain(|area| !ending_dedications.contains(&area.source_spell));
         projected_combat.dedication_upkeep_due = false;
     }
     let state = &projected_state;

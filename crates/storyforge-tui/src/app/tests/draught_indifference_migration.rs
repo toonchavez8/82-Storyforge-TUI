@@ -56,8 +56,8 @@ fn exact_draught_indifference_predecessor_migrates_and_altered_fingerprints_fail
         &mut previous,
         compatibility
     ));
-    assert_eq!(previous.campaign_version, "0.1.230");
-    assert_eq!(previous.ruleset_version, "1.4-storyforge.246");
+    assert_eq!(previous.campaign_version, "0.1.231");
+    assert_eq!(previous.ruleset_version, "1.4-storyforge.247");
     assert_eq!(previous.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(previous.content_fingerprint, campaign.fingerprint);
 

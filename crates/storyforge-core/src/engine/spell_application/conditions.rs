@@ -4,9 +4,10 @@ use super::super::{
     CombatCondition, CombatTarget, ConditionSpellSource, ContentId, GameState, RulesetCatalog,
     SpellCastSource, attach_pending_damage, capture_sustained_cast, clear_player_harmed_conditions,
     clear_sustaining_effects, concentration_slot_level_override, condition_application_is_immune,
-    condition_can_live_in_world, condition_has_tag, condition_prevents_actions,
-    expected_temporary_exhaustion_state, is_concentration_spell, is_dedicated_spell,
-    reconcile_temporary_exhaustion, spell_save_dc_for_resolution, target_saving_throw_state,
+    condition_can_live_in_world, condition_has_tag, condition_is_inside_dousing_area,
+    condition_prevents_actions, expected_temporary_exhaustion_state, is_concentration_spell,
+    is_dedicated_spell, reconcile_temporary_exhaustion, spell_save_dc_for_resolution,
+    target_saving_throw_state,
 };
 
 #[expect(
@@ -85,7 +86,20 @@ pub(in crate::engine) fn apply_condition_spell_effect(
     let Some(combat) = state.combat.as_mut() else {
         return Err("condition effects require an active duel".to_owned());
     };
-    let mut expected = if rounds.is_some_and(|duration| duration > 0)
+    let doused_by_active_area =
+        condition_is_inside_dousing_area(combat, ruleset_catalog, target, condition);
+    let mut expected = if doused_by_active_area {
+        let mut expected = previous.to_vec();
+        expected.retain(|active| {
+            active.target != target
+                || !condition_has_tag(
+                    ruleset_catalog,
+                    &active.condition,
+                    crate::ConditionTag::ExposedFlame,
+                )
+        });
+        expected
+    } else if rounds.is_some_and(|duration| duration > 0)
         && condition_application_is_immune(ruleset_catalog, previous, target, condition)
     {
         previous.to_vec()

@@ -122,8 +122,10 @@ mod spell_areas;
 use spell_areas::spell_area_radius_for_cast;
 use spell_areas::{
     apply_area_push, area_affected_targets, area_affected_targets_for_spell,
-    area_target_damage_rolls, resolve_area_spell_effect, resolve_combat_area_creation,
-    resolve_hit_point_budget_area_condition, spell_area_radius_for_cast_with_features,
+    area_target_damage_rolls, condition_is_inside_dousing_area,
+    exposed_flame_conditions_in_dousing_areas, resolve_area_spell_effect,
+    resolve_combat_area_creation, resolve_hit_point_budget_area_condition,
+    spell_area_radius_for_cast_with_features,
 };
 mod crafting_actions;
 #[cfg(test)]
@@ -973,6 +975,7 @@ mod tests {
     mod acid_arrow_tests;
     mod action_surge_tests;
     mod additional_opponent_turn_tests;
+    mod aguamenti_tests;
     mod area_spell_tests;
     mod combat_opponent_movement_tests;
     mod darkness_area_tests;

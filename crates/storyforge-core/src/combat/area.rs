@@ -45,6 +45,8 @@ pub enum CombatAreaKind {
     DifficultTerrain,
     /// Blocks attacks and qualifying spells from outside the area.
     SpellBarrier,
+    /// Extinguishes exposed flames in the forward 30-foot duel-axis cone.
+    FlameDousingCone,
 }
 
 impl CombatArea {
@@ -55,12 +57,23 @@ impl CombatArea {
         previous_distance_feet: u16,
         current_distance_feet: u16,
     ) {
+        // Aguamenti's water cone is a sustained effect centered on its caster,
+        // so it follows the player's origin instead of staying fixed in the
+        // encounter space like Darkness or a barrier.
+        if self.kind == CombatAreaKind::FlameDousingCone {
+            self.center_feet_from_player = 0;
+            return;
+        }
         let distance_change = i32::from(current_distance_feet) - i32::from(previous_distance_feet);
         self.center_feet_from_player = self.center_feet_from_player.saturating_add(distance_change);
     }
 
     /// Reverses the player-relative axis when crossing to the opponent's far side.
     pub(crate) fn follow_player_crossing(&mut self, previous: u16, clearance: u16) {
+        if self.kind == CombatAreaKind::FlameDousingCone {
+            self.center_feet_from_player = 0;
+            return;
+        }
         let traveled = i32::from(previous) + i32::from(clearance);
         self.center_feet_from_player = traveled.saturating_sub(self.center_feet_from_player);
     }
@@ -93,8 +106,13 @@ impl CombatArea {
     }
 
     pub(crate) fn contains_axis_position(&self, position_feet: i32) -> bool {
-        let distance = (i64::from(position_feet) - i64::from(self.center_feet_from_player)).abs();
-        distance <= i64::from(self.radius_feet) && self.rounds_remaining > 0
+        let offset = i64::from(position_feet) - i64::from(self.center_feet_from_player);
+        let inside = if self.kind == CombatAreaKind::FlameDousingCone {
+            (0..=i64::from(self.radius_feet)).contains(&offset)
+        } else {
+            offset.abs() <= i64::from(self.radius_feet)
+        };
+        inside && self.rounds_remaining > 0
     }
 
     /// Whether this barrier protects a target inside it from the source outside.

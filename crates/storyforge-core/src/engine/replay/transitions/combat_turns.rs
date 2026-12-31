@@ -4,8 +4,9 @@ use super::super::super::{
     CombatAction, CombatActor, CombatTarget, GameEvent, active_dedications,
     can_observe_duel_opponent, clear_sustaining_effects, condition_can_live_in_world,
     condition_has_tag, decrement_timed_conditions, duel_observation_seconds, duel_stand_cost,
-    enemy_duel_move, enemy_zone_move, opening_surprise_skipped, player_duel_move,
-    player_duel_speed, reconcile_temporary_exhaustion, tactical_shift_movement_spent,
+    enemy_duel_move, enemy_zone_move, exposed_flame_conditions_in_dousing_areas,
+    opening_surprise_skipped, player_duel_move, player_duel_speed, reconcile_temporary_exhaustion,
+    tactical_shift_movement_spent,
 };
 use super::{ReplayContext, ReplayStep, combat_movement::refresh_additional_opponent_distances};
 
@@ -43,6 +44,13 @@ pub(super) fn apply(
                 && combat.dedication_upkeep_due
                 && active_dedications(combat, ruleset_catalog) == *spells
             {
+                // A maintained Aguamenti cone also douses tagged flames that
+                // entered its coverage after the area was first created.
+                let doused_flames =
+                    exposed_flame_conditions_in_dousing_areas(combat, ruleset_catalog);
+                combat
+                    .conditions
+                    .retain(|condition| !doused_flames.contains(condition));
                 combat.dedication_upkeep_due = false;
             }
         }
@@ -71,6 +79,9 @@ pub(super) fn apply(
                         .as_ref()
                         .is_none_or(|spell| !spells.contains(spell))
                 });
+                combat
+                    .areas
+                    .retain(|area| !spells.contains(&area.source_spell));
                 reconcile_temporary_exhaustion(combat);
                 combat.dedication_upkeep_due = false;
             }

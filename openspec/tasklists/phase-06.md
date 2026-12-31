@@ -4303,3 +4303,37 @@ Quit and resume, then open `c` to see the remaining duration.
   Enter the practice circle, take a turn, then choose Shield when the Practice
   Echo casts Magic Missile. Confirm no HP loss, one slot spent, and the saved
   encounter resumes in round two.
+
+
+## Aguamenti flame-dousing cone — 2026-12-31
+
+- [x] Model Aguamenti as the local Wands & Wizards page 66 describes it:
+  a self-originating, forward 30-foot cone lasting ten combat rounds.
+  It removes tagged exposed flames from tracked combatants inside the cone.
+- [x] Keep area upkeep deterministic through replay. A maintained cone removes
+  exposed flames that enter its duel-axis coverage and suppresses later flame
+  conditions applied there. Skipping upkeep ends the dedicated area.
+- [x] Cover spell resolution, caster movement, coverage, skipped upkeep,
+  entering flames, catalog references, spellbook preview, and save/resume.
+  Academy advances 1.4-storyforge.246 to .247 and campaign .1.230 to .1.231;
+  standalone W&W advances .231 to .232. Exact Academy predecessor
+  fingerprints and standalone adjacent-patch compatibility pass. Save schema
+  12 remains current.
+- [x] Split area resolution into focused effect, condition, push, and targeting
+  modules. Preserve engine entry points and behavior.
+- [x] Verify the interactive 80x24 spellbook route and resume. The cone clears
+  both seeded Incendio Glacia conditions and resumes in round 2 with nine
+  rounds remaining.
+
+Scenery and unattended fires are not represented. Coverage uses the current
+one-dimensional duel axis and applies to conditions on tracked combatants.
+
+For a fresh isolated terminal copy, set a new destination before preparing it:
+
+    $env:STORYFORGE_AGUAMENTI_PLAYTEST_DESTINATION = 'target/aguamenti-playtest'
+    cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_aguamenti_terminal_fixture -- --ignored
+    cargo run -p storyforge-tui --locked -- play --pack target/aguamenti-playtest
+
+At 80x24, press p, select Aguamenti, press z, and confirm with Enter. Quit
+and relaunch the same copy; round 2 and the remaining cone duration should be
+saved.

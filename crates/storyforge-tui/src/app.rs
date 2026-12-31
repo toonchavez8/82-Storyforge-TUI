@@ -1394,9 +1394,10 @@ mod tests {
     mod srd_acid_arrow_migrations;
     mod thrown_weapon;
     mod two_weapon_fighting;
+    mod wands_wizards_aguamenti;
+    mod wands_wizards_aguamenti_migration;
     mod wands_wizards_protego_totalum;
     mod wands_wizards_visible_spell_rules;
-    mod wands_wizards_visible_target_migration;
     mod weapon_mastery_cleave;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;

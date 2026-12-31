@@ -281,6 +281,9 @@ pub(super) fn resolve(
                         .as_ref()
                         .is_none_or(|spell| !ending_dedications.contains(spell))
                 });
+                projected_combat
+                    .areas
+                    .retain(|area| !ending_dedications.contains(&area.source_spell));
                 projected_combat.dedication_upkeep_due = false;
             }
             let Some(projected_combat) = projected_state.combat.as_ref() else {

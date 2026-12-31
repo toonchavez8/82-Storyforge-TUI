@@ -239,7 +239,12 @@ pub(super) fn valid_spell_effect(effect: &SpellEffect, spell_level: u8) -> bool 
             *radius_feet > 0
                 && maximum_radius.is_some()
                 && *duration_rounds > 0
-                && (*range_feet > 0 || *kind == crate::CombatAreaKind::SpellBarrier)
+                && (*range_feet > 0
+                    || matches!(
+                        kind,
+                        crate::CombatAreaKind::SpellBarrier
+                            | crate::CombatAreaKind::FlameDousingCone
+                    ))
                 && (!*allow_unattended_object_target
                     || *kind == crate::CombatAreaKind::HeavyObscurement)
                 && disperses_at_wind_speed_mph.is_none_or(|speed| speed > 0)

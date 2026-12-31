@@ -1,6 +1,7 @@
 //! User-facing descriptions for typed spell effects.
 
 use super::super::{ContentId, DiceGroup, SpellEffect};
+use storyforge_core::CombatAreaKind;
 
 #[expect(
     clippy::too_many_lines,
@@ -63,6 +64,11 @@ pub(in crate::app) fn spell_effect_preview(effect: &SpellEffect) -> String {
             blocks_spell_levels_through,
             ..
         } => {
+            if *kind == CombatAreaKind::FlameDousingCone {
+                return format!(
+                    "Maintain a forward water cone {radius_feet} ft from the caster for {duration_rounds} combat rounds; douses exposed flames on tracked combatants"
+                );
+            }
             let wind = disperses_at_wind_speed_mph.map_or_else(String::new, |speed| {
                 format!("; disperses at {speed} mph wind")
             });

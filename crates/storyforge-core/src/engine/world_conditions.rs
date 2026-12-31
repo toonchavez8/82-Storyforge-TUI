@@ -134,6 +134,7 @@ pub(crate) fn condition_can_live_in_world(
                     | crate::ConditionTag::EmitsLightRadius { .. }
                     | crate::ConditionTag::WandUnavailable
                     | crate::ConditionTag::SomaticUnavailable
+                    | crate::ConditionTag::ExposedFlame
             )
         });
     let no_duel_behavior = !definition.prevents_actions
@@ -164,6 +165,7 @@ pub(crate) fn condition_can_live_in_world(
                     | crate::ConditionTag::BreathesInVacuum
                     | crate::ConditionTag::WandUnavailable
                     | crate::ConditionTag::SomaticUnavailable
+                    | crate::ConditionTag::ExposedFlame
             )
         });
     has_world_behavior && no_duel_behavior

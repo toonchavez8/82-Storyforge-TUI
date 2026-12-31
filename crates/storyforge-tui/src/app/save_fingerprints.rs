@@ -13,6 +13,7 @@ mod releases_243;
 mod releases_244;
 mod releases_245;
 mod releases_246;
+mod releases_247;
 mod releases_44_45;
 mod releases_46_69;
 mod releases_70_93;
@@ -33,6 +34,7 @@ pub(super) fn is_compatible_academy_release(
     current_version: &str,
 ) -> bool {
     match current_version {
+        "1.4-storyforge.247" => releases_247::matches(envelope, previous_version, current_version),
         "1.4-storyforge.246" => releases_246::matches(envelope, previous_version, current_version),
         "1.4-storyforge.245" => releases_245::matches(envelope, previous_version, current_version),
         "1.4-storyforge.244" => releases_244::matches(envelope, previous_version, current_version),

@@ -80,6 +80,9 @@ pub(super) fn resolve_metamorph_magic(
                             .as_ref()
                             .is_none_or(|spell| !spells.contains(spell))
                     });
+                    projected_combat
+                        .areas
+                        .retain(|area| !spells.contains(&area.source_spell));
                     projected_combat.dedication_upkeep_due = false;
                 }
                 events.push(GameEvent::DedicationEnded { spells });

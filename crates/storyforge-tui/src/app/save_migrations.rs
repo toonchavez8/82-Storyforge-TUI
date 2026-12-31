@@ -118,7 +118,7 @@ pub(super) fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=246).contains(&number))
+                    .is_ok_and(|number| (154..=247).contains(&number))
         })
 }
 
@@ -229,9 +229,11 @@ pub(super) fn migrate_published_save_if_needed(
 
 /// Advance the Academy campaign version and apply its ruleset-specific backfills.
 fn migrate_academy_release(envelope: &mut SaveEnvelope, ruleset_version: &str) {
-    // Only the .246 release also changes Academy-authored content; earlier
+    // The .246 and .247 releases also change Academy-authored content; earlier
     // ruleset-only migrations retain the existing campaign version.
-    let campaign_version = if ruleset_version == "1.4-storyforge.246" {
+    let campaign_version = if ruleset_version == "1.4-storyforge.247" {
+        "0.1.231"
+    } else if ruleset_version == "1.4-storyforge.246" {
         "0.1.230"
     } else {
         "0.1.229"
@@ -408,7 +410,7 @@ pub(super) fn migrate_srd_character_and_creation(
 pub(super) fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
     backfill_academy_rain_wraith_setup(game);
     backfill_academy_gate_rumor(game);
-    if academy_ruleset_in_range(ruleset_version, 160, 246)
+    if academy_ruleset_in_range(ruleset_version, 160, 247)
         && game.scene_history.iter().any(|scene| {
             matches!(
                 scene.as_str(),

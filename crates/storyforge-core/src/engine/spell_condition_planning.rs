@@ -5,8 +5,8 @@ use super::{
     SpellEffectApplication, SpellEffectResolutionContext, attach_pending_damage,
     capture_sustained_cast, casting_check_parameters, clear_player_harmed_conditions,
     concentration_slot_level_override, condition_application_is_immune,
-    condition_can_live_in_world, condition_has_tag, condition_spell_save_dc,
-    is_concentration_spell, is_dedicated_spell, project_condition_change,
+    condition_can_live_in_world, condition_has_tag, condition_is_inside_dousing_area,
+    condition_spell_save_dc, is_concentration_spell, is_dedicated_spell, project_condition_change,
     project_condition_change_with_duration_policy, roll_casting_check,
     stabilization_only_condition,
 };
@@ -152,13 +152,31 @@ pub(super) fn resolve_condition_spell_effect(
         &context.resolution.spell,
         rounds.map(|_| context.resolution.effective_spell_level()),
     )?;
-    let mut current = if rounds.is_some_and(|duration| duration > 0)
+    let doused_by_active_area = condition_is_inside_dousing_area(
+        combat,
+        context.ruleset_catalog,
+        context.target,
+        condition,
+    );
+    let mut current = if doused_by_active_area {
+        let mut current = previous.clone();
+        current.retain(|active| {
+            active.target != context.target
+                || !condition_has_tag(
+                    context.ruleset_catalog,
+                    &active.condition,
+                    crate::ConditionTag::ExposedFlame,
+                )
+        });
+        current
+    } else if rounds.is_some_and(|duration| duration > 0)
         && condition_application_is_immune(
             context.ruleset_catalog,
             &previous,
             context.target,
             condition,
-        ) {
+        )
+    {
         previous.clone()
     } else {
         project_condition_change_with_duration_policy(

@@ -73,7 +73,7 @@ pub(super) fn apply(
                 return Err("persistent combat areas require a modeled duel opponent".to_owned());
             }
             let expected_dispelled_conditions =
-                super::super::super::spell_areas::light_conditions_removed_by_area(
+                super::super::super::spell_areas::conditions_removed_by_area(
                     combat,
                     ruleset_catalog,
                     area,
@@ -81,7 +81,7 @@ pub(super) fn apply(
                 );
             if *dispelled_conditions != expected_dispelled_conditions {
                 return Err(
-                    "Darkness light-dispel snapshot does not match active light sources".to_owned(),
+                    "area condition-removal snapshot does not match active conditions".to_owned(),
                 );
             }
             let combat = state

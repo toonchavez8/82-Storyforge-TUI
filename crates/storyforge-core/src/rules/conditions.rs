@@ -348,6 +348,8 @@ pub enum ConditionTag {
         /// Additional radius of dim light in feet.
         dim_extension_feet: u16,
     },
+    /// An exposed flame that area effects such as Aguamenti can extinguish.
+    ExposedFlame,
     /// The affected creature can breathe underwater while this condition lasts.
     BreathesUnderwater,
     /// The affected creature can breathe in a vacuum while this condition lasts.

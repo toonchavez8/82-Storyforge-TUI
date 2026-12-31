@@ -1546,3 +1546,36 @@ pass. Current Academy doctor fingerprints are `4e2136767be383a4deacd54f17899121e
 and `890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
 This change used local W&W source material only; the user will provide
 2014/2024 D&D books later.
+
+
+## Phase 6 W&W Aguamenti flame-dousing — 2026-12-31
+
+Aguamenti now follows the local W&W PDF page 66 as a self-originating forward
+30-foot cone for ten combat rounds. Its tagged exposed-flame effect clears
+tracked combatants covered at cast time, suppresses a later application while
+the active cone covers that combatant, and clears a flame that enters coverage
+when upkeep is maintained. The area follows caster movement. Skipping upkeep
+removes the dedicated area. Coverage currently uses the duel's one-dimensional
+axis; unattended scenery fires are not modeled.
+
+Academy advanced from .1.230 / embedded W&W .246 to .1.231 / .247;
+standalone W&W advanced from .231 to .232. Exact Academy predecessor
+fingerprints are 4e2136767be383a4deacd54f17899121ea43594e9ec640cc99aead529c08d82b
+and 890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303.
+Standalone adjacent-patch migration passes. Save schema 12 is unchanged.
+Core replay/upkeep tests, W&W content tests, spellbook save/resume coverage,
+and the exact migration tests pass. The area engine was split into focused
+effect, condition, push, and targeting modules.
+
+The 80x24 isolated terminal route selected Aguamenti from the spellbook,
+cleared the seeded player and opponent flames, and resumed in round 2 with
+nine rounds remaining. The fixture accepts
+STORYFORGE_AGUAMENTI_PLAYTEST_DESTINATION for fresh copies.
+
+Formatting, cargo check --workspace --locked, strict all-target/all-feature
+Clippy, and cargo test --workspace --all-features --locked pass: 2,061
+passed and seven ignored (906 core, 644 TUI, and 108 terminal transcripts).
+Strict Academy, W&W, local D&D 2014/2024 SRD, and both Wizard campaign
+validations report zero diagnostics. Doctor reports ok on the disposable
+playtest copy. This slice used local W&W only; the user will provide the
+2014/2024 D&D sources later.

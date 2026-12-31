@@ -4956,3 +4956,30 @@ diagnostics. Academy doctor reports `ok`; current fingerprints are
 `4e2136767be383a4deacd54f17899121ea43594e9ec640cc99aead529c08d82b` /
 `890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
 No external D&D rules material was consulted.
+
+
+## Phase 6 Aguamenti flame-dousing cone — 2026-12-31
+
+Local W&W PDF page 66 supports the authored one-minute, 30-foot forward
+Aguamenti cone. Its runtime origin follows the caster. It removes and
+suppresses exposed-flame conditions on tracked duel combatants within the
+one-dimensional cone. Maintained upkeep also removes flames that enter the
+area; skipped upkeep ends the dedicated area. Unattended scenery fires and
+two-dimensional geometry remain unsupported.
+
+Academy .1.230 / embedded W&W .246 advanced to .1.231 / .247;
+standalone W&W .231 advanced to .232. Exact Academy predecessor
+fingerprints and standalone adjacent migration are covered. Save schema 12
+is unchanged. Core tests cover cast replay, cone coverage and movement,
+upkeep expiry, and newly entering flames. Content tests check both W&W
+catalogs. The spellbook integration test checks cast, preview, save, and
+resume. Area spell resolution was split into effect, condition, push, and
+targeting modules.
+
+Formatting, locked check, strict Clippy, and the all-feature workspace suite
+pass (2,061 passed, seven ignored; 906 core, 644 TUI, and 108 terminal
+transcripts). Academy, W&W, local D&D 2014/2024 SRD packs, and both Wizard
+campaigns pass strict validation with zero diagnostics. Doctor reports ok
+on the isolated playtest copy. The 80x24 route doused both seeded flames and
+resumed in round 2 with nine rounds remaining. This work used local W&W only;
+the user will provide D&D 2014/2024 sources later.

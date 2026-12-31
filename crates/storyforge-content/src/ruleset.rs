@@ -17,6 +17,9 @@ use storyforge_core::{
 use crate::{ContentError, Diagnostic, Severity, loader::fingerprint_sources};
 
 #[cfg(test)]
+#[path = "ruleset/aguamenti_tests.rs"]
+mod aguamenti_tests;
+#[cfg(test)]
 #[path = "ruleset/blindness_deafness_tests.rs"]
 mod blindness_deafness_tests;
 mod character_catalog;

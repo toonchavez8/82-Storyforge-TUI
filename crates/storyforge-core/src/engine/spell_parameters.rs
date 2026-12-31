@@ -121,6 +121,15 @@ pub(super) fn active_dedications(
         .filter(|spell| is_dedicated_spell(ruleset, spell))
         .cloned()
         .collect();
+    spells.extend(
+        combat
+            .areas
+            .iter()
+            .filter(|area| area.rounds_remaining > 0)
+            .map(|area| &area.source_spell)
+            .filter(|spell| is_dedicated_spell(ruleset, spell))
+            .cloned(),
+    );
     spells.sort();
     spells.dedup();
     spells
