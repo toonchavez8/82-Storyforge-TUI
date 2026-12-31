@@ -12,6 +12,12 @@ doctor pass. No game rules, save schema, or content packs changed. The
 workspace-wide production-file audit remains active in
 `openspec/maintainability-modularization.md`.
 
+Optional campaign catalog readers also moved from `loader.rs` into
+`storyforge-content/src/loader/catalogs.rs`. Existing file defaults, parse
+errors, load order, fingerprint inputs, and public loader APIs stay stable.
+All 2,076 workspace tests passed with 10 ignored, the Academy and W&W strict
+validations are clean, and Academy doctor reports `ok`.
+
 ## Continuation update — 2026-12-28
 
 The pause described in this historical handoff has been superseded: the user

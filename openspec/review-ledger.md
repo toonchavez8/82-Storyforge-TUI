@@ -1,5 +1,20 @@
 # Review ledger
 
+## Optional campaign catalog loader module — 2026-12-31
+
+Moved optional campaign file readers for progression, social, school, puzzle,
+exam, loot, shop, and recipe catalogs from `loader.rs` into
+`loader/catalogs.rs`. The campaign coordinator retains deterministic load
+order, scene and market discovery, source-path collection, and fingerprint
+assembly. Public loader and `LoadedCampaign` APIs remain unchanged; no content
+format, save field, or schema changed.
+
+The content crate's 380 unit and 11 integration tests pass. Formatting, locked
+workspace check, strict all-target/all-feature Clippy, and the full all-feature
+workspace suite pass (2,076 passed, 10 ignored, including 108 terminal
+transcripts). Strict Academy and W&W validation report zero warnings/errors;
+Academy doctor reports `ok`.
+
 ## TUI headless route module — 2026-12-31
 
 Moved the CLI's deterministic victory, escape, and defeat route fixtures into

@@ -52,6 +52,9 @@ documentation.
 - [x] Extract the headless combat route fixtures from `storyforge-tui/src/main.rs`
   into `headless.rs`, preserving CLI arguments and the shared test character
   helper path.
+- [x] Move optional campaign catalog readers from
+  `storyforge-content/src/loader.rs` into `loader/catalogs.rs` while preserving
+  load order and fingerprint inputs.
 - [x] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -566,3 +569,18 @@ all three `headless --route` CLI paths return their expected campaign endings.
 Formatting, locked workspace check, strict all-target/all-feature Clippy, the
 all-feature workspace suite, strict Academy and W&W validation, and Academy
 doctor all pass. The suite includes all 108 terminal transcript tests.
+
+## Optional campaign catalog loader split — 2026-12-31
+
+Moved optional quest, school, puzzle, exam, relationship, faction, companion,
+secret, progression, loot, shop, and recipe file readers into
+`storyforge-content/src/loader/catalogs.rs`. The campaign loader retains scene
+discovery, load ordering, market files, source path collection, and fingerprint
+assembly. Public `load_campaign` and `LoadedCampaign` paths remain unchanged.
+
+Missing-file defaults, typed parse errors, catalog order, and fingerprint input
+ordering are unchanged. The content crate's 380 unit tests and 11 integration
+tests pass. `cargo fmt --all --check`, locked workspace check, strict Clippy,
+and the all-feature workspace suite pass (2,076 passed, 10 ignored, including
+all 108 terminal transcripts). Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`.
