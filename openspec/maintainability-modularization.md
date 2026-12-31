@@ -55,6 +55,9 @@ documentation.
 - [x] Move optional campaign catalog readers from
   `storyforge-content/src/loader.rs` into `loader/catalogs.rs` while preserving
   load order and fingerprint inputs.
+- [x] Move lossless legacy character conversion from
+  `storyforge-core/src/character_model.rs` into `character_model/migration.rs`,
+  preserving public conversion methods and their test coverage.
 - [x] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -584,3 +587,16 @@ tests pass. `cargo fmt --all --check`, locked workspace check, strict Clippy,
 and the all-feature workspace suite pass (2,076 passed, 10 ignored, including
 all 108 terminal transcripts). Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
+
+## Character aggregate legacy migration module — 2026-12-31
+
+Moved `CharacterAggregate::from_legacy`, `from_legacy_with_catalog`, and the
+private legacy-choice helper into
+`storyforge-core/src/character_model/migration.rs`. The adapter remains
+lossless under `legacy.*` IDs and applies pack-defined options only through
+the existing catalog path. Public method paths and the co-located migration
+tests are unchanged. No serialized field or save schema changed.
+The 16 focused `character_model::tests` pass. Formatting, locked workspace
+check, strict Clippy, and the all-feature workspace suite pass (2,076 passed,
+11 ignored, including all 108 terminal transcripts). Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.

@@ -1,5 +1,16 @@
 # Review ledger
 
+## Character aggregate legacy migration module — 2026-12-31
+
+Moved legacy `PlayerCharacter` conversion and optional ruleset-option
+application into `storyforge-core/src/character_model/migration.rs`. The
+existing `CharacterAggregate` method paths, lossless `legacy.*` projection,
+and migration tests remain intact. No rules, serialized fields, or save schema
+changed. The focused 16-test character-model run, locked workspace check,
+strict Clippy, and all-feature workspace suite pass (2,076 passed, 11
+ignored, including all 108 terminal transcripts). Strict Academy and W&W
+validation report zero diagnostics, and Academy doctor reports `ok`.
+
 ## Optional campaign catalog loader module — 2026-12-31
 
 Moved optional campaign file readers for progression, social, school, puzzle,

@@ -18,6 +18,14 @@ errors, load order, fingerprint inputs, and public loader APIs stay stable.
 All 2,076 workspace tests passed with 10 ignored, the Academy and W&W strict
 validations are clean, and Academy doctor reports `ok`.
 
+Legacy character conversion now has its own
+`storyforge-core/src/character_model/migration.rs` module. It retains the
+existing public methods, lossless legacy IDs, and migration tests without
+changing save data or schema. Sixteen focused character-model tests and the
+full 2,076-test all-feature workspace suite pass (11 ignored, including all
+108 terminal transcripts). Strict checks pass; Academy and W&W validate cleanly
+and Academy doctor reports `ok`.
+
 ## Continuation update — 2026-12-28
 
 The pause described in this historical handoff has been superseded: the user
