@@ -5271,3 +5271,15 @@ all-feature workspace tests pass (2,084 passed, 11 ignored), including 651 TUI
 unit tests and all 108 transcripts. Strict Academy and W&W validation report
 zero diagnostics; Academy doctor reports `ok`. This structural split leaves
 rendering and input behavior unchanged.
+
+## Guide 23 campaign replay split — 2026-12-31
+
+Moved Heroic Inspiration and Foresight validation and batch replay into
+`engine/replay/campaign/inspiration.rs`. The parent keeps its ordered campaign
+dispatcher; an explicit `Unhandled` / `Applied` / `Invalid` result preserves
+whether a batch was unrelated, consumed, or rejected. No event serialization,
+save field, or replay result changed. Formatting, locked workspace check,
+strict all-target/all-feature Clippy, and the full all-feature suite pass
+(2,084 passed, 11 ignored), including 921 core tests and all 108 terminal
+transcripts. Strict Academy and W&W validation report zero diagnostics;
+Academy doctor reports `ok`.

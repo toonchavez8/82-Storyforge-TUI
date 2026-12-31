@@ -1,17 +1,18 @@
 //! Campaign event replay.
+mod inspiration;
 
 use super::super::{
     BTreeMap, CombatAction, CombatActor, CraftingEvent, CraftingInput, CraftingRules, GameCommand,
     GameEvent, GameState, InventoryRules, LootRules, MagicRules, QuestRules, RulesetCatalog,
     RuntimeRules, active_dedications, append_duel_start, append_encounter_start,
     apply_sunlight_damage_event, attack_action_attack_count, can_study_creature_tracks,
-    condition_has_tag, configure_carrying_weights, foresight_combat, handle_command_with_rng,
-    heroic_inspiration, magic_item_identification, potion_deconstruction, valid_hunted_tracking,
+    condition_has_tag, configure_carrying_weights, handle_command_with_rng,
+    magic_item_identification, potion_deconstruction, valid_hunted_tracking,
 };
 use super::{
-    apply_events_with_magic_rules_and_shop_locations, apply_foresight_event,
-    command_for_delayed_spell_check, replay_command_batch, replay_craft_completion,
-    replay_craft_inspiration, replay_item_use, replay_targeted_spell_cast, rng_from_state,
+    apply_events_with_magic_rules_and_shop_locations, command_for_delayed_spell_check,
+    replay_command_batch, replay_craft_completion, replay_item_use, replay_targeted_spell_cast,
+    rng_from_state,
 };
 
 /// Replays a batch with the campaign's progression and social catalogs.
@@ -63,178 +64,13 @@ pub fn apply_events_with_campaign_rules(
         shop_locations,
     };
     while index < events.len() {
-        if matches!(
-            events.get(index),
-            Some(GameEvent::PotionHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) =
-                potion_deconstruction::replay_inspiration(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::CraftHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) = replay_craft_inspiration(state, events, index, &runtime_rules) else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::ExamHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) = heroic_inspiration::replay_exam(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::CipherHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) =
-                heroic_inspiration::replay_cipher(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::InvestigationHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) =
-                heroic_inspiration::replay_investigation(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::SceneHeroicInspirationChosen { .. })
-        ) {
-            let Some(count) = heroic_inspiration::replay(state, events, index, &runtime_rules)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if let Some(GameEvent::ForesightAdjustedSpellCastChosen { cast, roll_index }) =
-            events.get(index)
-        {
-            let command = GameCommand::CastAdjustedSpellWithForesight {
-                cast: cast.clone(),
-                roll_index: *roll_index,
-            };
-            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if let Some(GameEvent::ForesightSpellCastChosen {
-            spell,
-            slot_level,
-            character_level,
-            target,
-            roll_index,
-        }) = events.get(index)
-        {
-            let command = GameCommand::CastSpellAtTargetWithForesight {
-                spell: spell.clone(),
-                slot_level: *slot_level,
-                character_level: *character_level,
-                target: *target,
-                roll_index: *roll_index,
-            };
-            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::ForesightSpellRollUsed { .. })
-        ) {
-            return;
-        }
-        if let Some(
-            GameEvent::ForesightCombatActionChosen { action, roll_index }
-            | GameEvent::ForesightOpponentCheckChosen { action, roll_index },
-        ) = events.get(index)
-        {
-            let Some(count) = foresight_combat::replay(
-                state,
-                events,
-                index,
-                &runtime_rules,
-                *action,
-                *roll_index,
-                matches!(
-                    events.get(index),
-                    Some(GameEvent::ForesightOpponentCheckChosen { .. })
-                ),
-            ) else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if let Some(GameEvent::ForesightAdditionalOpponentAttackChosen { roll_index, .. }) =
-            events.get(index)
-        {
-            let command = GameCommand::UseAdditionalOpponentAttackForesight {
-                roll_index: *roll_index,
-            };
-            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if let Some(GameEvent::ForesightAdditionalOpponentConditionSaveChosen {
-            roll_index, ..
-        }) = events.get(index)
-        {
-            let command = GameCommand::UseAdditionalOpponentConditionSaveForesight {
-                roll_index: *roll_index,
-            };
-            let Some(count) = replay_command_batch(state, events, index, &runtime_rules, &command)
-            else {
-                return;
-            };
-            index += count;
-            continue;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::ForesightCombatRollUsed { .. })
-        ) {
-            return;
-        }
-        if matches!(
-            events.get(index),
-            Some(GameEvent::ForesightRefreshed { .. } | GameEvent::ForesightRollUsed { .. })
-        ) {
-            apply_foresight_event(state, events, index, ruleset_catalog);
-            index += 1;
-            continue;
+        match inspiration::replay(state, events, index, &runtime_rules, ruleset_catalog) {
+            inspiration::Step::Applied(count) => {
+                index += count;
+                continue;
+            }
+            inspiration::Step::Invalid => return,
+            inspiration::Step::Unhandled => {}
         }
         if let Some(GameEvent::RestInterrupted { setup }) = events.get(index) {
             let expected = append_encounter_start(

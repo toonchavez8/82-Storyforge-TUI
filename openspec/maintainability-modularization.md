@@ -127,6 +127,8 @@ where ownership is clear.
 | File | Responsibilities to separate |
 | --- | --- |
 | Core `engine.rs` | Shared state and module wiring; command dispatch, spell contexts, and public API are split into child modules |
+| Core `engine/replay/campaign.rs` | Ordered campaign-aware replay; Heroic Inspiration and Foresight batch validation lives in `engine/replay/campaign/inspiration.rs`, with other replay families still under review |
+| Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loading, catalog references, spell and feature validation |
 | Core `rules.rs` | Typed definitions for abilities, items, spells, features and progression |
 | Content `validation.rs` | Campaign references, scene effects, quests, social and encounter validation |
@@ -742,3 +744,23 @@ the all-feature workspace suite pass (2,084 passed, 11 ignored), including 651
 TUI unit tests and all 108 terminal transcripts. Strict Academy and standalone
 W&W validation report zero diagnostics; Academy doctor reports `ok`. No manual
 route was needed because the refactor does not change an interaction or layout.
+
+## Campaign replay split — 2026-12-31
+
+Moved Heroic Inspiration spending and Foresight selection replay into
+`engine/replay/campaign/inspiration.rs`. The campaign dispatcher still checks
+the same variants in the same order. The helper distinguishes unhandled events,
+valid applied batches, and invalid batches so replay still stops at the first
+altered event. No event variant, serialized field, save schema, or command
+behavior changed.
+
+The 2,084 passing all-feature workspace tests include 921 core tests, 651 TUI
+unit tests, and all 108 terminal transcripts; 11 tests remain ignored.
+Formatting, locked workspace check, strict all-target/all-feature Clippy,
+strict Academy and standalone W&W validation, and Academy doctor all pass.
+No manual terminal route was needed for this replay-only structural split.
+
+The same review found that `state/events.rs` is primarily the one serializable
+`GameEvent` enum. Splitting its variants into nested event enums would change
+RON variant tags, so it remains centralized pending an explicit compatibility
+design; this is a format constraint, not an unfinished extraction.
