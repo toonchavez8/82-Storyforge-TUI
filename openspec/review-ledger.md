@@ -5283,3 +5283,15 @@ strict all-target/all-feature Clippy, and the full all-feature suite pass
 (2,084 passed, 11 ignored), including 921 core tests and all 108 terminal
 transcripts. Strict Academy and W&W validation report zero diagnostics;
 Academy doctor reports `ok`.
+
+## Guide 23 campaign social replay split — 2026-12-31
+
+Moved Companion, Relationship, CompanionWorld, Region, and Faction event
+validation and application into `engine/replay/campaign/social.rs`. A shared
+context carries validated rule catalogs and replay helpers. Three focused
+handlers preserve the existing companion, relationship, then world-social
+order; unhandled events continue, consumed batches advance by their original
+count, and invalid events stop replay. Formatting, locked workspace check,
+strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
+921 core tests and all 108 terminal transcripts. Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.

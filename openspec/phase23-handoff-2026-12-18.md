@@ -1950,3 +1950,14 @@ and the all-feature suite pass (2,084 passed, 11 ignored), including 921 core
 tests, 651 TUI unit tests, and all 108 transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`. Guide 23
 remains open.
+
+## Guide 23 campaign social replay split — 2026-12-31
+
+Moved companion, relationship, companion-world, regional, and faction event
+replay to `engine/replay/campaign/social.rs`. The campaign dispatcher retains
+its original event order and invalid-batch stopping behavior through a shared
+typed replay context. Formatting, locked workspace check, strict Clippy, and
+the all-feature suite pass (2,084 passed, 11 ignored), including 921 core
+tests, 651 TUI unit tests, and all 108 transcripts. Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`. No gameplay,
+event serialization, or save schema changed.

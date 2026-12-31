@@ -126,6 +126,16 @@ Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including all
 108 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
 
+### Guide 23 campaign social replay split — 2026-12-31
+
+Moved companion, relationship, companion-world, regional, and faction event
+replay into `engine/replay/campaign/social.rs`. The handler order and
+stop-on-invalid behavior stay the same through a shared typed replay context.
+Formatting, locked workspace check, strict Clippy, and all-feature tests pass
+(2,084 passed, 11 ignored), including all 108 terminal transcripts. Strict
+Academy and W&W validation report zero diagnostics; Academy doctor reports
+`ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

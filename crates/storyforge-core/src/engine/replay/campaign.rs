@@ -1,5 +1,6 @@
 //! Campaign event replay.
 mod inspiration;
+mod social;
 
 use super::super::{
     BTreeMap, CombatAction, CombatActor, CraftingEvent, CraftingInput, CraftingRules, GameCommand,
@@ -14,6 +15,18 @@ use super::{
     replay_command_batch, replay_craft_completion, replay_item_use, replay_targeted_spell_cast,
     rng_from_state,
 };
+
+/// Catalogs and derived replay rules shared with focused campaign handlers.
+struct ReplayContext<'runtime, 'rules> {
+    runtime_rules: &'runtime RuntimeRules<'rules>,
+    inventory_rules: &'rules InventoryRules,
+    loot_rules: &'rules LootRules,
+    ruleset_catalog: &'rules RulesetCatalog,
+    magic_rules: &'rules MagicRules,
+    shop_locations: Option<&'rules BTreeMap<crate::ContentId, crate::ContentId>>,
+    quest_rules: &'rules QuestRules,
+    social_rules: &'rules crate::SocialRules,
+}
 
 /// Replays a batch with the campaign's progression and social catalogs.
 ///
@@ -62,6 +75,16 @@ pub fn apply_events_with_campaign_rules(
         campaign: campaign_rules,
         living_world: None,
         shop_locations,
+    };
+    let context = ReplayContext {
+        runtime_rules: &runtime_rules,
+        inventory_rules,
+        loot_rules,
+        ruleset_catalog,
+        magic_rules,
+        shop_locations,
+        quest_rules,
+        social_rules,
     };
     while index < events.len() {
         match inspiration::replay(state, events, index, &runtime_rules, ruleset_catalog) {
@@ -195,201 +218,13 @@ pub fn apply_events_with_campaign_rules(
             index += 1;
             continue;
         }
-        if let Some(GameEvent::Companion(event)) = events.get(index) {
-            if matches!(
-                event.as_ref(),
-                crate::CompanionEvent::ConversationOffered { .. }
-            ) {
-                if !social_rules
-                    .companions
-                    .conversation_offers(state, &events[..index])
-                    .contains(event)
-                {
-                    return;
-                }
-                social_rules.companions.apply(
-                    state,
-                    &social_rules.relationships,
-                    inventory_rules,
-                    event,
-                );
-                index += 1;
+        match social::replay(state, events, index, &context) {
+            social::Step::Applied(count) => {
+                index += count;
                 continue;
             }
-            if let crate::CompanionEvent::TurnResolved(turn) = event.as_ref() {
-                let command = GameCommand::Companion(turn.command.clone());
-                let expected = handle_command_with_rng(
-                    state,
-                    &command,
-                    &runtime_rules,
-                    &mut rng_from_state(state),
-                );
-                if expected.is_empty()
-                    || events.get(index..index.saturating_add(expected.len()))
-                        != Some(expected.as_slice())
-                {
-                    return;
-                }
-                social_rules.companions.apply(
-                    state,
-                    &social_rules.relationships,
-                    inventory_rules,
-                    event,
-                );
-                apply_events_with_magic_rules_and_shop_locations(
-                    state,
-                    &expected[1..],
-                    inventory_rules,
-                    loot_rules,
-                    ruleset_catalog,
-                    magic_rules,
-                    shop_locations,
-                    quest_rules,
-                    &social_rules.regions,
-                );
-                index += expected.len();
-                continue;
-            }
-            if social_rules
-                .companions
-                .plan(state, &social_rules.relationships, &event.command())
-                .as_ref()
-                != Ok(event.as_ref())
-            {
-                return;
-            }
-            if let crate::CompanionEvent::Departed { scene, .. }
-            | crate::CompanionEvent::ConversationStarted { scene, .. } = event.as_ref()
-                && events.get(index + 1)
-                    != Some(&GameEvent::SceneEntered {
-                        from: state.active_scene.clone(),
-                        to: scene.clone(),
-                    })
-            {
-                return;
-            }
-            social_rules.companions.apply(
-                state,
-                &social_rules.relationships,
-                inventory_rules,
-                event,
-            );
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::Relationship(event)) = events.get(index) {
-            if matches!(
-                event.as_ref(),
-                crate::RelationshipEvent::VeelaCharmEndedByHarm { .. }
-            ) {
-                if !super::social_harm::apply_veela_charm_harm(
-                    state,
-                    &events[..index],
-                    event,
-                    &social_rules.relationships,
-                ) {
-                    return;
-                }
-                index += 1;
-                continue;
-            }
-            if matches!(
-                event.as_ref(),
-                crate::RelationshipEvent::VeelaCharmResolved { .. }
-            ) {
-                let Some(relationship_command) = event.command() else {
-                    return;
-                };
-                let command = GameCommand::Relationship(Box::new(relationship_command));
-                let expected = handle_command_with_rng(
-                    state,
-                    &command,
-                    &runtime_rules,
-                    &mut rng_from_state(state),
-                );
-                let end = index.saturating_add(expected.len());
-                if expected.is_empty() || events.get(index..end) != Some(expected.as_slice()) {
-                    return;
-                }
-                social_rules.relationships.apply(state, event);
-                apply_events_with_magic_rules_and_shop_locations(
-                    state,
-                    &expected[1..],
-                    inventory_rules,
-                    loot_rules,
-                    ruleset_catalog,
-                    magic_rules,
-                    shop_locations,
-                    quest_rules,
-                    &social_rules.regions,
-                );
-                index = end;
-                continue;
-            }
-            if matches!(event.as_ref(), crate::RelationshipEvent::InteractionResolved { action, .. } if social_rules.companions.is_approval(action))
-            {
-                return;
-            }
-            let Some(relationship_command) = event.command() else {
-                return;
-            };
-            if social_rules
-                .relationships
-                .plan_with_inventory(state, &relationship_command, inventory_rules)
-                .as_ref()
-                != Ok(event.as_ref())
-            {
-                return;
-            }
-            if let crate::RelationshipEvent::GiftGiven(gift) = event.as_ref() {
-                social_rules
-                    .relationships
-                    .apply_gift(state, gift, inventory_rules);
-            } else {
-                social_rules.relationships.apply(state, event);
-            }
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::CompanionWorld(event)) = events.get(index) {
-            if let Some(scene) = &event.changes.scene
-                && events.get(index + 1)
-                    != Some(&GameEvent::SceneEntered {
-                        from: state.active_scene.clone(),
-                        to: scene.clone(),
-                    })
-            {
-                return;
-            }
-            if !social_rules
-                .companion_world
-                .apply(state, &social_rules.relationships, event)
-            {
-                return;
-            }
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::Region(event)) = events.get(index) {
-            if !social_rules
-                .regions
-                .apply(state, &social_rules.factions, event)
-            {
-                return;
-            }
-            index += 1;
-            continue;
-        }
-        if let Some(GameEvent::Faction(event)) = events.get(index) {
-            let command = crate::FactionCommand::Apply {
-                action: event.action.clone(),
-            };
-            if social_rules.factions.plan(state, &command).as_ref() != Ok(event.as_ref()) {
-                return;
-            }
-            crate::FactionRules::apply(state, event);
-            index += 1;
-            continue;
+            social::Step::Invalid => return,
+            social::Step::Unhandled => {}
         }
         if matches!(
             events.get(index),
