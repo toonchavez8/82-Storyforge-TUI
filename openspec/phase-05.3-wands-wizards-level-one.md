@@ -919,6 +919,41 @@ Choose the affected creature and press a stored roll number in the cast
 preview. The casting ability modifier and dispel DC still apply. A spell
 that ends automatically has no check to replace.
 
+## Foresight on an additional opponent's save - 2026-12-31
+
+Wands & Wizards page 23 allows a stored result to replace a saving throw made
+by a visible creature. The spellbook can select an additional opponent by its
+stable encounter ID, and Foresight uses the selected result for that target's
+save. The spell still spends its normal slot. Replay checks the target and
+stored face; saving and resuming keeps the remaining pool. No save field or
+schema migration was needed.
+
+Core and TUI tests cover the additional target, successful save, consumed
+result, replay validation, and resume. Run the focused checks with:
+
+```powershell
+cargo test -p storyforge-core --locked foresight_replaces_a_visible_additional_opponents_spell_save_and_replays
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked spellbook_foresight_replaces_a_visible_additional_opponents_save_and_resumes
+```
+
+Prepare and launch the isolated terminal encounter:
+
+```powershell
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_foresight_additional_opponent_terminal_fixture -- --ignored --nocapture
+cargo run -p storyforge-tui -- play --pack target/foresight-additional-opponent-playtest
+```
+
+The fixture opens the practice duel with Incarcerous known and Foresight rolls
+20 and 3 recorded. Press `p`, select **Incarcerous**, and press `z`. Press
+`Tab` until **Second training shade** is the target, then press `1` in the cast
+preview. The shade uses the stored 20 on its Strength save. The combat log
+should record the successful save and the pool should retain only the 3. Quit
+and reopen the same pack to check the saved encounter state.
+
+Additional-opponent attacks and other checks that resolve automatically still
+have no pre-roll Foresight prompt. Keep those mechanics pending until the turn
+flow can pause before rolling and present a playable choice.
+
 ## Cipher Foresight - 2026-12-21
 
 A discovered cipher's Intelligence check can use a stored Foresight result.

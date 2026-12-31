@@ -790,8 +790,12 @@ seconds. Academy 0.1.190 accepts exact 0.1.189 saves. Standalone W&W advances to
   using an ingredient-quality matrix have no check to replace.
 - [x] Allow a stored result on potion analysis. Verify the spell slot, destroyed
   potion, learned recipe, replay, terminal selection, and resume.
-- [ ] Extend replacement to other modeled visible creatures and checks.
-  Passive checks have no roll to replace.
+- [x] Replace a targeted spell saving throw for a visible, stable-ID additional
+  opponent. Verify target selection, the selected pool result, replay, and save
+  resume through the spellbook.
+- [ ] Offer a pre-roll Foresight choice for attacks and checks resolved
+  automatically during an additional opponent's response. Passive checks have
+  no roll to replace.
 
 Wands & Wizards page 23 describes Foresight. Academy 0.1.191 accepts exact
 0.1.190 saves. Standalone W&W advances to 1.4-storyforge.189. The optional

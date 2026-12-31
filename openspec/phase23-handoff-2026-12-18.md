@@ -1579,3 +1579,37 @@ Strict Academy, W&W, local D&D 2014/2024 SRD, and both Wizard campaign
 validations report zero diagnostics. Doctor reports ok on the disposable
 playtest copy. This slice used local W&W only; the user will provide the
 2014/2024 D&D sources later.
+
+## Phase 5.3 Foresight on an additional opponent's save — 2026-12-31
+
+The spellbook can replace a targeted saving throw for a visible, stable-ID
+additional opponent with one stored Foresight result. The core test verifies
+the selected face and target, replay state, unchanged RNG stream, and rejection
+of a forged result. The TUI test exercises target cycling, numbered selection,
+pool consumption, and save resume. No persistent field or save migration was
+added.
+
+Use the isolated terminal fixture prepared by
+`prepare_foresight_additional_opponent_terminal_fixture`:
+
+```powershell
+cargo test -p storyforge-tui --bin storyforge-tui --all-features --locked prepare_foresight_additional_opponent_terminal_fixture -- --ignored --nocapture
+cargo run -p storyforge-tui -- play --pack target/foresight-additional-opponent-playtest
+```
+
+The steps are also in `openspec/phase-05.3-wands-wizards-level-one.md`. The
+fixture-preparation test passes and the application launches at 80x24. Manual
+cast input could not be verified in this session: the shell PTY stopped
+reflecting input after the spellbook opened, and computer control found no
+desktop terminal window. The TUI integration test does exercise the cast via
+the same spellbook target and numbered-roll application actions. Re-run the
+documented keystrokes in a direct terminal when one is available.
+
+Formatting, locked workspace check, strict Clippy, and the all-feature
+workspace test suite pass (2,063 passed, 8 ignored; 907 core, 645 TUI, 108
+terminal transcripts). Academy, W&W, local D&D 2014/2024 SRD, and both Wizard
+campaigns pass strict validation with zero diagnostics. Academy doctor reports
+`ok`. The next open Foresight item is a pre-roll choice for attacks and checks
+that resolve automatically during an additional opponent's response. Passive
+checks have no roll to replace. No external D&D rules sources were used; the
+user will provide the 2014/2024 books later.

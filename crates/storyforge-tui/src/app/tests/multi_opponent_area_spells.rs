@@ -111,6 +111,102 @@ fn spellbook_expulso_pushes_an_additional_opponent_and_resumes_its_position() {
 }
 
 #[test]
+fn spellbook_foresight_replaces_a_visible_additional_opponents_save_and_resumes() {
+    let (mut app, save_dir, spell, additional_id) =
+        area_spell_app("ww.spell.incarcerous", "core.ability.strength", None);
+    let campaign = app
+        .campaign
+        .take()
+        .expect("the Academy campaign should be loaded");
+    let mut state = app.engine.state().clone();
+    state
+        .combat
+        .as_mut()
+        .expect("the fixture should have a duel")
+        .setup
+        .additional_opponents[0]
+        .saving_throw_modifiers
+        .insert(
+            ContentId::new("core.ability.strength").expect("valid ability ID"),
+            20,
+        );
+    grant_foresight(&mut state);
+    app.engine = campaign_engine(state, &campaign).expect("the fixture campaign should build");
+    app.campaign = Some(campaign);
+
+    app.update(UiAction::OpenSpellbook);
+    app.spellbook_selected = app
+        .spellbook_entries()
+        .iter()
+        .position(|entry| entry.id == spell)
+        .expect("Incarcerous should appear in the spellbook");
+    app.update(UiAction::CastSpell);
+    assert!(app.spellbook_can_cycle_cast_target());
+    app.update(UiAction::CycleSelectionMode);
+    assert_eq!(
+        app.spellbook_cast_target,
+        CombatTarget::AdditionalOpponent(additional_id)
+    );
+    assert!(
+        app.spellbook_cast_preview_text()
+            .is_some_and(|preview| preview.contains("Foresight 1=20, 2=3"))
+    );
+
+    app.update(UiAction::UseForesight(0));
+
+    let cast = app
+        .engine
+        .state()
+        .event_log
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::TargetedSpellCast(cast)
+                if cast.target == CombatTarget::AdditionalOpponent(additional_id) =>
+            {
+                Some(cast)
+            }
+            _ => None,
+        })
+        .expect("the spell should resolve against the selected additional opponent");
+    assert!(matches!(
+        cast.applications.as_slice(),
+        [SpellEffectApplication::SavingThrow { roll, success: true, .. }]
+            if roll.dice[0].value == 20
+    ));
+    assert!(app.engine.state().event_log.iter().any(|event| matches!(
+        event,
+        GameEvent::ForesightSpellRollUsed { index: 0, roll } if roll.dice[0].value == 20
+    )));
+    assert_eq!(app.engine.state().foresight_rolls, [3]);
+
+    app.persist_save().expect("the Foresight cast should save");
+    let pack = academy_pack_path();
+    let mut resume_campaign = App::load_new_pack(&pack)
+        .expect("the Academy campaign should reload")
+        .campaign
+        .expect("the reloaded app should keep its campaign");
+    resume_campaign.root.clone_from(&save_dir);
+    let resumed = App::load_campaign_mode(resume_campaign, CampaignLaunchMode::Load)
+        .expect("the additional-opponent save should resume");
+    assert_eq!(resumed.engine.state().foresight_rolls, [3]);
+    assert!(
+        resumed
+            .engine
+            .state()
+            .combat
+            .as_ref()
+            .is_some_and(|combat| {
+                combat
+                    .additional_opponents
+                    .iter()
+                    .any(|opponent| opponent.id == additional_id && opponent.hit_points > 0)
+            })
+    );
+
+    fs::remove_dir_all(save_dir).expect("the temporary save should be removed");
+}
+
+#[test]
 #[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
 fn prepare_expulso_additional_opponent_terminal_fixture() {
     prepare_area_spell_terminal_fixture(
@@ -131,6 +227,69 @@ fn prepare_confringo_additional_opponent_terminal_fixture() {
         "STORYFORGE_CONFRINGO_PLAYTEST_DESTINATION",
         "confringo-additional-opponent-playtest",
         "Confringo",
+    );
+}
+
+#[test]
+#[ignore = "creates a prepared Academy copy for an interactive terminal playtest"]
+fn prepare_foresight_additional_opponent_terminal_fixture() {
+    let source_pack = academy_pack_path();
+    let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let destination = std::env::var_os("STORYFORGE_FORESIGHT_ADDITIONAL_OPPONENT_DESTINATION")
+        .map(PathBuf::from)
+        .map_or_else(
+            || project_root.join("target/foresight-additional-opponent-playtest"),
+            |path| {
+                if path.is_absolute() {
+                    path
+                } else {
+                    project_root.join(path)
+                }
+            },
+        );
+    assert!(
+        !destination.exists(),
+        "choose a new playtest destination to preserve existing saves"
+    );
+    copy_directory(&source_pack, &destination)
+        .expect("the isolated Academy playtest copy should be created");
+
+    let (mut app, temporary_save_dir, _, _) = area_spell_app(
+        "ww.spell.incarcerous",
+        "core.ability.strength",
+        Some(&destination),
+    );
+    let campaign = app
+        .campaign
+        .take()
+        .expect("the Academy campaign should be loaded");
+    let mut state = app.engine.state().clone();
+    state
+        .combat
+        .as_mut()
+        .expect("the fixture should have a duel")
+        .setup
+        .additional_opponents[0]
+        .saving_throw_modifiers
+        .insert(
+            ContentId::new("core.ability.strength").expect("valid ability ID"),
+            20,
+        );
+    grant_foresight(&mut state);
+    app.engine = campaign_engine(state, &campaign).expect("the fixture campaign should build");
+    app.campaign = Some(campaign);
+    app.persist_save()
+        .expect("the prepared encounter should save into its isolated copy");
+    fs::remove_dir_all(temporary_save_dir)
+        .expect("the temporary test save should be removed after exporting the copy");
+
+    println!(
+        "Prepared the additional-opponent Foresight playtest at {}",
+        destination.display()
+    );
+    println!(
+        "Launch with: cargo run -p storyforge-tui -- play --pack {}",
+        destination.display()
     );
 }
 
@@ -283,6 +442,19 @@ fn area_spell_app(
     app.engine = campaign_engine(state, &campaign).expect("the fixture campaign should build");
     app.campaign = Some(campaign);
     (app, save_dir, spell, additional_id)
+}
+
+/// Adds the authored W&W feature and an already-recorded pool to a test state.
+fn grant_foresight(state: &mut storyforge_core::GameState) {
+    state
+        .character
+        .as_mut()
+        .expect("the fixture should have a character")
+        .features
+        .insert(
+            ContentId::new("ww.feature.school.divination.foresight").expect("valid feature ID"),
+        );
+    state.foresight_rolls = vec![20, 3];
 }
 
 fn academy_pack_path() -> PathBuf {

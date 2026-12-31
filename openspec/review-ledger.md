@@ -4957,6 +4957,30 @@ diagnostics. Academy doctor reports `ok`; current fingerprints are
 `890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
 No external D&D rules material was consulted.
 
+## Phase 5.3 Foresight on an additional opponent's save - 2026-12-31
+
+Local W&W PDF page 23 allows a stored result on a visible creature's saving
+throw. A targeted spell can select a stable-ID additional opponent in the
+spellbook and use one Foresight roll on that target's save. The normal spell
+slot is spent, replay validates the target and saved face, and save/resume
+preserves the unspent pool. Existing state fields cover the behavior; save
+schema 12 and content fingerprints do not change.
+
+Core and TUI integration tests pass. They verify target selection, a successful
+save with the stored 20, removal of exactly one pool entry, rejection of a
+forged event, and resumed state. The ignored fixture-preparation test passes
+and the isolated app launches at 80x24. This session's shell PTY did not relay
+the Tab and `1` keys after opening the spellbook, and no desktop terminal was
+available through computer control. The documented manual keystrokes remain
+for a direct terminal playtest; no manual cast result is claimed.
+
+`cargo fmt --all --check`, `cargo check --workspace --locked`, strict
+all-target/all-feature Clippy, and the all-feature workspace suite pass
+(2,063 passed, 8 ignored; 907 core, 645 TUI, 108 terminal transcripts). Strict
+Academy, W&W, local D&D 2014/2024 SRD, and both Wizard campaign validations
+report zero diagnostics. Academy doctor reports `ok`. No external D&D source
+material was consulted; the user will provide the 2014 and 2024 books later.
+
 
 ## Phase 6 Aguamenti flame-dousing cone — 2026-12-31
 

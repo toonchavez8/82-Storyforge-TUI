@@ -980,6 +980,7 @@ mod tests {
     mod combat_opponent_movement_tests;
     mod darkness_area_tests;
     mod draught_of_peace_tests;
+    mod foresight_additional_opponent_tests;
     mod level_up_style_replacement_tests;
     mod longstrider_tests;
     mod mind_blank_tests;
