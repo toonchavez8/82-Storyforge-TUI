@@ -1918,3 +1918,13 @@ the TUI command and save behavior remain the same. Formatting, workspace check,
 strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
 651 TUI unit tests and all 108 terminal transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 rendering layout split — 2026-12-31
+
+Kept main frame selection and compact/standard body placement in `ui/layout.rs`;
+moved header/footer to `ui/layout/chrome.rs`, dice-tray presentation to
+`dice_tray.rs`, and shared pane wrapping and scrolling to `panes.rs`. Existing
+UI module imports and layout snapshots remain intact. Formatting, workspace
+check, strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored),
+including 651 TUI unit tests and all 108 transcripts. Strict Academy and W&W
+validation report zero diagnostics; Academy doctor reports `ok`.

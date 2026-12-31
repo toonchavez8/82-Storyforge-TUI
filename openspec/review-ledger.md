@@ -5249,3 +5249,14 @@ passed, 11 ignored), including 651 TUI unit tests and all 108 terminal
 transcripts. Strict Academy and standalone W&W validation report zero
 diagnostics; Academy doctor reports `ok`. No manual playtest was needed for the
 structural change.
+
+## Guide 23 rendering layout split — 2026-12-31
+
+Moved header/footer, dice-tray, and reusable pane rendering out of the mixed
+`ui/layout.rs` module into `ui/layout/chrome.rs`, `dice_tray.rs`, and `panes.rs`.
+The root keeps frame selection and body placement and re-exports the names used
+by UI callers and snapshots. Formatting, locked workspace check, strict
+all-target/all-feature Clippy, and all-feature tests pass (2,084 passed, 11
+ignored), including 651 TUI unit tests and 108 transcripts. Strict Academy and
+standalone W&W validation report zero diagnostics; Academy doctor reports `ok`.
+No layout or input behavior changed.

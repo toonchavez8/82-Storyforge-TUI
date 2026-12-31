@@ -96,6 +96,16 @@ strict Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including
 651 TUI unit tests and 108 terminal transcripts. Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
 
+### Guide 23 rendering layout split — 2026-12-31
+
+Separated application chrome, dice-tray rendering, and shared pane wrapping and
+scrolling into focused `ui/layout/` modules. `ui/layout.rs` retains frame
+selection and body placement; existing UI imports still resolve through its
+facade. Formatting, locked check, strict Clippy, and all-feature tests pass
+(2,084 passed, 11 ignored), including the accessibility layout snapshots and
+108 terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

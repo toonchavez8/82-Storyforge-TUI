@@ -141,6 +141,7 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
+| TUI `ui/layout.rs` | Main frame selection and compact/standard body layout; chrome, dice-tray, and shared pane rendering live in `ui/layout/{chrome,dice_tray,panes}.rs` |
 | TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
 | TUI `app/rest.rs` | Module facade that re-exports short-rest and long-rest draft types from focused child modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
@@ -711,3 +712,18 @@ and the all-feature workspace suite pass (2,084 passed, 11 ignored), including
 651 TUI unit tests and all 108 terminal transcripts. Strict Academy and
 standalone W&W validation report zero diagnostics, and Academy doctor reports
 `ok`. No manual route was needed because the refactor changes no interaction.
+
+## Rendering layout split — 2026-12-31
+
+Kept top-level size selection, start-menu, and compact/standard body placement
+in `ui/layout.rs`. Moved header/footer and derived character status into
+`ui/layout/chrome.rs`, dice animation and history into `dice_tray.rs`, and
+bordered pane wrapping and scrolling into `panes.rs`. The root re-exports the
+names used by existing UI modules and tests; rendered layouts and input behavior
+are unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature workspace tests pass (2,084 passed, 11 ignored), including 651 TUI
+unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
+validation report zero diagnostics, and Academy doctor reports `ok`. Layout
+snapshots passed; no manual route was needed for the structural split.
