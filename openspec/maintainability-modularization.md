@@ -160,6 +160,7 @@ where ownership is clear.
 | TUI `ui/world.rs` | Focused-screen dispatch and shared world text helpers; screen renderers live in `ui/world/{campaign,companions,investigations,regions,relationships,school}.rs` |
 | TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
 | TUI `app/save_migrations.rs` | Compatibility facade; `save_migrations/published.rs` owns exact release gates and version updates, `creation.rs` owns configured-draft step migrations, and `backfills.rs` owns idempotent missing-state repairs |
+| TUI `app/spellbook/casting.rs` | Staged-cast facade; setup, target/area/condition choices, and confirmation live in `casting/{setup,targets,resolution}.rs`, while spell-list movement and preparation feedback live in `options.rs` |
 | TUI `app/rest.rs` | Module facade that re-exports short-rest and long-rest draft types from focused child modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
@@ -169,23 +170,6 @@ where ownership is clear.
 
 Continue reviewing the smaller production modules as each related change is
 made. A line count alone does not determine a module boundary.
-
-## Save migration module split — 2026-12-31
-
-Moved published fingerprint acceptance and campaign version updates to
-`app/save_migrations/published.rs`, configured character-draft migration to
-`creation.rs`, and idempotent character and world backfills to `backfills.rs`.
-The `save_migrations.rs` facade preserves the paths used by save decoding,
-Academy upgrades, and migration tests. App-level visibility is restricted to
-the existing internal callers; test-only helpers remain test-only re-exports.
-Migration order, fingerprint gates, saved fields, and save schema 13 are
-unchanged.
-
-Formatting, the locked workspace check, strict Clippy, and all-feature workspace
-tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests and all 108
-terminal transcripts. Strict Academy and standalone W&W validation report zero
-diagnostics; Academy doctor reports `ok`. No terminal behavior changed, so no
-manual interaction test was needed.
 
 ## Creation protocol split — 2026-12-29
 
@@ -912,3 +896,36 @@ all-feature tests pass (2,084 passed, 11 ignored, including all 108 terminal
 transcripts). Strict Academy and W&W validation report zero warnings or errors;
 Academy doctor reports `ok`. No manual route was needed for this structural
 core split.
+
+## Save migration module split — 2026-12-31
+
+Moved published fingerprint acceptance and campaign version updates to
+`app/save_migrations/published.rs`, configured character-draft migration to
+`creation.rs`, and idempotent character and world backfills to `backfills.rs`.
+The `save_migrations.rs` facade preserves the paths used by save decoding,
+Academy upgrades, and migration tests. App-level visibility is restricted to
+the existing internal callers; test-only helpers remain test-only re-exports.
+Migration order, fingerprint gates, saved fields, and save schema 13 are
+unchanged.
+
+Formatting, the locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests and all 108
+terminal transcripts. Strict Academy and standalone W&W validation report zero
+diagnostics; Academy doctor reports `ok`. No terminal behavior changed, so no
+manual interaction test was needed.
+
+## Spellbook cast workflow split — 2026-12-31
+
+Moved cast initialization and ritual setup to `casting/setup.rs`, staged target,
+area, cure, held-object direction, and slot choices to `casting/targets.rs`, and
+Foresight checks and command confirmation to `casting/resolution.rs`. Spell-list
+movement and preparation feedback now live with the existing list and slot
+policy helpers in `spellbook/options.rs`. `casting.rs` remains a small module
+facade. App state, command ordering, key bindings, and rule ownership are
+unchanged; all 26 moved method bodies match the pre-split source.
+
+Formatting, the locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests and all 108
+terminal transcripts. Strict Academy and standalone W&W validation report zero
+diagnostics; Academy doctor reports `ok`. The existing terminal transcripts
+exercise cast selection, confirmation, save, and resume.

@@ -2064,3 +2064,16 @@ Clippy, and all-feature workspace tests pass (2,084 passed, 11 ignored),
 including all 108 terminal transcripts. Strict Academy and W&W validation
 report zero diagnostics, and Academy doctor reports `ok`. Guide 23 and the
 workspace production-file audit remain open.
+
+## Guide 23 spellbook cast modules — 2026-12-31
+
+Moved staged cast initialization, target and effect choices, and command
+confirmation into separate children under `app/spellbook/casting/`. Spell-list
+movement and preparation feedback now live with spellbook options. All 26
+moved method bodies match the pre-split source. No App state, key binding,
+command order, rule ownership, or save behavior changed.
+
+Formatting, the locked workspace check, strict Clippy, all-feature workspace
+tests (2,084 passed, 11 ignored), strict Academy and W&W validation, and Academy
+doctor pass. The TUI suite includes all 108 terminal transcripts. Guide 23 and
+the workspace production-file audit remain open.

@@ -114,3 +114,44 @@ impl App {
         levels
     }
 }
+
+impl App {
+    /// Moves the highlighted spell within the known-spell list.
+    pub(in crate::app) fn move_spellbook_selection(&mut self, direction: isize) {
+        self.flexible_casting_draft = None;
+        self.spellbook_cast_pending = false;
+        self.spellbook_cast_ritual = false;
+        self.spellbook_cast_area_center_feet_from_player = None;
+        self.spellbook_cast_condition = None;
+        self.spellbook_cast_held_object = None;
+        self.spellbook_cast_drop_direction = None;
+        self.spellbook_cast_free_resource = None;
+        self.spellbook_cast_slot = None;
+        self.spellbook_cast_metamagic_options.clear();
+        self.spellbook_cast_fierce_spell_level_increase = 0;
+        self.spellbook_cast_resistant_spell_level_increase = 0;
+        self.spellbook_multi_targets.clear();
+        let count = self.spellbook_entries().len();
+        if count == 0 {
+            self.spellbook_selected = 0;
+            return;
+        }
+        self.spellbook_selected = self
+            .spellbook_selected
+            .saturating_add_signed(direction)
+            .min(count - 1);
+    }
+
+    pub(in crate::app) fn explain_spell_preparation(&mut self) {
+        self.creation_message = match self.spellbook_preparation_policy() {
+            Ok(Some(SpellPreparation::Prepared { .. })) => {
+                Some("Press r to prepare spells during a long rest.".to_owned())
+            }
+            Ok(Some(SpellPreparation::KnownSpells)) => Some(
+                "This profile uses spells known; it does not prepare spells at rest.".to_owned(),
+            ),
+            Ok(None) => None,
+            Err(reason) => Some(format!("Spell preparation is unavailable: {reason}")),
+        };
+    }
+}

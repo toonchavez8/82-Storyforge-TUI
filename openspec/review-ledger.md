@@ -5398,3 +5398,16 @@ all-feature tests pass (2,084 passed, 11 ignored), including 651 TUI tests and
 all 108 terminal transcripts. Strict Academy and standalone W&W validation
 report zero diagnostics; Academy doctor reports `ok`. No manual terminal
 interaction changed.
+
+## Spellbook cast workflow modules — 2026-12-31
+
+Split cast setup, target and effect choices, and cast confirmation into named
+children under `app/spellbook/casting/`. Moved spell-list navigation and
+preparation feedback into `spellbook/options.rs`. All 26 moved method bodies
+match the prior source. The `App` fields, command dispatch order, key bindings,
+save data, and core rule ownership are unchanged.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and W&W validation report
+zero diagnostics; Academy doctor reports `ok`.
