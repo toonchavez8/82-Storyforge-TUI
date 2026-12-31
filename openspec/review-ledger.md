@@ -5347,3 +5347,16 @@ the full all-feature suite pass (2,084 passed, 11 ignored), including 381
 content tests, 921 core tests, 651 TUI tests, and all 108 terminal transcripts.
 Strict Academy and standalone W&W validation report zero diagnostics; Academy
 doctor reports `ok`.
+
+## Guide 23 economy module split — 2026-12-31
+
+Moved `Money` and deterministic `PriceModifiers` into `economy/money.rs`, and
+shop products, revisioned quotes, receipts, opening hours, and atomic purchase
+and sale operations into `economy/shop.rs`. The parent facade preserves its
+public `economy::*` paths and shared `EconomyError`. No behavior or serialized
+shape changed.
+
+Formatting, locked workspace check, strict all-target/all-feature Clippy, and
+all-feature tests pass (2,084 passed, 11 ignored), including eight focused
+economy tests and all 108 terminal transcripts. Strict Academy and W&W
+validation report zero warnings or errors; Academy doctor reports `ok`.

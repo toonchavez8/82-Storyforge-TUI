@@ -1980,3 +1980,17 @@ all-feature tests pass (2,084 passed, 11 ignored), including 381 content tests,
 921 core tests, 651 TUI tests, and all 108 terminal transcripts. Strict Academy
 and W&W validation report zero warnings or errors; Academy doctor reports
 `ok`. Guide 23 and the workspace-wide module review remain open.
+
+## Guide 23 economy module split — 2026-12-31
+
+Moved `Money` and `PriceModifiers` into `economy/money.rs`, and shop product,
+quote, receipt, opening-hour, and atomic transaction logic into
+`economy/shop.rs`. The `economy.rs` facade retains the existing public API,
+shared `EconomyError`, and grouped tests. Price arithmetic, stock behavior,
+serialization, and saves are unchanged.
+
+Eight focused economy tests and the full all-feature suite pass (2,084 passed,
+11 ignored, including all 108 terminal transcripts). Formatting, locked
+workspace check, strict Clippy, strict Academy and W&W validation, and Academy
+doctor pass. Guide 23 and the workspace-wide production-module review remain
+open.

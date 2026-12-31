@@ -2011,3 +2011,16 @@ Formatting, locked workspace check, strict Clippy, and all-feature tests pass
 (2,084 passed, 11 ignored), including 381 content tests, 921 core tests, 651
 TUI tests, and all 108 terminal transcripts. Strict Academy and W&W validation
 report zero diagnostics; Academy doctor reports `ok`. Guide 23 remains open.
+
+## Guide 23 economy module split — 2026-12-31
+
+Moved integer currency arithmetic and price modifiers into
+`economy/money.rs`, and shop products, revisioned quotes, and atomic purchase
+and sale behavior into `economy/shop.rs`. The facade keeps the established
+`economy::*` paths, shared `EconomyError`, and grouped tests. No economy
+behavior, serialized shape, or save schema changed.
+
+Eight focused economy tests and the full all-feature workspace suite pass
+(2,084 passed, 11 ignored; all 108 transcripts pass). Formatting, locked
+workspace check, strict Clippy, strict Academy/W&W validation, and Academy
+doctor pass. Guide 23 remains open.

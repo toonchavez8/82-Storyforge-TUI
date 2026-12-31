@@ -133,6 +133,9 @@ where ownership is clear.
 | Core `engine/replay/campaign/items.rs` | Item use, crafting, potion deconstruction, and magic-item identification batch replay |
 | Core `engine/replay/campaign/world.rs` | Scene-authorized observation and tracking checks, living-world event validation, and direct aging, residence, and sunlight application |
 | Core `quest.rs` | Quest definitions, registries, and command/event models; deterministic state evaluation lives in `quest/evaluation.rs` |
+| Core `economy.rs` | Stable currency and shop API facade, shared transaction errors, and grouped economy tests |
+| Core `economy/money.rs` | Non-negative currency arithmetic and deterministic integer price modifiers |
+| Core `economy/shop.rs` | Revisioned product stock, quote validation, opening hours, and atomic buy/sell transactions |
 | Core `state/events.rs` | Serializable `GameEvent` protocol; keep variants centralized because nested event families would change the saved RON shape without an explicit compatibility design |
 | Content `ruleset.rs` | Manifest and loaded-pack types, filesystem loading, and the stable public validation entrypoint |
 | Content `ruleset/validation.rs` | Ordered cross-catalog diagnostics; focused spell, effect, profile, condition, and character-catalog checks remain in named children |
@@ -845,3 +848,17 @@ content tests and all 108 terminal transcripts. Formatting, locked workspace
 check, strict all-target/all-feature Clippy, strict Academy and standalone W&W
 validation, and Academy doctor pass. The OpenSpec review does not add or alter
 edition rules.
+
+## Economy module split — 2026-12-31
+
+Moved `Money` and `PriceModifiers` into `economy/money.rs`, and the shop
+products, revisioned quotes, receipts, opening-hour checks, and atomic purchase
+and sale operations into `economy/shop.rs`. `economy.rs` preserves the
+established public paths and shared `EconomyError`; grouped economy tests stay
+at the facade. No price, stock, serialization, or save behavior changed.
+
+The eight focused economy tests and all 2,084 all-feature workspace tests pass
+(11 ignored, including all 108 terminal transcripts). Formatting, locked
+workspace check, strict all-target/all-feature Clippy, strict Academy and W&W
+validation, and Academy doctor pass. No manual terminal route was needed for
+this core-only structural split.
