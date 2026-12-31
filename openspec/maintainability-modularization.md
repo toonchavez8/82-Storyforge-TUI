@@ -141,7 +141,7 @@ where ownership is clear.
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
-| TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`; navigation and transient workflow types live with their owning app modules |
+| TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, and navigation and transient workflow types in their owning app modules |
 | TUI `app/routing.rs` | Keyboard routing and screen transitions; navigation types are re-exported by `app.rs` |
 | Core `companion.rs` | Companion definitions, commands, actions and replay |
 | Core `level_up.rs` | Plan validation, spell choices and resource grants |
@@ -681,3 +681,18 @@ unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
 validation report no diagnostics, and Academy doctor reports `ok`. No manual
 terminal route was needed because this extraction changes neither input nor
 rendering.
+
+## Save document types — 2026-12-31
+
+Moved save envelopes and payloads, the legacy envelope, load results,
+compatibility inputs, prior-SRD fingerprints, and recognized schema constants
+to `app/save_types.rs`. Decode, migration, save I/O, fingerprint, and test code
+still resolve the types through the existing `app::` module aliases. Field
+names, serde defaults, save schema 13, and migration behavior are unchanged.
+
+The focused TUI check, formatting, locked workspace check, strict Clippy, and
+all-feature workspace tests pass (2,084 passed, 11 ignored), including 651 TUI
+unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
+validation report zero diagnostics, and Academy doctor reports `ok`. Save and
+migration tests pass. No manual route was needed because the extraction does
+not change terminal behavior.

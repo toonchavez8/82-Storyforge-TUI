@@ -1897,3 +1897,14 @@ save representation, input handling, or rendering changed. All-feature
 workspace tests pass (2,084 passed, 11 ignored), including 651 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and W&W validation and Academy
 doctor pass. The workspace-wide production-file review remains open.
+
+## Guide 23 save-type split — 2026-12-31
+
+Moved save envelopes, payload types, the legacy save format, load results,
+compatibility inputs, and schema constants into `app/save_types.rs`. Existing
+app module paths remain available to decode, migration, fingerprint, save I/O,
+and test modules. Field names, serde defaults, save schema 13, and migration
+behavior were not changed. Formatting, workspace check, strict Clippy, and the
+all-feature suite pass (2,084 passed, 11 ignored), including 651 TUI unit tests
+and all 108 terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`.

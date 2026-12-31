@@ -77,6 +77,16 @@ workspace suite pass with 2,084 tests passed and 11 ignored, including 651 TUI
 unit tests and all 108 terminal transcripts. Strict Academy and standalone W&W
 validation report zero diagnostics, and Academy doctor reports `ok`.
 
+### Guide 23 save-type split — 2026-12-31
+
+Moved the serializable save envelope, payload, legacy format, and compatibility
+inputs to `app/save_types.rs`. Decode, migration, fingerprints, save I/O, and
+tests keep the established app module paths. No serde field, default, save
+schema, or migration behavior changed. Formatting, the locked workspace check,
+strict Clippy, and the all-feature suite pass (2,084 passed, 11 ignored),
+including save/migration tests and 108 terminal transcripts. Strict Academy
+and W&W validation report zero diagnostics; Academy doctor reports `ok`.
+
 ## Phase 6 Draught of Peace restoration and indifference — 2026-12-29
 
 When Draught of Peace expires, the conditions it removed return with their

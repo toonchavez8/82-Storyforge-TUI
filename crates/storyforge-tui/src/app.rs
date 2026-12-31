@@ -32,6 +32,7 @@ use save_compatibility::{
     is_compatible_tactical_release, is_compatible_wands_wizards_patch,
 };
 mod save_migrations;
+mod save_types;
 #[cfg(test)]
 use save_migrations::{
     backfill_sensing_danger_initiative, backfill_srd_slot_recovery, backfill_tough_feat,
@@ -40,6 +41,15 @@ use save_migrations::{
 };
 use save_migrations::{
     backfill_signature_spell_resources, is_recent_academy_ruleset, migrate_published_save_if_needed,
+};
+use save_types::{
+    LEGACY_SAVE_SCHEMA_VERSION, LEGACY_VERSIONED_SAVE_SCHEMA_VERSION, LegacySaveFile, LoadedSave,
+    PREVIOUS_SAVE_SCHEMA_VERSION, PreviousSrdFingerprint, SAVE_SCHEMA_VERSION,
+    SCHEMA_EIGHT_SAVE_SCHEMA_VERSION, SCHEMA_ELEVEN_SAVE_SCHEMA_VERSION,
+    SCHEMA_FIVE_SAVE_SCHEMA_VERSION, SCHEMA_FOUR_SAVE_SCHEMA_VERSION,
+    SCHEMA_NINE_SAVE_SCHEMA_VERSION, SCHEMA_SEVEN_SAVE_SCHEMA_VERSION,
+    SCHEMA_SIX_SAVE_SCHEMA_VERSION, SCHEMA_THREE_SAVE_SCHEMA_VERSION, SaveCompatibility,
+    SaveEnvelope, SavePayload, SaveSlot,
 };
 mod save_decode;
 mod save_io;
@@ -97,7 +107,6 @@ pub(crate) use weapon_rerolls::PendingWeaponDamageRerolls;
 use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::DefaultTerminal;
-use serde::{Deserialize, Serialize};
 use storyforge_content::{
     CreationOptionDefinition, CreationShopKind, LoadedCampaign, SceneDefinition, load_campaign,
     validate_campaign,
@@ -130,20 +139,7 @@ use storyforge_core::{
     spell_deflection_options, targeted_spell_reaction_options,
 };
 
-/// Current on-disk save schema.
-const SAVE_SCHEMA_VERSION: u32 = 13;
-const PREVIOUS_SAVE_SCHEMA_VERSION: u32 = 12;
-const SCHEMA_ELEVEN_SAVE_SCHEMA_VERSION: u32 = 11;
 pub(crate) const WAIT_DURATIONS: [u32; 5] = [5, 15, 30, 60, 120];
-const SCHEMA_NINE_SAVE_SCHEMA_VERSION: u32 = 9;
-const SCHEMA_EIGHT_SAVE_SCHEMA_VERSION: u32 = 8;
-const SCHEMA_SEVEN_SAVE_SCHEMA_VERSION: u32 = 7;
-const SCHEMA_SIX_SAVE_SCHEMA_VERSION: u32 = 6;
-const SCHEMA_FIVE_SAVE_SCHEMA_VERSION: u32 = 5;
-const SCHEMA_FOUR_SAVE_SCHEMA_VERSION: u32 = 4;
-const SCHEMA_THREE_SAVE_SCHEMA_VERSION: u32 = 3;
-const LEGACY_SAVE_SCHEMA_VERSION: u32 = 2;
-const LEGACY_VERSIONED_SAVE_SCHEMA_VERSION: u32 = 1;
 
 /// Holds scroll offsets for each focusable text panel.
 ///
@@ -544,87 +540,6 @@ pub(crate) enum StartMenuPage {
     Home,
     /// Campaign picker for the selected launch mode.
     Campaigns(CampaignLaunchMode),
-}
-
-/// Versioned metadata surrounding the save payload.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct SaveEnvelope {
-    schema_version: u32,
-    campaign_id: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    campaign_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    campaign_schema_version: Option<u32>,
-    #[serde(default)]
-    ruleset_id: String,
-    #[serde(default)]
-    ruleset_version: String,
-    #[serde(default)]
-    ruleset_fingerprint: String,
-    #[serde(default)]
-    slot: SaveSlot,
-    #[serde(default)]
-    content_fingerprint: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    mods: Vec<storyforge_content::PackIdentity>,
-    payload: SavePayload,
-}
-
-/// Valid save slots for the current single-slot vertical slice.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum SaveSlot {
-    /// Campaign-local automatic save.
-    #[default]
-    Autosave,
-}
-
-/// State persisted by the current vertical slice.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct SavePayload {
-    creation: CharacterCreationState,
-    game: GameState,
-    creation_log: Vec<String>,
-    #[serde(default)]
-    dice_log: Vec<DiceRoll>,
-}
-
-/// The unversioned envelope written by the previous Phase 1 implementation.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct LegacySaveFile {
-    creation: CharacterCreationState,
-    game: GameState,
-    creation_log: Vec<String>,
-    #[serde(default)]
-    dice_log: Vec<DiceRoll>,
-}
-
-/// Result of loading a save, including recovery and migration information.
-#[derive(Debug)]
-struct LoadedSave {
-    envelope: Option<SaveEnvelope>,
-    notice: Option<String>,
-    needs_rewrite: bool,
-    /// Existing files require recovery before the game can write another save.
-    protected: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct SaveCompatibility<'a> {
-    campaign_id: &'a str,
-    content_fingerprint: &'a str,
-    ruleset_id: &'a str,
-    ruleset_version: &'a str,
-    ruleset_fingerprint: &'a str,
-    previous_srd_fingerprints: Option<&'a [PreviousSrdFingerprint]>,
-    ruleset_catalog: Option<&'a RulesetCatalog>,
-}
-
-#[derive(Debug)]
-struct PreviousSrdFingerprint {
-    ruleset_version: &'static str,
-    ruleset_fingerprint: &'static str,
-    campaign_fingerprint: String,
 }
 
 /// Owned ID lists used to construct the borrowed core catalog at dispatch time.

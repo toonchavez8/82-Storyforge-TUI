@@ -5225,3 +5225,15 @@ workspace suite pass (2,084 passed, 11 ignored), including 651 TUI unit tests
 and all 108 terminal transcripts. Strict Academy and standalone W&W validation
 report zero diagnostics; Academy doctor reports `ok`. No manual playtest was
 needed for the structural change.
+
+## Guide 23 save-type split — 2026-12-31
+
+Moved the save envelope and payload models, legacy envelope, load result,
+compatibility inputs, previous-SRD fingerprint, and schema constants into
+`app/save_types.rs`. Existing app module aliases keep decoder, migration,
+fingerprint, save I/O, and test callers stable. The change preserves the RON
+field names and defaults, schema 13, and all migration behavior. Formatting,
+locked workspace check, strict Clippy, and all-feature tests pass (2,084 passed,
+11 ignored), including 651 TUI unit tests and all 108 terminal transcripts.
+Strict Academy and standalone W&W validation report zero diagnostics; Academy
+doctor reports `ok`.
