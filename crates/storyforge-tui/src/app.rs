@@ -1395,6 +1395,8 @@ mod tests {
     mod thrown_weapon;
     mod two_weapon_fighting;
     mod wands_wizards_protego_totalum;
+    mod wands_wizards_visible_spell_rules;
+    mod wands_wizards_visible_target_migration;
     mod weapon_mastery_cleave;
     mod weapon_mastery_nick;
     mod weapon_mastery_push;
@@ -22746,6 +22748,10 @@ mod tests {
         fs::remove_dir_all(save_dir).unwrap();
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one encounter verifies visible spell targeting before and after blindfold removal"
+    )]
     #[test]
     fn duel_menu_removes_player_obscuro_with_an_action() {
         let (mut app, save_dir) = level_up_fixture(5);
@@ -22764,12 +22770,18 @@ mod tests {
         let conjunctivia_id = ContentId::new("ww.spell.conjunctivia").unwrap();
         let melofors_id = ContentId::new("ww.spell.melofors").unwrap();
         let mut state = app.engine.state().clone();
-        state
+        let character = state
             .character
             .as_mut()
-            .expect("level-up fixture has a character")
-            .spellcasting
-            .known_spells = vec![conjunctivia_id.clone(), melofors_id.clone()];
+            .expect("level-up fixture has a character");
+        character.spellcasting.known_spells = vec![conjunctivia_id.clone(), melofors_id.clone()];
+        character.spellcasting.slots.insert(
+            3,
+            storyforge_core::CharacterResource {
+                current: 1,
+                maximum: 1,
+            },
+        );
         let mut combat = CombatState::from_setup(setup);
         combat.conditions.push(storyforge_core::CombatCondition {
             appearance_description: None,
@@ -22804,6 +22816,26 @@ mod tests {
         );
         assert!(app.spellbook_can_target_opponent_at_level(&conjunctivia_id, 3));
         assert!(!app.spellbook_can_target_opponent_at_level(&melofors_id, 3));
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == conjunctivia_id)
+            .expect("Conjunctivia remains known while the player is blinded");
+        assert!(
+            app.spellbook_cast_target_options()
+                .contains(&storyforge_core::CombatTarget::Enemy)
+        );
+        app.spellbook_selected = app
+            .spellbook_entries()
+            .iter()
+            .position(|spell| spell.id == melofors_id)
+            .expect("Melofors remains in the known spell list");
+        assert!(app.spellbook_cast_target_options().is_empty());
+        app.begin_spellbook_cast();
+        assert!(!app.spellbook_cast_pending);
+        assert!(app.creation_message.as_deref().is_some_and(|message| {
+            message.contains("compatible duel opponent within 60 feet")
+        }));
 
         let removal =
             storyforge_core::CombatAction::RemoveActionRemovableCondition { condition_index: 0 };
@@ -22840,6 +22872,16 @@ mod tests {
                 .all(|active| active.condition != condition_id)
         }));
         assert!(app.spellbook_can_target_opponent_at_level(&melofors_id, 3));
+        assert!(
+            app.spellbook_cast_target_options()
+                .contains(&storyforge_core::CombatTarget::Enemy)
+        );
+        app.begin_spellbook_cast();
+        assert!(app.spellbook_cast_pending, "{:?}", app.creation_message);
+        assert_eq!(
+            app.spellbook_cast_target,
+            storyforge_core::CombatTarget::Enemy
+        );
         fs::remove_dir_all(save_dir).unwrap();
     }
 

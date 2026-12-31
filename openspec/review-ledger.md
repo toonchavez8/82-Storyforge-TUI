@@ -4925,3 +4925,34 @@ from the same shared 8d6 roll. The event log records separate target IDs and
 damage applications. After quitting and relaunching, the duel resumed in
 round 2 with the 3rd-level slot spent. The fixture passes strict validation
 and doctor.
+
+## Phase 6 W&W visible-opponent targeting — 2026-12-30
+
+**Source and policy.** Local W&W PDF page 80 supports Melofors's visible
+creature requirement. The duel expresses its implemented one-opponent scope as
+`VisibleOpponentWithin`, excluding the caster and leaving higher-slot extra
+targets unsupported. An active Blinded condition removes the opponent from
+legal targets. Conjunctivia remains available; other spell policies,
+including self-target effects, keep their configured behavior.
+
+**Runtime and saves.** Spellbook availability, target selection, command
+validation, and replay share the target query. Rejected direct and additional
+targets leave slots, combat state, and RNG unchanged. Academy advances
+`.1.229` / W&W `.245` to `.1.230` / `.246` using exact predecessor
+fingerprints; standalone W&W advances `.230` to `.231`. Save schema 12 is
+unchanged.
+
+**Terminal.** At 80x24, the isolated fixture staged Conjunctivia under Obscuro
+and did not stage Melofors. Removing Obscuro spent the action and advanced the
+opponent to round 2. Melofors staged on the opponent; quit and resume retained
+round 2, the cleared condition, and the level-3 slot, and the spell staged
+again.
+
+**Verification.** Formatting, locked workspace check, strict all-target
+Clippy, and all-feature workspace tests pass (2,055 passed, six ignored; 902
+core, 643 TUI, 108 transcripts). Strict Academy, standalone W&W, local D&D
+2014/2024 rulesets, and both Wizard campaign validations report zero
+diagnostics. Academy doctor reports `ok`; current fingerprints are
+`4e2136767be383a4deacd54f17899121ea43594e9ec640cc99aead529c08d82b` /
+`890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
+No external D&D rules material was consulted.

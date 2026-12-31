@@ -118,7 +118,7 @@ pub(super) fn is_recent_academy_ruleset(version: &str) -> bool {
             suffix.len() == 3
                 && suffix
                     .parse::<u16>()
-                    .is_ok_and(|number| (154..=245).contains(&number))
+                    .is_ok_and(|number| (154..=246).contains(&number))
         })
 }
 
@@ -215,8 +215,7 @@ pub(super) fn migrate_published_save_if_needed(
         tactical_upgrade,
     );
     if academy_upgrade {
-        "0.1.229".clone_into(&mut envelope.campaign_version);
-        migrate_academy_game(&mut envelope.payload.game, ruleset_version);
+        migrate_academy_release(envelope, ruleset_version);
     }
     update_save_ruleset_origin(
         envelope,
@@ -226,6 +225,19 @@ pub(super) fn migrate_published_save_if_needed(
         content_fingerprint,
     );
     true
+}
+
+/// Advance the Academy campaign version and apply its ruleset-specific backfills.
+fn migrate_academy_release(envelope: &mut SaveEnvelope, ruleset_version: &str) {
+    // Only the .246 release also changes Academy-authored content; earlier
+    // ruleset-only migrations retain the existing campaign version.
+    let campaign_version = if ruleset_version == "1.4-storyforge.246" {
+        "0.1.230"
+    } else {
+        "0.1.229"
+    };
+    campaign_version.clone_into(&mut envelope.campaign_version);
+    migrate_academy_game(&mut envelope.payload.game, ruleset_version);
 }
 
 /// Apply campaign version updates after each release's exact migration gate matched.
@@ -396,104 +408,30 @@ pub(super) fn migrate_srd_character_and_creation(
 pub(super) fn migrate_academy_game(game: &mut GameState, ruleset_version: &str) {
     backfill_academy_rain_wraith_setup(game);
     backfill_academy_gate_rumor(game);
-    if matches!(
-        ruleset_version,
-        "1.4-storyforge.160"
-            | "1.4-storyforge.161"
-            | "1.4-storyforge.162"
-            | "1.4-storyforge.163"
-            | "1.4-storyforge.164"
-            | "1.4-storyforge.165"
-            | "1.4-storyforge.166"
-            | "1.4-storyforge.167"
-            | "1.4-storyforge.168"
-            | "1.4-storyforge.169"
-            | "1.4-storyforge.170"
-            | "1.4-storyforge.171"
-            | "1.4-storyforge.172"
-            | "1.4-storyforge.173"
-            | "1.4-storyforge.174"
-            | "1.4-storyforge.175"
-            | "1.4-storyforge.176"
-            | "1.4-storyforge.177"
-            | "1.4-storyforge.178"
-            | "1.4-storyforge.179"
-            | "1.4-storyforge.180"
-            | "1.4-storyforge.181"
-            | "1.4-storyforge.182"
-            | "1.4-storyforge.183"
-            | "1.4-storyforge.184"
-            | "1.4-storyforge.185"
-            | "1.4-storyforge.186"
-            | "1.4-storyforge.187"
-            | "1.4-storyforge.188"
-            | "1.4-storyforge.189"
-            | "1.4-storyforge.190"
-            | "1.4-storyforge.191"
-            | "1.4-storyforge.192"
-            | "1.4-storyforge.193"
-            | "1.4-storyforge.194"
-            | "1.4-storyforge.195"
-            | "1.4-storyforge.196"
-            | "1.4-storyforge.197"
-            | "1.4-storyforge.198"
-            | "1.4-storyforge.199"
-            | "1.4-storyforge.200"
-            | "1.4-storyforge.201"
-            | "1.4-storyforge.202"
-            | "1.4-storyforge.203"
-            | "1.4-storyforge.204"
-            | "1.4-storyforge.205"
-            | "1.4-storyforge.206"
-            | "1.4-storyforge.207"
-            | "1.4-storyforge.208"
-            | "1.4-storyforge.209"
-            | "1.4-storyforge.210"
-            | "1.4-storyforge.211"
-            | "1.4-storyforge.212"
-            | "1.4-storyforge.213"
-            | "1.4-storyforge.214"
-            | "1.4-storyforge.215"
-            | "1.4-storyforge.216"
-            | "1.4-storyforge.217"
-            | "1.4-storyforge.218"
-            | "1.4-storyforge.219"
-            | "1.4-storyforge.220"
-            | "1.4-storyforge.221"
-            | "1.4-storyforge.222"
-            | "1.4-storyforge.223"
-            | "1.4-storyforge.224"
-            | "1.4-storyforge.225"
-            | "1.4-storyforge.226"
-            | "1.4-storyforge.227"
-            | "1.4-storyforge.228"
-            | "1.4-storyforge.229"
-            | "1.4-storyforge.230"
-            | "1.4-storyforge.231"
-            | "1.4-storyforge.232"
-            | "1.4-storyforge.233"
-            | "1.4-storyforge.234"
-            | "1.4-storyforge.235"
-            | "1.4-storyforge.236"
-            | "1.4-storyforge.237"
-            | "1.4-storyforge.238"
-            | "1.4-storyforge.239"
-            | "1.4-storyforge.240"
-            | "1.4-storyforge.241"
-            | "1.4-storyforge.242"
-            | "1.4-storyforge.243"
-            | "1.4-storyforge.244"
-            | "1.4-storyforge.245"
-    ) && game.scene_history.iter().any(|scene| {
-        matches!(
-            scene.as_str(),
-            "academy.scene.duel" | "academy.scene.flooded-duel"
-        )
-    }) {
+    if academy_ruleset_in_range(ruleset_version, 160, 246)
+        && game.scene_history.iter().any(|scene| {
+            matches!(
+                scene.as_str(),
+                "academy.scene.duel" | "academy.scene.flooded-duel"
+            )
+        })
+    {
         game.flags
             .entry("academy.reported-to-ring".to_owned())
             .or_insert(1);
     }
+}
+
+/// Recognizes a bounded Academy ruleset release range without listing each patch.
+fn academy_ruleset_in_range(version: &str, first: u16, last: u16) -> bool {
+    version
+        .strip_prefix("1.4-storyforge.")
+        .is_some_and(|suffix| {
+            suffix.len() == 3
+                && suffix
+                    .parse::<u16>()
+                    .is_ok_and(|number| (first..=last).contains(&number))
+        })
 }
 
 pub(super) fn backfill_academy_gate_rumor(game: &mut GameState) {

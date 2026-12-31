@@ -1518,3 +1518,31 @@ and Expulso's unattended-object displacement and audible boom remain
 unsupported. This change used the local W&W source only; no external D&D rules
 material was consulted. The user will provide the 2014 and 2024 D&D sources
 later.
+
+## Phase 6 W&W visible-opponent targeting — 2026-12-30
+
+Melofors uses the typed `VisibleOpponentWithin` target policy. This keeps the
+one visible duel opponent target separate from self-targetable spells while
+the player is Blinded. During Obscuro, Conjunctivia remains targetable and
+Melofors stays known but has no legal target. The player can remove Obscuro
+with a duel action; replay and the opponent's response use the resulting
+condition state.
+
+Academy advanced from `.1.229` / embedded W&W `.245` to `.1.230` / `.246`;
+standalone W&W advanced from `.230` to `.231`. Academy migration requires
+exact predecessor fingerprints `44b12a8e0068db43368dff816b979a39c4fc7736a055822d58ab231fe80cdf35`
+and `aa8a45b3973b587e4ba8fb13bd3b973641ad82f0f2246c4063985c97c6dbf376`.
+Standalone adjacent-patch migration passes. No save field changed; schema 12
+remains current.
+
+The isolated 80x24 playtest staged Conjunctivia while Obscuro was active and
+did not stage Melofors. Removing Obscuro advanced the encounter to round 2.
+Melofors staged against the opponent, then quit/resume preserved the cleared
+condition, round, and remaining slot. The resumed Melofors cast staged again.
+The all-feature suite passes (2,055 passed, six ignored; 902 core, 643 TUI,
+108 transcripts); formatting, locked check, strict Clippy, strict Academy,
+W&W, local D&D ruleset and Wizard campaign validation, and Academy doctor
+pass. Current Academy doctor fingerprints are `4e2136767be383a4deacd54f17899121ea43594e9ec640cc99aead529c08d82b`
+and `890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
+This change used local W&W source material only; the user will provide
+2014/2024 D&D books later.

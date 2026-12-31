@@ -9320,7 +9320,7 @@ mod tests {
             assert_eq!(spell.school, "Transfiguration");
             assert_eq!(
                 spell.casting.targets,
-                SpellTargets::VisibleCreatureWithin { feet: 60 }
+                SpellTargets::VisibleOpponentWithin { feet: 60 }
             );
             assert!(
                 spell

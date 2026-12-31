@@ -157,6 +157,18 @@ pub(super) fn spell_target_allows_opponent(
     true
 }
 
+/// Checks whether the spell's declared target policy permits the player.
+pub(super) fn spell_target_allows_player(
+    state: &GameState,
+    ruleset: &RulesetCatalog,
+    spell: &crate::SpellDefinition,
+) -> bool {
+    let Some(targets) = player_spell_targets(state, ruleset, spell) else {
+        return false;
+    };
+    targets.allows_player()
+}
+
 pub(super) fn validate_opponent_spell_target(
     state: &GameState,
     ruleset: &RulesetCatalog,
@@ -271,11 +283,11 @@ pub(super) fn validate_additional_spell_targets(
         selected_targets.push(*target);
     }
 
-    let targets = player_spell_targets(state, ruleset, spell)
+    player_spell_targets(state, ruleset, spell)
         .ok_or_else(|| "the spell's extended range exceeds the supported distance".to_owned())?;
     for target in selected_targets {
         match target {
-            CombatTarget::Player if targets.allows_player() => {}
+            CombatTarget::Player if spell_target_allows_player(state, ruleset, spell) => {}
             CombatTarget::Player => {
                 return Err("this spell cannot target the player".to_owned());
             }
@@ -338,7 +350,7 @@ pub(super) fn targeted_spell_casting_time(
             combat,
         )?;
     }
-    if target == CombatTarget::Player && !spell.casting.targets.allows_player() {
+    if target == CombatTarget::Player && !spell_target_allows_player(state, ruleset, spell) {
         return Err("this spell can target only the duel opponent".to_owned());
     }
     if target == CombatTarget::Player

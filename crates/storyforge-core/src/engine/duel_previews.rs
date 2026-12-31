@@ -10,9 +10,9 @@ use super::{
     grapple_action_available, is_prone, martial_disarm_available, martial_pin_available,
     martial_takedown_available, owned_grapple, player_casting_restrictions, player_duel_move,
     player_spell_targets, recoverable_thrown_weapon, removable_conditions,
-    selected_nick_offhand_weapon, spell_target_allows_opponent, thrown_weapon_throw_available,
-    two_weapon_offhand_profile, validate_casting_components, validate_metamorph_state,
-    validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
+    selected_nick_offhand_weapon, spell_target_allows_opponent, spell_target_allows_player,
+    thrown_weapon_throw_available, two_weapon_offhand_profile, validate_casting_components,
+    validate_metamorph_state, validate_ritual_spell_cast, versatile_two_handed_attack_allowed,
     weapon_damage_reroll_threshold, wears_nonproficient_armor, within_melee_duel_range_at_target,
     within_weapon_duel_range, within_weapon_duel_range_at_target,
 };
@@ -36,10 +36,12 @@ impl GameEngine {
         )
     }
 
-    /// Reports whether one encounter opponent satisfies a known spell's target policy.
+    /// Reports whether one supported actor target satisfies a known spell's policy.
     ///
-    /// Additional opponents are looked up by stable identity. The result
-    /// includes permissions granted by the installed character's active features.
+    /// Opponents are looked up by stable identity and checked against the
+    /// caster's visibility restrictions. Player/self targets follow the
+    /// policy's permission. The result includes permissions granted by the
+    /// installed character's active features.
     #[must_use]
     pub fn spell_target_allows_target_at_level(
         &self,
@@ -47,8 +49,16 @@ impl GameEngine {
         target: CombatTarget,
         effective_spell_level: u8,
     ) -> bool {
-        if target == CombatTarget::Player {
+        let Some(spell) = self
+            .ruleset_catalog
+            .spells
+            .iter()
+            .find(|spell| &spell.id == spell_id)
+        else {
             return false;
+        };
+        if target == CombatTarget::Player {
+            return spell_target_allows_player(&self.state, &self.ruleset_catalog, spell);
         }
         let Some(combat) = self
             .state
@@ -76,14 +86,6 @@ impl GameEngine {
                     .map(|opponent| opponent.targeting)
             }
             CombatTarget::Player | CombatTarget::Ally(_) => None,
-        };
-        let Some(spell) = self
-            .ruleset_catalog
-            .spells
-            .iter()
-            .find(|spell| &spell.id == spell_id)
-        else {
-            return false;
         };
         spell_target_allows_opponent(
             &self.state,

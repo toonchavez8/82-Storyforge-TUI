@@ -172,6 +172,11 @@ pub enum SpellTargets {
         /// Maximum distance from the caster in feet.
         feet: u16,
     },
+    /// Require a visible duel opponent in range; the caster is not a valid target.
+    VisibleOpponentWithin {
+        /// Maximum distance from the caster in feet.
+        feet: u16,
+    },
     /// Target a creature within range without requiring sight.
     CreatureWithin {
         /// Maximum distance from the caster in feet.
@@ -260,6 +265,7 @@ impl SpellTargets {
                 | Self::VisibleLivingWithin { feet: 5 }
                 | Self::VisibleBeingWithin { feet: 5 }
                 | Self::VisibleCreatureWithin { feet: 5 }
+                | Self::VisibleOpponentWithin { feet: 5 }
                 | Self::CreatureWithin { feet: 5 }
                 | Self::VisibleCreatureKindWithin { feet: 5, .. }
                 | Self::VisibleCreatureExceptUndeadWithin { feet: 5 }
@@ -291,6 +297,9 @@ impl SpellTargets {
             Self::VisibleBeingWithin { feet } => Self::VisibleBeingWithin { feet: range(feet)? },
             Self::VisibleCreatureWithin { feet } => {
                 Self::VisibleCreatureWithin { feet: range(feet)? }
+            }
+            Self::VisibleOpponentWithin { feet } => {
+                Self::VisibleOpponentWithin { feet: range(feet)? }
             }
             Self::CreatureWithin { feet } => Self::CreatureWithin { feet: range(feet)? },
             Self::VisibleCreatureKindWithin { feet, kind } => Self::VisibleCreatureKindWithin {
@@ -352,6 +361,7 @@ impl SpellTargets {
             Self::VisibleLivingWithin { .. }
                 | Self::VisibleBeingWithin { .. }
                 | Self::VisibleCreatureWithin { .. }
+                | Self::VisibleOpponentWithin { .. }
                 | Self::VisibleCreatureKindWithin { .. }
                 | Self::VisibleCreatureExceptUndeadWithin { .. }
                 | Self::VisibleHumanoidWithin { .. }
@@ -397,6 +407,9 @@ impl SpellTargets {
                     && opponent.kind == crate::DuelCreatureKind::Living
             }),
             Self::VisibleCreatureWithin { feet } => {
+                opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
+            }
+            Self::VisibleOpponentWithin { feet } => {
                 opponent.is_some_and(|opponent| opponent.visible && opponent.distance_feet <= feet)
             }
             Self::CreatureWithin { feet } => {
@@ -475,6 +488,7 @@ impl SpellTargets {
         !matches!(
             self,
             Self::OpponentWithin { .. }
+                | Self::VisibleOpponentWithin { .. }
                 | Self::VisibleCreatureKindWithin { .. }
                 | Self::VisibleCreatureWearingShoesWithin { .. }
                 | Self::VisibleCreatureWithinSizeBySlot { .. }
@@ -517,6 +531,7 @@ impl SpellTargets {
             | Self::VisibleCreatureWearingShoesWithin { .. }
             | Self::PointWithin { .. }
             | Self::OpponentWithin { .. }
+            | Self::VisibleOpponentWithin { .. }
             | Self::BeingOrBeastWithin { .. } => None,
         }
     }

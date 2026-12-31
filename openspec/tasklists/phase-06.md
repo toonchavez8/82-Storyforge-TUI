@@ -1507,33 +1507,47 @@ save/resume states.
   - [x] Add the typed `Blinded` condition tag and gate spell policies that
     explicitly require a visible opponent. The same query powers spellbook
     availability, runtime casts, and replay validation. Conjunctivia,
-    Melofors, and Obscuro use the tag in both W&W catalogs. Melofors now uses
-    `VisibleCreatureWithin`, matching PDF page 80's visible-target rule. General
-    darkness, cover, obstacle, and line-of-sight geometry remain outside this
-    one-opponent slice. Save schema 11 is unchanged; Academy `.118` to `.119`
-    requires exact predecessor ruleset/campaign fingerprints
+    Melofors, and Obscuro use the tag in both W&W catalogs. The initial
+    implementation used `VisibleCreatureWithin`, matching PDF page 80's
+    visible-target rule. The current W&W patch uses `VisibleOpponentWithin`:
+    its duel target is the visible opponent, never the caster, and extra
+    targets from higher slots are not modeled. Darkness, cover, obstacles, and
+    blocked lines remain outside this one-opponent slice. Save schema 12 is
+    unchanged. Academy `.245` to `.246` requires exact predecessor ruleset and
+    campaign fingerprints `44b12a8e0068db43368dff816b979a39c4fc7736a055822d58ab231fe80cdf35` /
+    `aa8a45b3973b587e4ba8fb13bd3b973641ad82f0f2246c4063985c97c6dbf376` and
+    advances campaign `.1.229` to `.1.230`; standalone W&W `.230` to `.231`
+    accepts adjacent patch saves. The historical Academy `.118` to `.119`
+    migration still gates on ruleset/campaign fingerprints
     `c8efc6987cdd609c5d41a9b71e14eee1e8b3a5225594ee1ba5b6243827c2a8b1` /
-    `9124cdad1b2e55cd4dc8aca9be7c5b8a1858c36c81b005ddaf8407e01ba8d4a1`; standalone W&W
-    `.112` to `.113` accepts adjacent patch saves. Automated cast rejection
-    verifies slots, combat state, and RNG remain unchanged. All 760 workspace
-    tests, formatting, locked check, strict Clippy, strict Academy/embedded/
-    standalone W&W and D&D 2014/2024 validation pass. Academy doctor fingerprints
-    are `5b468ccc494f08597f6ac895c2899ebe68bfcb479c99acacc091fb669287735e` /
-    `54a3063b619085c7f82cd746c064aa7421f9080b7f2b193d9236ca69646d02d5`. Manual
-    80x24 spellbook review remains open: use a level-5-or-higher W&W caster
-    who knows Conjunctivia and Melofors, with Obscuro active on the player.
-    Confirm that Melofors is hidden while Conjunctivia remains available, then
-    spend an action to remove Obscuro and confirm Melofors returns. Save and
-    resume before and after removal.
+    `9124cdad1b2e55cd4dc8aca9be7c5b8a1858c36c81b005ddaf8407e01ba8d4a1`, and
+    standalone W&W `.112` to `.113` remains adjacent-patch compatible.
+    Automated rejection verifies slots, combat state, and RNG remain unchanged.
   - [x] Let the player spend a duel action to remove one active
     `ActionRemovable` condition that has no configured ability-check escape.
     The menu shows the condition title from the active ruleset; core emits a
     replay-checked `CombatConditionRemovedByAction` event and gives the opponent
     its response against the updated conditions. Focused core tests cover
     selection, escape-check exclusion, replay, and forged-index rejection; the
-    TUI test checks Conjunctivia stays available during Obscuro, Melofors stays
-    hidden, and action removal restores Melofors. No persistent field or save
-    schema changed. Manual 80x24 playtesting remains open.
+    TUI test checks Conjunctivia stays available during Obscuro, Melofors has no
+    legal target while blinded, and action removal restores opponent targeting.
+    No persistent field or save schema changed. Manual 80x24 playtesting is
+    complete in an isolated Academy copy: Conjunctivia staged during Obscuro;
+    Melofors did not enter cast mode. Removing Obscuro spent the action and
+    advanced to round 2. Melofors then staged against the duel opponent. After
+    quit and resume, round 2, the cleared condition, and the remaining level-3
+    slot persisted, and Melofors staged again.
+    `cargo fmt --all --check`, locked workspace check, strict all-target/
+    all-feature Clippy, and the all-feature workspace suite pass (2,055 passed,
+    six ignored; 902 core tests, 643 TUI unit tests, and 108 terminal
+    transcripts). Strict Academy, standalone W&W, local D&D 2014/2024 ruleset,
+    and both Wizard campaign validations report zero diagnostics. Academy doctor
+    reports `ok`; ruleset fingerprint is
+    `4e2136767be383a4deacd54f17899121ea43594e9ec640cc99aead529c08d82b` and
+    campaign fingerprint is
+    `890cf782d70ecea89ae53bf6f6618120082b371d1691be652b20526bdbaf2303`.
+    This slice used local W&W source content only; no D&D source material was
+    consulted.
   Anapneo now has a visible-being target within 30 feet and a replay-checked
   Stabilize effect. An enemy at 0 HP remains Downed long enough for a later
   action; Anapneo changes it to Stable and ends the duel as Victory. Optional

@@ -22,8 +22,8 @@ fn exact_academy_predecessor_migrates_to_multi_opponent_area_spells() {
     let campaign_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo");
     let campaign = load_campaign(&campaign_path).expect("the current Academy pack loads");
     let ruleset = &campaign.ruleset;
-    assert_eq!(campaign.manifest.version, "0.1.229");
-    assert_eq!(ruleset.manifest.version, "1.4-storyforge.245");
+    assert_eq!(campaign.manifest.version, "0.1.230");
+    assert_eq!(ruleset.manifest.version, "1.4-storyforge.246");
 
     let mut previous = save_envelope(
         GameState::new(ContentId::new("academy.scene.arrival").unwrap()),
@@ -38,21 +38,21 @@ fn exact_academy_predecessor_migrates_to_multi_opponent_area_spells() {
     assert!(is_compatible_academy_release(
         &previous,
         "1.4-storyforge.244",
-        "1.4-storyforge.245"
+        "1.4-storyforge.246"
     ));
     let mut altered_ruleset = previous.clone();
     altered_ruleset.ruleset_fingerprint.push('0');
     assert!(!is_compatible_academy_release(
         &altered_ruleset,
         "1.4-storyforge.244",
-        "1.4-storyforge.245"
+        "1.4-storyforge.246"
     ));
     let mut altered_campaign = previous.clone();
     altered_campaign.content_fingerprint.push('0');
     assert!(!is_compatible_academy_release(
         &altered_campaign,
         "1.4-storyforge.244",
-        "1.4-storyforge.245"
+        "1.4-storyforge.246"
     ));
 
     let compatibility = SaveCompatibility {
@@ -68,8 +68,8 @@ fn exact_academy_predecessor_migrates_to_multi_opponent_area_spells() {
         &mut previous,
         compatibility
     ));
-    assert_eq!(previous.campaign_version, "0.1.229");
-    assert_eq!(previous.ruleset_version, "1.4-storyforge.245");
+    assert_eq!(previous.campaign_version, "0.1.230");
+    assert_eq!(previous.ruleset_version, "1.4-storyforge.246");
     assert_eq!(previous.ruleset_fingerprint, ruleset.fingerprint);
     assert_eq!(previous.content_fingerprint, campaign.fingerprint);
 }
@@ -87,13 +87,13 @@ fn earlier_academy_fingerprint_chain_still_reaches_the_current_release() {
     assert!(is_compatible_academy_release(
         &previous,
         "1.4-storyforge.243",
-        "1.4-storyforge.245"
+        "1.4-storyforge.246"
     ));
     previous.content_fingerprint.push('0');
     assert!(!is_compatible_academy_release(
         &previous,
         "1.4-storyforge.243",
-        "1.4-storyforge.245"
+        "1.4-storyforge.246"
     ));
 }
 
@@ -102,13 +102,13 @@ fn standalone_wands_wizards_spell_patch_migrates_from_the_exact_prior_version() 
     let ruleset_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rulesets/wands-wizards");
     let ruleset = storyforge_content::load_ruleset(&ruleset_path)
         .expect("the standalone Wands & Wizards ruleset loads");
-    assert_eq!(ruleset.manifest.version, "1.4-storyforge.230");
+    assert_eq!(ruleset.manifest.version, "1.4-storyforge.231");
     assert_ne!(ruleset.fingerprint, PREVIOUS_STANDALONE_RULESET_FINGERPRINT);
     assert!(is_compatible_wands_wizards_patch(
         "custom-campaign",
         ruleset.manifest.id.as_str(),
-        "1.4-storyforge.229",
-        "1.4-storyforge.230"
+        "1.4-storyforge.230",
+        "1.4-storyforge.231"
     ));
 
     let mut previous = save_envelope(
@@ -117,12 +117,12 @@ fn standalone_wands_wizards_spell_patch_migrates_from_the_exact_prior_version() 
     );
     previous.campaign_id = "custom-campaign".to_owned();
     previous.ruleset_id = ruleset.manifest.id.to_string();
-    previous.ruleset_version = "1.4-storyforge.229".to_owned();
+    previous.ruleset_version = "1.4-storyforge.230".to_owned();
     previous.ruleset_fingerprint = PREVIOUS_STANDALONE_RULESET_FINGERPRINT.to_owned();
 
     let compatibility = SaveCompatibility {
         campaign_id: "custom-campaign",
-        content_fingerprint: "custom-campaign-with-wands-wizards-1.4.230",
+        content_fingerprint: "custom-campaign-with-wands-wizards-1.4.231",
         ruleset_id: ruleset.manifest.id.as_str(),
         ruleset_version: &ruleset.manifest.version,
         ruleset_fingerprint: &ruleset.fingerprint,
@@ -133,6 +133,6 @@ fn standalone_wands_wizards_spell_patch_migrates_from_the_exact_prior_version() 
         &mut previous,
         compatibility
     ));
-    assert_eq!(previous.ruleset_version, "1.4-storyforge.230");
+    assert_eq!(previous.ruleset_version, "1.4-storyforge.231");
     assert_eq!(previous.ruleset_fingerprint, ruleset.fingerprint);
 }

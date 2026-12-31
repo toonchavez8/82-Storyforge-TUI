@@ -77,9 +77,9 @@ use rest_recovery::{
 mod spell_targeting;
 mod world_conditions;
 use spell_targeting::{
-    player_spell_targets, spell_target_allows_opponent, targeted_spell_casting_time,
-    validate_additional_spell_targets, validate_ritual_spell_cast, validate_targeted_spell_cast,
-    validate_targeted_spell_effects,
+    player_spell_targets, spell_target_allows_opponent, spell_target_allows_player,
+    targeted_spell_casting_time, validate_additional_spell_targets, validate_ritual_spell_cast,
+    validate_targeted_spell_cast, validate_targeted_spell_effects,
 };
 pub(crate) use world_conditions::condition_can_live_in_world;
 use world_conditions::{
@@ -28709,7 +28709,11 @@ mod tests {
     )]
     #[test]
     fn melofors_applies_save_ended_blindness_and_replays() -> Result<(), crate::IdError> {
-        fn melofors_engine(seed: u64, wisdom_modifier: Option<i8>) -> GameEngine {
+        fn melofors_engine(
+            seed: u64,
+            wisdom_modifier: Option<i8>,
+            blind_player: bool,
+        ) -> GameEngine {
             let spell_id = ContentId::new("test.spell.melofors").unwrap();
             let wisdom = ContentId::new("test.ability.wisdom").unwrap();
             let condition_id = ContentId::new("test.condition.melofors").unwrap();
@@ -28725,7 +28729,7 @@ mod tests {
                 attack_rolls_by: Some(RollMode::Disadvantage),
                 auto_fail_saves: Vec::new(),
                 disadvantage_on_saves: Vec::new(),
-                tags: Vec::new(),
+                tags: vec![crate::ConditionTag::Blinded],
                 saving_throw_advantage_against: Vec::new(),
                 sustained_action: None,
                 movement_restriction: None,
@@ -28739,12 +28743,13 @@ mod tests {
             let spell = ruleset.spells.first_mut().unwrap();
             spell.title = "Melofors".to_owned();
             spell.level = 3;
-            spell.casting.targets = crate::SpellTargets::OpponentWithin { feet: 60 };
+            spell.casting.targets = crate::SpellTargets::VisibleOpponentWithin { feet: 60 };
+            spell.casting.additional_targets_per_slot_above_base = 1;
             spell.effects = vec![SpellEffect::SavingThrow {
                 ability: wisdom.clone(),
                 on_success: Vec::new(),
                 on_failure: vec![SpellEffect::ApplyCondition {
-                    condition: condition_id,
+                    condition: condition_id.clone(),
                     rounds: 10,
                     ends_on_save: Some(wisdom.clone()),
                     save_timing: crate::ConditionSaveTiming::EndOfTurn,
@@ -28758,6 +28763,13 @@ mod tests {
             let mut character = character_with_known_spell(spell_id).unwrap();
             character.spellcasting.slots.insert(
                 3,
+                CharacterResource {
+                    current: 1,
+                    maximum: 1,
+                },
+            );
+            character.spellcasting.slots.insert(
+                4,
                 CharacterResource {
                     current: 1,
                     maximum: 1,
@@ -28787,7 +28799,24 @@ mod tests {
             let mut state = GameState::new(ContentId::new("test.scene.duel").unwrap());
             state.character = Some(character);
             state.player_character = Some(combat_character(30, 1));
-            state.combat = Some(CombatState::from_setup(setup));
+            let mut combat = CombatState::from_setup(setup);
+            if blind_player {
+                combat.conditions.push(crate::CombatCondition {
+                    appearance_description: None,
+                    target: CombatTarget::Player,
+                    condition: condition_id,
+                    source_spell: None,
+                    source_spell_level: None,
+                    concentration_slot_level: None,
+                    rounds_remaining: 10,
+                    ends_on_save: None,
+                    save_timing: crate::ConditionSaveTiming::EndOfTurn,
+                    save_dc: None,
+                    pending_damage: None,
+                    sustained_cast: None,
+                });
+            }
+            state.combat = Some(combat);
             GameEngine::new_with_magic_rules(
                 state,
                 seed,
@@ -28822,7 +28851,7 @@ mod tests {
             })
         }
 
-        let mut failed = melofors_engine(7, Some(-20));
+        let mut failed = melofors_engine(7, Some(-20), false);
         let before = failed.state().clone();
         let failed_events = cast(&mut failed);
         assert_eq!(initial_save(&failed_events), Some(false));
@@ -28866,7 +28895,7 @@ mod tests {
         assert_eq!(replayed.character, failed.state().character);
         assert_eq!(replayed.rng_counter, failed.state().rng_counter);
 
-        let mut successful = melofors_engine(8, Some(20));
+        let mut successful = melofors_engine(8, Some(20), false);
         let successful_events = cast(&mut successful);
         assert_eq!(initial_save(&successful_events), Some(true));
         assert!(
@@ -28881,7 +28910,7 @@ mod tests {
         );
 
         let end_turn_success = (0..1_024).find_map(|seed| {
-            let mut engine = melofors_engine(seed, Some(0));
+            let mut engine = melofors_engine(seed, Some(0), false);
             let events = cast(&mut engine);
             let passed_initial = initial_save(&events) == Some(false);
             let passed_end_turn = events.iter().any(|event| {
@@ -28911,7 +28940,7 @@ mod tests {
                 .all(|active| active.condition != condition_id)
         );
 
-        let mut missing_save = melofors_engine(7, None);
+        let mut missing_save = melofors_engine(7, None, false);
         let unchanged = missing_save.state().clone();
         assert!(matches!(
             cast(&mut missing_save).as_slice(),
@@ -28920,6 +28949,56 @@ mod tests {
         assert_eq!(missing_save.state().combat, unchanged.combat);
         assert_eq!(missing_save.state().character, unchanged.character);
         assert_eq!(missing_save.state().rng_counter, unchanged.rng_counter);
+
+        let spell_id = ContentId::new("test.spell.melofors")?;
+        let mut blinded = melofors_engine(11, Some(-20), true);
+        assert!(!blinded.spell_target_allows_target_at_level(&spell_id, CombatTarget::Enemy, 3));
+        assert!(!blinded.spell_target_allows_target_at_level(&spell_id, CombatTarget::Player, 3));
+        let unchanged = blinded.state().clone();
+        let rejected = blinded.dispatch(GameCommand::CastSpellAtTarget {
+            spell: spell_id.clone(),
+            slot_level: Some(3),
+            character_level: 5,
+            target: CombatTarget::Enemy,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(blinded.state().combat, unchanged.combat);
+        assert_eq!(blinded.state().character, unchanged.character);
+        assert_eq!(blinded.state().rng_counter, unchanged.rng_counter);
+        let unchanged = blinded.state().clone();
+        let rejected = blinded.dispatch(GameCommand::CastSpellAtTarget {
+            spell: spell_id.clone(),
+            slot_level: Some(3),
+            character_level: 5,
+            target: CombatTarget::Player,
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(blinded.state().combat, unchanged.combat);
+        assert_eq!(blinded.state().character, unchanged.character);
+        assert_eq!(blinded.state().rng_counter, unchanged.rng_counter);
+        let unchanged = blinded.state().clone();
+        let rejected = blinded.dispatch(GameCommand::CastSpellAtTargets {
+            spell: spell_id.clone(),
+            slot_level: 4,
+            character_level: 5,
+            targets: vec![CombatTarget::Enemy, CombatTarget::Player],
+        });
+        assert!(matches!(
+            rejected.as_slice(),
+            [GameEvent::CommandRejected { .. }]
+        ));
+        assert_eq!(blinded.state().combat, unchanged.combat);
+        assert_eq!(blinded.state().character, unchanged.character);
+        assert_eq!(blinded.state().rng_counter, unchanged.rng_counter);
+        let sighted = melofors_engine(12, Some(-20), false);
+        assert!(sighted.spell_target_allows_target_at_level(&spell_id, CombatTarget::Enemy, 3));
+        assert!(!sighted.spell_target_allows_target_at_level(&spell_id, CombatTarget::Player, 3));
         Ok(())
     }
 

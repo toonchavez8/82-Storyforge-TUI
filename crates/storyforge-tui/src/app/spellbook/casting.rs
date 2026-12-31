@@ -49,6 +49,11 @@ impl App {
                 return;
             }
         };
+        let player_is_valid = self.engine.spell_target_allows_target_at_level(
+            &spell_id,
+            CombatTarget::Player,
+            spell_level,
+        );
         let Some((resource, slot_level)) = self.spellbook_cast_modes().first().cloned() else {
             self.creation_message =
                 Some("No available spell slot or free cast can cast this spell.".to_owned());
@@ -59,7 +64,7 @@ impl App {
         if spell_level == 0 {
             self.spellbook_cast_slot = None;
         }
-        self.spellbook_cast_target = if !targets.allows_player() {
+        self.spellbook_cast_target = if !player_is_valid {
             opponent_targets[0]
         } else if self.spellbook_can_target_opponent(&spell_id) {
             CombatTarget::Enemy
@@ -101,11 +106,20 @@ impl App {
             return Err("Anapneo requires a downed living opponent within range.".to_owned());
         }
         let opponents = self.spellbook_opponent_targets_at_level(spell_id, 9);
-        if !targets.allows_player() && opponents.is_empty() {
+        let player_is_valid = self.engine.spell_target_allows_target_at_level(
+            spell_id,
+            CombatTarget::Player,
+            spell_level,
+        );
+        if !player_is_valid && opponents.is_empty() {
+            if targets.allows_player() {
+                return Err("No valid target is available for this spell right now.".to_owned());
+            }
             let range = match targets {
                 storyforge_core::SpellTargets::VisibleLivingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleBeingWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureWithin { feet }
+                | storyforge_core::SpellTargets::VisibleOpponentWithin { feet }
                 | storyforge_core::SpellTargets::CreatureWithin { feet }
                 | storyforge_core::SpellTargets::VisibleCreatureKindWithin { feet, .. }
                 | storyforge_core::SpellTargets::VisibleCreatureExceptUndeadWithin { feet }
@@ -556,14 +570,13 @@ impl App {
     }
 
     pub(in crate::app) fn spellbook_cast_target_options(&self) -> Vec<CombatTarget> {
-        let Some((spell_id, spell_level, player_is_valid, stabilize)) = self
+        let Some((spell_id, spell_level, stabilize)) = self
             .spellbook_entries()
             .get(self.spellbook_selected)
             .map(|spell| {
                 (
                     spell.id.clone(),
                     spell.level,
-                    spell.casting.targets.allows_player(),
                     spell
                         .effects
                         .iter()
@@ -578,6 +591,11 @@ impl App {
             |resolution| resolution.effective_spell_level(),
         );
         let mut targets = Vec::new();
+        let player_is_valid = self.engine.spell_target_allows_target_at_level(
+            &spell_id,
+            CombatTarget::Player,
+            effective_spell_level,
+        );
         if player_is_valid && !stabilize {
             targets.push(CombatTarget::Player);
         }
