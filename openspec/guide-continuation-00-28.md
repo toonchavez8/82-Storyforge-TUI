@@ -1784,3 +1784,13 @@ keeper's aid is free in this authored content. Seeds 1–2 produce victories in
 9–12 rounds and three aid actions total. The Guide 16 level-five party versus
 three-enemy fixture, general protection objectives, and additional reaction
 triggers remain open. No new edition rules or save fields were added.
+
+## Keen Mind residence invitation recall playtest — 2026-12-30
+
+The Vampirism isolated-playtest helper now provisions Keen Mind as well, which
+makes the Memories tab available for this route. At 80×24, the residence
+invitation was recorded for Iren at the threshold. After resuming, Memories
+showed `Residence invitation · Iren [Day 1 04:00]` and
+`academy.residence.iren`; a second quit and resume preserved the entry. The
+fresh helper copy passed strict validation with zero warnings or errors, and
+`doctor` reported `ok`. No save schema or D&D rules changed.

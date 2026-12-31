@@ -40,7 +40,15 @@ $save = Set-UniquePlaytestText $save '(?m)^    ruleset_version: "[^"]+",' ('    
 $save = [regex]::Replace($save, '(ruleset_fingerprint: )"[a-f0-9]+"', ('$1"' + $rulesetFingerprint + '"'))
 $save = Set-UniquePlaytestText $save '(?m)^    content_fingerprint: "[a-f0-9]+",' ('    content_fingerprint: "' + $contentFingerprint + '",')
 
-$save = Set-UniquePlaytestText $save '(?m)^                    "ww.feature.willpower.spell-deflection",' ('                    "ww.feature.willpower.spell-deflection",' + [Environment]::NewLine + '                    "ww.feature.feat.vampirism",')
+# Keen Mind exposes the Memories journal used by the residence invitation
+# recall route.
+$featurePattern = '(?m)^                    "ww.feature.willpower.spell-deflection",'
+$featureReplacement = @(
+    '                    "ww.feature.willpower.spell-deflection",'
+    '                    "ww.feature.feat.vampirism",'
+    '                    "ww.feature.feat.keen-mind",'
+) -join [Environment]::NewLine
+$save = Set-UniquePlaytestText $save $featurePattern $featureReplacement
 
 New-Item -ItemType Directory -Path (Split-Path -Parent $destinationPath) -Force | Out-Null
 Copy-Item -LiteralPath $source -Destination $destinationPath -Recurse

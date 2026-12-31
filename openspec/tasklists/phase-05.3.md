@@ -621,6 +621,9 @@ Recall of information delivered outside scene narratives remains open.
   - [x] Recall the latest accepted residence invitation per residence. Keep
     the authorized occupant and received time, and verify invalid inviters,
     feature gating, expiry, serialization, and the Memories rendering.
+    - [x] Play the isolated invitation route at 80×24. After inviting Iren,
+      resume and confirm Memories shows Iren, `academy.residence.iren`, and
+      Day 1 04:00; save and resume once more to confirm it persists.
   - [x] Recall the latest authored disguise inspection per condition and
     observer. Preserve its DC, Investigation roll, outcome, and time without
     adding save fields; verify latest-per-pair ordering, expiry, gating,
@@ -654,10 +657,13 @@ latest in-range location shows its scene, direction, distance, and time. Quit
 and resume to confirm both memories remain after the live tracking hint clears.
 
 For residence invitations, prepare a fresh copy with
-`scripts/prepare-vampirism-playtest.ps1`, play it, visit Iren's residence, and
-ask for an invitation at the threshold. Open `l` and switch to Memories. Confirm
-Iren, the residence ID, and invitation time appear. Quit and resume to confirm
-the entry remains available.
+`scripts/prepare-vampirism-playtest.ps1`, play at 80×24, visit Iren's residence,
+and ask for an invitation at the threshold. The helper provisions Keen Mind so
+the Memories tab is available in this route. Open `l`, move right seven times,
+and confirm Iren, `academy.residence.iren`, and the invitation time. Quit and
+resume to confirm the entry remains available. The 2026-12-30 run displayed
+`Residence invitation · Iren [Day 1 04:00]` and the residence ID after both
+resume checks.
 Other recorded information delivered outside scenes and conversations remains
 open.
 

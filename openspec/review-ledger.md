@@ -4868,3 +4868,14 @@ northeast at 20 feet in A Narrow Route. The successful Wisdom check (18 − 1 =
 17 against DC 12) and its event time were visible. Strict validation reported
 zero warnings and errors; `doctor` reported `ok`. The broader recorded-
 information recall item remains open. No save schema or D&D rules changed.
+
+## Keen Mind residence invitation recall playtest — 2026-12-30
+
+Updated `prepare-vampirism-playtest.ps1` to grant Keen Mind in its isolated
+save, since the journal hides Memories without that feature. Played the
+residence threshold at 80×24 and accepted Iren's invitation. After quitting and
+resuming, Journal → Memories showed `Residence invitation · Iren [Day 1 04:00]`
+and `academy.residence.iren`; a second quit and resume preserved the entry.
+The fresh helper copy passed strict Academy validation with zero warnings and
+errors, and Academy doctor reported `ok`. No D&D source rules or save schema
+changed.
