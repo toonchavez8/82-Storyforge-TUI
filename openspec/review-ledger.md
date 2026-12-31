@@ -1,5 +1,15 @@
 # Review ledger
 
+## Crafting protocol module — 2026-12-31
+
+Moved the serializable `CraftingCommand` and `CraftingEvent` types and typed
+`CraftingError` into `storyforge-core/src/crafting/protocol.rs`. The root
+crafting module re-exports them through the established public paths; variant
+and field shapes are unchanged. Ten focused crafting tests pass, as do
+formatting, locked workspace check, strict Clippy, and the all-feature suite
+(2,076 passed, 11 ignored, all 108 transcript tests passed). Strict Academy
+and W&W validation are clean and Academy doctor reports `ok`.
+
 ## Character aggregate legacy migration module — 2026-12-31
 
 Moved legacy `PlayerCharacter` conversion and optional ruleset-option

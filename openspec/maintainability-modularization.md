@@ -58,6 +58,9 @@ documentation.
 - [x] Move lossless legacy character conversion from
   `storyforge-core/src/character_model.rs` into `character_model/migration.rs`,
   preserving public conversion methods and their test coverage.
+- [x] Move crafting requests, replay events, and typed errors into
+  `storyforge-core/src/crafting/protocol.rs` while preserving serialized
+  event shapes and the established crate-level API.
 - [x] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
@@ -600,3 +603,15 @@ The 16 focused `character_model::tests` pass. Formatting, locked workspace
 check, strict Clippy, and the all-feature workspace suite pass (2,076 passed,
 11 ignored, including all 108 terminal transcripts). Strict Academy and W&W
 validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Crafting protocol module — 2026-12-31
+
+Moved `CraftingCommand`, `CraftingEvent`, and `CraftingError` into
+`storyforge-core/src/crafting/protocol.rs`. The core-level exports and
+serialized command and event variants remain unchanged; recipe definitions,
+resolution, and atomic inventory application stay in `crafting.rs`. No save
+field or schema changed.
+The 10 focused crafting tests pass. Formatting, locked workspace check, strict
+Clippy, and the all-feature workspace suite pass (2,076 passed, 11 ignored,
+including all 108 terminal transcripts). Strict Academy and W&W validation
+report zero diagnostics; Academy doctor reports `ok`.

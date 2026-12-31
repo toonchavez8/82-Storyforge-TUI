@@ -26,6 +26,13 @@ full 2,076-test all-feature workspace suite pass (11 ignored, including all
 108 terminal transcripts). Strict checks pass; Academy and W&W validate cleanly
 and Academy doctor reports `ok`.
 
+Crafting commands, replay events, and typed errors now live under
+`storyforge-core/src/crafting/protocol.rs`, while the root keeps recipe
+resolution and atomic inventory application. Core exports and serialized event
+shapes are unchanged. The focused crafting tests and full all-feature
+workspace suite pass (2,076 passed, 11 ignored; all 108 transcript tests pass).
+Strict validation and Academy doctor pass.
+
 ## Continuation update — 2026-12-28
 
 The pause described in this historical handoff has been superseded: the user
