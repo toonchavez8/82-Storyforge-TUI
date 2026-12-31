@@ -1,5 +1,20 @@
 # Review ledger
 
+## TUI headless route module — 2026-12-31
+
+Moved the CLI's deterministic victory, escape, and defeat route fixtures into
+`storyforge-tui/src/headless.rs`. `main.rs` retains Clap parsing and dispatch;
+the module owns fixture setup, authored-choice conversion, and its
+serialization checkpoint. The shared fixture character stays re-exported at
+the existing crate path for simulation and TUI test setup. No runtime behavior,
+RNG behavior, save shape, content version, or save schema changed.
+
+The three headless checkpoint/resume unit tests pass, and all three CLI routes
+return their expected outcomes. `cargo fmt --all --check`, locked workspace
+check, strict all-target/all-feature Clippy, and the full all-feature workspace
+suite pass, including 108 terminal transcripts. Strict Academy and W&W
+validation report zero warnings/errors; Academy doctor reports `ok`.
+
 ## Phase 5.3 Foresight before added-opponent movement saves — 2026-12-31
 
 Additional opponents now pause for Foresight before authored movement-triggered

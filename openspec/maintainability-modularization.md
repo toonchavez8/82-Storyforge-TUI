@@ -49,7 +49,10 @@ documentation.
   replay while preserving the existing `Rumor*` imports.
 - [x] Split the TUI combat simulator's CLI/reporting layer from its encounter
   policy and deterministic fixture runner.
-- [ ] Run formatting, locked checks, strict Clippy, workspace tests, and
+- [x] Extract the headless combat route fixtures from `storyforge-tui/src/main.rs`
+  into `headless.rs`, preserving CLI arguments and the shared test character
+  helper path.
+- [x] Run formatting, locked checks, strict Clippy, workspace tests, and
   relevant terminal and save-resume checks after each structural migration.
 
 ## Initial inventory
@@ -547,3 +550,19 @@ in named modules while preserving its CLI behavior and keeping all encounter
 resolution in the existing core handler.
 The support and one-slot simulation test, strict Clippy, and full workspace
 suite pass. No save data changed.
+
+## Headless route fixture module — 2026-12-31
+
+Moved the deterministic victory, escape, and defeat route fixture from
+`storyforge-tui/src/main.rs` into `headless.rs`. The module owns its route
+selection, authored-choice conversion, fixture character, engine setup, and
+checkpoint/resume path. `main.rs` retains the Clap command shape and dispatch.
+The fixture character remains re-exported at the crate root because simulation
+and existing TUI tests use the same valid character setup.
+
+The refactor preserves command-line arguments, route outcomes, RNG behavior,
+and save serialization. The three existing checkpoint/resume tests pass, and
+all three `headless --route` CLI paths return their expected campaign endings.
+Formatting, locked workspace check, strict all-target/all-feature Clippy, the
+all-feature workspace suite, strict Academy and W&W validation, and Academy
+doctor all pass. The suite includes all 108 terminal transcript tests.

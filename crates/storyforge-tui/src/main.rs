@@ -5,18 +5,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use color_eyre::{Result, eyre::eyre};
 use storyforge_content::{
-    ChoiceDefinition, LoadedCampaign, Severity, create_pack, load_campaign,
-    load_campaign_with_mods, load_ruleset, mod_id, read_local_mods, validate_campaign,
-    validate_character, validate_ruleset, write_local_mods,
+    Severity, create_pack, load_campaign, load_campaign_with_mods, load_ruleset, mod_id,
+    read_local_mods, validate_campaign, validate_character, validate_ruleset, write_local_mods,
 };
-use storyforge_core::{
-    Ability, AbilityScores, CastingStyle, CharacterAggregate, CombatAction, CombatOutcome,
-    ContentId, DuelSetup, GameCommand, GameEngine, GameEvent, PlayerCharacter,
-    SceneChoiceSelection, SpellSlotState, SpellcastingState,
-};
+use storyforge_core::{CharacterAggregate, ContentId};
 
 mod accessibility;
 mod action;
@@ -24,6 +19,7 @@ mod animation;
 mod app;
 mod diagnostics;
 mod dice_tray;
+mod headless;
 mod layout;
 mod simulate;
 mod terminal;
@@ -33,6 +29,7 @@ mod ui;
 
 use accessibility::{AccessibilitySettings, BorderMode, ColorMode, ContentPreference};
 use app::App;
+pub(crate) use headless::headless_character;
 
 #[derive(Debug, Parser)]
 #[command(name = "storyforge", version, about)]
@@ -102,8 +99,8 @@ enum Command {
     Headless {
         #[arg(long)]
         pack: PathBuf,
-        #[arg(long, value_enum, default_value_t = HeadlessRoute::Victory)]
-        route: HeadlessRoute,
+        #[arg(long, value_enum, default_value_t = headless::HeadlessRoute::Victory)]
+        route: headless::HeadlessRoute,
         #[arg(long, default_value_t = 42)]
         seed: u64,
     },
@@ -180,13 +177,6 @@ enum CharacterCommand {
         #[arg(long)]
         output: PathBuf,
     },
-}
-
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum HeadlessRoute {
-    Victory,
-    Escape,
-    Defeat,
 }
 
 #[derive(Debug, Subcommand)]
@@ -277,7 +267,7 @@ fn run_cli() -> Result<()> {
         Some(Command::ValidateRuleset { ruleset, strict }) => {
             validate_ruleset_pack(&ruleset, strict)
         }
-        Some(Command::Headless { pack, route, seed }) => run_headless(&pack, route, seed),
+        Some(Command::Headless { pack, route, seed }) => headless::run(&pack, route, seed),
         Some(Command::Simulate {
             command:
                 SimulateCommand::Combat {
@@ -534,155 +524,6 @@ fn play_campaign_menu(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Runs a small content-backed combat route without terminal I/O.
-fn run_headless(pack: &Path, route: HeadlessRoute, seed: u64) -> Result<()> {
-    let campaign = load_campaign(pack)?;
-    let diagnostics = validate_campaign(&campaign);
-    if diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.severity == Severity::Error)
-    {
-        return Err(eyre!("campaign validation failed"));
-    }
-    let route_scene = ContentId::new("academy.scene.route-found")?;
-    let choice = campaign_choice(&campaign, &route_scene, "practice-ring")?;
-    let mut setup = choice
-        .combat
-        .clone()
-        .ok_or_else(|| eyre!("headless fixture has no duel setup"))?;
-    let hp = match route {
-        HeadlessRoute::Victory => {
-            setup.enemy_hp = 1;
-            setup.enemy_ac = 1;
-            setup.enemy_attack_bonus = -20;
-            8
-        }
-        HeadlessRoute::Escape => {
-            setup.escape_dc = 1;
-            8
-        }
-        HeadlessRoute::Defeat => {
-            setup.enemy_hp = 100;
-            setup.enemy_ac = 20;
-            setup.enemy_attack_bonus = 20;
-            1
-        }
-    };
-    let inventory_rules = campaign.ruleset.inventory_rules()?;
-    let ruleset_catalog = campaign.ruleset.catalog.clone();
-    let loot_rules = campaign.loot_rules()?;
-    let mut engine = GameEngine::new_with_loot_rules(
-        app::initial_game_state(&campaign)?,
-        seed,
-        inventory_rules.clone(),
-        ruleset_catalog.clone(),
-        loot_rules.clone(),
-    );
-    engine.dispatch(GameCommand::InstallCharacter {
-        character: Box::new(headless_character(hp)),
-    });
-    let arrival_choice = campaign_choice(
-        &campaign,
-        &campaign.manifest.entry_scene,
-        "take-service-stair",
-    )?;
-    engine.dispatch(GameCommand::ChooseSceneChoice {
-        choice: Box::new(choice_selection(arrival_choice, None)),
-    });
-    if engine.state().active_scene != route_scene {
-        return Err(eyre!("headless fixture did not reach the duel approach"));
-    }
-    engine.dispatch(GameCommand::ChooseSceneChoice {
-        choice: Box::new(choice_selection(choice, Some(setup))),
-    });
-    let checkpoint = ron::ser::to_string(engine.state())?;
-    let resumed_state = ron::from_str(&checkpoint)?;
-    let mut engine = GameEngine::new_with_loot_rules(
-        resumed_state,
-        seed,
-        inventory_rules,
-        ruleset_catalog,
-        loot_rules,
-    );
-
-    let action = match route {
-        HeadlessRoute::Victory | HeadlessRoute::Defeat => CombatAction::CastCantrip,
-        HeadlessRoute::Escape => CombatAction::AttemptEscape,
-    };
-    let events = finish_headless_route_action(&mut engine, route, action);
-    let outcome = events.iter().find_map(|event| match event {
-        GameEvent::CombatEnded { outcome, .. } => Some(*outcome),
-        _ => None,
-    });
-    if outcome
-        != Some(match route {
-            HeadlessRoute::Victory => CombatOutcome::Victory,
-            HeadlessRoute::Escape => CombatOutcome::Escaped,
-            HeadlessRoute::Defeat => CombatOutcome::Defeat,
-        })
-    {
-        return Err(eyre!("headless route did not reach its expected outcome"));
-    }
-    println!(
-        "headless {:?}: {} ({} events, {} RNG steps)",
-        route,
-        engine.state().active_scene,
-        events.len(),
-        engine.state().rng_counter
-    );
-    Ok(())
-}
-
-fn finish_headless_route_action(
-    engine: &mut GameEngine,
-    route: HeadlessRoute,
-    action: CombatAction,
-) -> Vec<GameEvent> {
-    let first_events = engine.dispatch(GameCommand::CombatAction { action });
-    if matches!(route, HeadlessRoute::Victory)
-        && !first_events
-            .iter()
-            .any(|event| matches!(event, GameEvent::CombatEnded { .. }))
-        && engine
-            .state()
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.enemy_hp == 0)
-    {
-        engine.dispatch(GameCommand::CombatAction {
-            action: CombatAction::CastCantrip,
-        })
-    } else {
-        first_events
-    }
-}
-
-/// Finds one authored choice for the headless route fixture.
-fn campaign_choice<'a>(
-    campaign: &'a LoadedCampaign,
-    scene_id: &ContentId,
-    choice_id: &str,
-) -> Result<&'a ChoiceDefinition> {
-    campaign
-        .scene(scene_id)
-        .and_then(|scene| scene.choices.iter().find(|choice| choice.id == choice_id))
-        .ok_or_else(|| eyre!("headless fixture choice `{choice_id}` is missing"))
-}
-
-/// Converts content data into the core command boundary.
-fn choice_selection(choice: &ChoiceDefinition, combat: Option<DuelSetup>) -> SceneChoiceSelection {
-    SceneChoiceSelection {
-        choice_id: choice.id.clone(),
-        hidden: choice.hidden,
-        disabled: choice.disabled,
-        condition: choice.condition.clone(),
-        target: choice.target.clone(),
-        effects: choice.effects.clone(),
-        check: choice.check.clone(),
-        combat: combat.or_else(|| choice.combat.clone()),
-    }
-}
-
 fn append_doctor_save(report: &mut String, path: &Path) -> Result<bool> {
     use std::fmt::Write as _;
 
@@ -790,52 +631,6 @@ fn doctor_report(pack: Option<&Path>, save: Option<&Path>, output: Option<&Path>
     }
 }
 
-/// Builds a valid level-one caster for CLI-only route fixtures.
-fn headless_character(hp: i32) -> PlayerCharacter {
-    let mut slots = [SpellSlotState {
-        remaining: 0,
-        maximum: 0,
-    }; 9];
-    slots[0] = SpellSlotState {
-        remaining: 1,
-        maximum: 1,
-    };
-    PlayerCharacter {
-        name: "Headless Caster".to_owned(),
-        pronouns: "they/them".to_owned(),
-        level: 1,
-        experience: 0,
-        abilities: AbilityScores {
-            strength: 10,
-            dexterity: 10,
-            constitution: 10,
-            intelligence: 16,
-            wisdom: 10,
-            charisma: 10,
-        },
-        background: ContentId::new("headless.background").expect("static ID is valid"),
-        casting_style: CastingStyle::Intellect,
-        study_interest: ContentId::new("headless.study").expect("static ID is valid"),
-        affiliation: ContentId::new("headless.affiliation").expect("static ID is valid"),
-        equipment_package: ContentId::new("headless.equipment").expect("static ID is valid"),
-        wand: ContentId::new("headless.wand").expect("static ID is valid"),
-        companion: ContentId::new("headless.companion").expect("static ID is valid"),
-        traits: vec![
-            ContentId::new("headless.trait.one").expect("static ID is valid"),
-            ContentId::new("headless.trait.two").expect("static ID is valid"),
-        ],
-        skill_proficiencies: Vec::new(),
-        hp,
-        spellcasting: SpellcastingState {
-            casting_ability: Ability::Intelligence,
-            known_cantrips: Vec::new(),
-            known_spells: Vec::new(),
-            prepared_spells: Vec::new(),
-            slots,
-        },
-    }
-}
-
 fn validate_pack(pack: &Path, strict: bool, with_mods: bool) -> Result<()> {
     let campaign = if with_mods {
         load_campaign_with_mods(pack, &read_local_mods(pack)?)?
@@ -877,7 +672,7 @@ fn validate_pack(pack: &Path, strict: bool, with_mods: bool) -> Result<()> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{HeadlessRoute, run_headless};
+    use super::headless::{HeadlessRoute, run};
 
     fn demo_pack() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../campaigns/academy-demo")
@@ -885,19 +680,16 @@ mod tests {
 
     #[test]
     fn headless_victory_route_survives_checkpoint_resume() {
-        run_headless(&demo_pack(), HeadlessRoute::Victory, 42)
-            .expect("victory fixture should complete");
+        run(&demo_pack(), HeadlessRoute::Victory, 42).expect("victory fixture should complete");
     }
 
     #[test]
     fn headless_escape_route_survives_checkpoint_resume() {
-        run_headless(&demo_pack(), HeadlessRoute::Escape, 42)
-            .expect("escape fixture should complete");
+        run(&demo_pack(), HeadlessRoute::Escape, 42).expect("escape fixture should complete");
     }
 
     #[test]
     fn headless_defeat_route_survives_checkpoint_resume() {
-        run_headless(&demo_pack(), HeadlessRoute::Defeat, 42)
-            .expect("defeat fixture should complete");
+        run(&demo_pack(), HeadlessRoute::Defeat, 42).expect("defeat fixture should complete");
     }
 }

@@ -1,5 +1,17 @@
 # Phase 23 continuation handoff — 2026-12-18
 
+## Maintainability continuation — 2026-12-31
+
+The deterministic headless victory, escape, and defeat routes now live in
+`crates/storyforge-tui/src/headless.rs`; the CLI root keeps command parsing and
+dispatch. The shared fixture character remains available at its prior crate
+path for simulation and TUI tests. Existing checkpoint/resume tests and all
+three CLI routes pass. Formatting, locked workspace check, strict Clippy, the
+full all-feature workspace suite, strict Academy/W&W validation, and Academy
+doctor pass. No game rules, save schema, or content packs changed. The
+workspace-wide production-file audit remains active in
+`openspec/maintainability-modularization.md`.
+
 ## Continuation update — 2026-12-28
 
 The pause described in this historical handoff has been superseded: the user
