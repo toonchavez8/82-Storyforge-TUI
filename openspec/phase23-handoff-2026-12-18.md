@@ -2191,3 +2191,15 @@ quit/resume; Colloshoo has 9 rounds remaining. A successful Strength check
 removes Colloshoo, and the no-check variant removes it by action. A successful
 Dexterity save applies no condition and allows the opponent attack. Live
 interactive 80x24 keyboard review remains open.
+
+## Guide 13 Accelerated Recovery terminal playtest — 2026-12-31
+
+Added `scripts/prepare-accelerated-recovery-playtest.ps1`. Strict validation
+and doctor pass. In the transcript terminal, level 6 records the Healing
+School's Accelerated Recovery feature. A 3rd-level Incendio lowers the partner
+from 40 to 24 HP; 1st-level Episkey records `2d4 + 3` and heals to 30. A fresh
+run with a 2nd-level slot records `3d4 + 4` and heals to 32. A separate
+full-HP cast records the +3 modifier and leaves the target at 40/40. Quit and
+resume restores round 2, partner HP, and Episkey in the spellbook. The focused
+transcript diagnostic test passes. Live interactive 80x24 keyboard review
+remains open.

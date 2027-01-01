@@ -2935,7 +2935,16 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   validation, D&D 2014/2024 validation, and Academy doctor pass. Current doctor
   fingerprints are ruleset `851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19`
   and campaign `d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a`.
-  Manual TUI playtesting remains open.
+  Transcript terminal playtesting (2026-12-31) is verified with
+  `scripts/prepare-accelerated-recovery-playtest.ps1`. Strict validation and
+  doctor pass on the isolated fixture. The level-six Healing School choice
+  records Accelerated Recovery. At 120x30, a 3rd-level Incendio wounds the
+  partner from 40 to 24 HP; 1st-level Episkey records `2d4 + 3` and heals
+  24 to 30, while 2nd-level Episkey records `3d4 + 4` and heals 24 to 32. A
+  full-HP cast records the +3 modifier while keeping 40/40 HP. Quit and resume
+  restore round 2, the 30-HP partner, and Episkey in the spellbook. The focused
+  transcript diagnostic test passes. Live interactive 80x24 keyboard review
+  remains open.
 
 - [x] Implement Monster Hunting's passive tracking and recall advantages from
   W&W PDF page 25 in both W&W catalogs. Typed `TrackHuntedCreature` and

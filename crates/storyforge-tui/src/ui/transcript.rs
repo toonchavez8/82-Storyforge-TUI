@@ -541,7 +541,11 @@ pub(super) fn transcript_level_up(app: &App) -> crate::transcript::View {
         return View {
             key: "level:unavailable".into(),
             heading: "Level up".into(),
-            body: "No level-up draft.".into(),
+            body: app
+                .level_up_message
+                .as_deref()
+                .unwrap_or("No level-up draft.")
+                .to_owned(),
             actions: Vec::new(),
         };
     };
@@ -573,5 +577,20 @@ pub(super) fn transcript_level_up(app: &App) -> crate::transcript::View {
         heading: format!("Level up to {}", workflow.next_level),
         body: level_up_details_text(app),
         actions,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::App;
+
+    #[test]
+    fn transcript_shows_level_up_rejection_reason_without_a_draft() {
+        let mut app = App::default();
+        app.level_up_message = Some("The character needs more experience.".to_owned());
+
+        let view = super::transcript_level_up(&app);
+
+        assert_eq!(view.body, "The character needs more experience.");
     }
 }
