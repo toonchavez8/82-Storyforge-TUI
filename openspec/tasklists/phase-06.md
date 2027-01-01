@@ -3004,19 +3004,30 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   are typed and default empty when loading older content. The engine combines
   this Advantage with existing check mode, including cancellation by
   Disadvantage. Content validation rejects empty or duplicate effect tags and
-  restricts the passive to atomic features. No persistent save field changed;
-  schema 11 remains current. Academy `.102` to `.103` requires exact prior
+  restricts the passive to atomic features. No persistent save field changed
+  in this feature slice; schema 11 was current at the time. Academy `.102` to
+  `.103` requires exact prior
   fingerprints `99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9`
   / `5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2`;
   standalone W&W `.96` to `.97` accepts adjacent patch saves. The migration
   test preserves and resumes the character, and rejects mismatched fingerprints.
   All 677 workspace tests, formatting, locked check, strict Clippy, strict
   Academy, standalone W&W, D&D 2014 and 2024 validation, and Academy doctor
-  pass. Current doctor fingerprints are ruleset
+  pass. At that milestone, doctor fingerprints were ruleset
   `c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df` and
   campaign `dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda`.
-  Manual TUI playtesting remains open; continue Phase 6 / Guide 13 toward
-  Guide 23 / Phase 23 / version `1.23.1`. npm/npx remains out of scope.
+  Transcript playtesting (2026-12-31) uses
+  `scripts/prepare-phoenix-song-playtest.ps1`, which offers both tagged checks,
+  a tagged check with Disadvantage, and an untagged Persuasion comparison. In
+  the feature fixture Persuasion is +2, both tags roll with Advantage, and the
+  Disadvantage case resolves as Normal. The untagged check is Normal; the
+  no-feature baseline leaves Persuasion at -1 and shows no tag Advantage. After
+  quit/resume, the sheet shows Persuasion +2 and Phoenix Song. The focused core
+  test passes, strict validation reports zero warnings and errors, and `doctor`
+  reports `ok` for both fixtures. The fixture seeds the feature and its
+  proficiency directly; level-up selection and live interactive keyboard
+  review remain open. Continue Phase 6 / Guide 13 toward Guide 23 / Phase 23 /
+  version `1.23.1`. npm/npx remains out of scope.
 
 - [x] Implement Magizoology's Folio Bruti in both W&W catalogs. The typed
   `AddAbilityModifierToProficientSkillCheck` passive adds Intelligence to an

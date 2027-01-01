@@ -2231,3 +2231,21 @@ validation reports zero warnings and errors; `doctor` reports `ok`. This
 fixture seeds the feature directly, so the normal level-up selection path and
 live interactive keyboard review remain open. No new D&D source material was
 used.
+
+## Guide 13 Phoenix Song check playtest — 2026-12-31
+
+Added `scripts/fixtures/phoenix-song-checks.ron` and
+`scripts/prepare-phoenix-song-playtest.ps1`. The script prepares the same four
+typed Charisma (Persuasion) checks in an isolated Academy copy, with an option
+to omit Phoenix Song for a baseline. In the feature fixture, the feature and
+its Persuasion proficiency are seeded directly. The `EasePain` and
+`MaintainComposure` checks roll with Advantage and modifier +2; the tagged
+Disadvantage check resolves as Normal, while the untagged check remains Normal.
+The no-feature baseline leaves Persuasion at -1, rolls the two tagged checks
+normally, retains Disadvantage on the pressured check, and leaves the untagged
+check normal. Quit/resume restores the check events; the character sheet shows
+Persuasion +2 and Phoenix Song. The focused core test
+`phoenix_song_grants_persuasion_and_tagged_charisma_advantage` passes. Strict
+validation reports zero warnings and errors and `doctor` reports `ok` for both
+fixtures. Level-up selection and live interactive keyboard review remain open.
+No D&D source material was used.
