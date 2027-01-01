@@ -2249,3 +2249,22 @@ Persuasion +2 and Phoenix Song. The focused core test
 validation reports zero warnings and errors and `doctor` reports `ok` for both
 fixtures. Level-up selection and live interactive keyboard review remain open.
 No D&D source material was used.
+
+## Guide 13 Folio Bruti transcript playtest — 2026-12-31
+
+Added `scripts/fixtures/folio-bruti-checks.ron` and
+`scripts/prepare-folio-bruti-playtest.ps1`. The script prepares isolated Academy
+copies for Folio Bruti, a no-feature baseline, and an untrained Magical
+Creatures case. The checks compare Intelligence and Wisdom Magical Creatures
+rolls with a proficient Investigation control. With Folio Bruti, the modifiers
+were +7, +4, and +5. Without the feature they were +5, +2, and +5. Without
+Magical Creatures proficiency, the two Magical Creatures modifiers were +2 and
+-1. The deterministic d20 rolls were 18, 6, and 5 in each fixture.
+
+After quit/resume, the Character screen still listed Folio Bruti, Investigation
++5, and Magical Creatures +2 from its ordinary Wisdom proficiency. The focused
+core test `folio_bruti_adds_intelligence_only_to_proficient_magical_creatures_checks`
+passed. Strict validation reported zero warnings and errors, and `doctor`
+reported `ok` for all three fixtures. The feature and proficiencies are seeded
+directly in these disposable saves, so normal level-up selection and live
+interactive keyboard review remain open. No new D&D source material was used.

@@ -3034,17 +3034,29 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   ability check only when it names Magical Creatures and the character is
   proficient. The check retains its normal ability modifier and proficiency
   bonus. Content validation checks skill references and keeps the effect on
-  atomic features. No persistent save field changed; schema 11 remains current.
-  Academy `.103` to `.104` accepts only the exact previous ruleset/campaign
-  fingerprints `c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df`
+  atomic features. No persistent save field changed, so this feature required no
+  save migration. At the implementation milestone, schema 11 was current and
+  Academy `.103` to `.104` accepted only the exact previous ruleset/campaign
+  fingerprints
+  `c90a9ff5bb6f78435ee41cd0e87c20c56505cce80c37e2a387f29aeb31a225df`
   / `dbe7acab5fa03f90102a869b4686c04fc579d835b3e9f42ad3d7db3ef6e79dda`;
   standalone W&W `.97` to `.98` accepts adjacent patch saves. Focused core,
   content, and migration tests pass. All 680 workspace tests, formatting,
   locked check, strict Clippy, strict Academy and W&W validation, strict D&D
-  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
-  are ruleset `088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc`
+  2014/2024 validation, and Academy doctor passed at that milestone. The
+  implementation-milestone doctor fingerprints were ruleset
+  `088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc`
   and campaign `f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44`.
-  Manual TUI playtesting remains open.
+  On 2026-12-31, a deterministic transcript fixture checked proficient
+  Intelligence and Wisdom (Magical Creatures) rolls, a proficient Investigation
+  control, and an untrained Magical Creatures variant. With Folio Bruti the
+  modifiers were +7, +4, and +5; without it they were +5, +2, and +5; without
+  Magical Creatures proficiency they were +2 and -1. Quit/resume retained the
+  feature and the character sheet showed Folio Bruti. The focused core test
+  passed; strict validation reported zero warnings/errors and `doctor` reported
+  `ok` for all three fixtures. The feature and proficiencies are seeded directly
+  in disposable saves, so normal level-up selection and live interactive
+  keyboard review remain open.
 
 
 - [x] Implement Jinxes' Dark Traces from W&W PDF page 18 in both W&W packs.
