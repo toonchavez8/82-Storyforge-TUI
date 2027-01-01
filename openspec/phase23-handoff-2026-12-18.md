@@ -2147,3 +2147,14 @@ one-round dance marker expires, while the longer condition survives resume;
 later responses do not spend movement dancing again. Success transcript ends
 the condition on the action save. Interactive 80x24 keyboard review remains
 open.
+
+## Guide 13 Impedimenta terminal playtest — 2026-12-31
+
+Added `scripts/prepare-impedimenta-playtest.ps1` with configurable Wisdom-save
+outcomes. Strict Academy validation and doctor pass. Failure transcript play
+records the initial failed Wisdom save, the opponent response, and its failed
+end-of-turn save. Impedimenta remains active across resume and after another
+failed end-of-turn save. The target AC shown in the resumed attack is reduced
+from 12 to 10. A successful initial save spends the third-level slot without
+applying the condition. Successful end-of-turn removal and live interactive
+80x24 keyboard review remain open.

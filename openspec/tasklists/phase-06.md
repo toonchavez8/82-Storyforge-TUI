@@ -2821,7 +2821,14 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   2014/2024 validation, and Academy doctor pass. Doctor fingerprints are
   `a73119ba0802691eab3ad876894298adfd28850c6d6d74a5ec5ed809eb1d6c28` /
   `cfd10b95841ad34724c580fe521c8a1d07d21a3b54c0f0a0b78a0166f3c95193`.
-  Manual TUI cast, save-end behavior, and save-resume checks remain pending.
+  `scripts/prepare-impedimenta-playtest.ps1` prepares an isolated duel with a
+  configurable Wisdom modifier. Strict Academy validation and doctor pass.
+  Failure transcript play records the initial failed Wisdom save and a second
+  end-of-turn save after the opponent response; the condition remains active
+  across resume and after another failed end-of-turn save. The signed AC
+  modifier is visible as target AC 10 from 12. A successful initial save
+  spends the third-level slot without applying the condition. Successful
+  end-of-turn removal and live interactive 80x24 keyboard play remain pending.
 
 - [x] Implement Infirma Cerebra from W&W PDF page 78 in both W&W catalogs.
   The curse cantrip uses a ranged spell attack, 1d6 psychic damage with
