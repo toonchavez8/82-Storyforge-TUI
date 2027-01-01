@@ -2203,3 +2203,17 @@ full-HP cast records the +3 modifier and leaves the target at 40/40. Quit and
 resume restores round 2, partner HP, and Episkey in the spellbook. The focused
 transcript diagnostic test passes. Live interactive 80x24 keyboard review
 remains open.
+
+## Guide 13 Monster Hunting transcript recheck — 2026-12-31
+
+Ran `scripts/prepare-monster-hunting-playtest.ps1` into a fresh isolated
+Academy copy. Studying and marking the mooncalf emitted the ten-minute clock
+event. Following it recorded a Wisdom check with Advantage: 18 kept over 6,
+modifier -1, total 17 against DC 12, with the authored northeast 20-foot
+observation. After quitting and resuming the same copy, recall recorded
+Intelligence with Advantage: 19 kept over 5, modifier +2, total 21 against DC
+12. Hunted and tracking state remained in the save. Strict validation reports
+zero warnings and errors; `doctor` reports `ok`. This rerun used transcript
+input; the earlier interactive 80x24 route and Memories resume are documented
+in the Phase 5.3 tasklist and review ledger. No new D&D rules material was
+used.

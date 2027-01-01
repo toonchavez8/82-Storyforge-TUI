@@ -2951,18 +2951,25 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   `RecallHuntedCreature` scene-check tags grant Advantage to Wisdom tracking
   checks and Intelligence recall checks for a Hunted creature. Core applies
   the corresponding feature effect only to the matching ability and tag.
-  Track study, automatic identification, persistent Hunted state, and direction
-  and distance sensing remain open until world-creature facts are modeled. No
-  persistent save field changed; schema 11 remains current. Academy `.104` to
+  Follow-up Phase 5.3 work added authored track study, automatic identification,
+  persistent Hunted state, direction and distance sensing, and Keen Mind
+  Memories recall. The isolated 80×24 route and save/resume are recorded in
+  `phase-05.3.md` and the review ledger. A 2026-12-31 transcript rerun confirmed
+  Advantage on the Wisdom tracking and Intelligence recall checks, the
+  northeast 20-foot observation, and the ten-minute study event. No persistent
+  save field changed in the original feature slice; schema 11 was current at
+  that time. Academy `.104` to
   `.105` accepts exact prior ruleset/campaign fingerprints
   `088e23a36e72984c6c505fa343327281da8fa084354def13bcb4a789fc2972cc` /
   `f838b973e2d981b516bdce27aefe60e7700d548d6868db6a026f1f56980f4d44`;
   standalone W&W `.98` to `.99` accepts adjacent patch saves. All 683 workspace
   tests, formatting, locked check, strict Clippy, strict Academy/W&W, D&D
-  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
-  are ruleset `9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a`
+  2014/2024 validation, and Academy doctor pass. At that milestone, doctor
+  fingerprints were ruleset
+  `9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a`
   and campaign `352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44`.
-  Manual TUI check remains pending.
+  Strict validation of the isolated Academy fixture reports zero warnings or
+  errors, and `doctor` reports `ok`. No new D&D source material was used.
 
 - [x] Implement Charms' level-6 Target Practice from W&W PDF page 17 in both
   W&W catalogs. The typed `BonusHalfDexterityToSpellAttack` effect adds half
