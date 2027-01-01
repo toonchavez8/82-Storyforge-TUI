@@ -2880,7 +2880,13 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   campaign
   `d44dc6eab7d51bddf6281c34d6409be183fb0e83f37d57de7fe584253bfe6d9a`.
   Focused content, core replay, TUI log, and both save-migration tests pass.
-  Manual casting and opponent-response checks remain pending.
+  `scripts/prepare-obscuro-playtest.ps1` prepares an isolated duel with
+  configurable Dexterity saves. Strict Academy validation and doctor pass.
+  Failure transcript play logs Obscuro Blindfold, then spends the opponent's
+  response removing it without an attack. A successful save applies no
+  condition and the opponent attack resolves. The same action batch removes a
+  failed-save blindfold before another attack can exercise its modifiers.
+  Live interactive 80x24 keyboard review remains pending.
 
 - [x] Implement Colloshoo from W&W PDF page 68 in both W&W catalogs. A visible
   creature wearing shoes within 90 feet makes a Dexterity save; failure applies

@@ -2168,3 +2168,14 @@ d6 and applies the short penalty condition; after resume, the Incarcerous
 Strength save records a separate d4 penalty and consumes it. A second save has
 no penalty. The AC-30 fixture misses and applies no condition. Level 11/17
 scaling and live interactive 80x24 keyboard review remain open.
+
+## Guide 13 Obscuro transcript playtest — 2026-12-31
+
+Added `scripts/prepare-obscuro-playtest.ps1`, which prepares a visible duel
+target and configurable Dexterity-save outcome. Strict Academy validation and
+doctor pass. The failure transcript applies Obscuro Blindfold, then records
+the opponent spending its response to remove the condition without attacking.
+The success transcript applies no condition and the opponent attack resolves.
+Because this action batch removes the failed-save condition before another
+attack, it cannot expose a separate attack roll with the blindfold modifiers.
+Live interactive 80x24 keyboard review remains open.
