@@ -2849,7 +2849,13 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   `6092361b331fa0857bffb36b44f411b6c5a20198643eefdea364efd5e807650d` and
   campaign
   `c694e2321ed573c888801741f415993fbe624fa467b417d54d5f86081994df4f`.
-  Manual TUI casting and save/resume checks remain pending.
+  `scripts/prepare-infirma-cerebra-playtest.ps1` prepares hit and miss cases
+  while retaining Incarcerous as a follow-up saving-throw spell. Strict
+  Academy validation and doctor pass. The level-five hit transcript deals two
+  d6s and applies Infirma Cerebra; after resume, the Incarcerous Strength save
+  records a separate d4 penalty and consumes the condition. The next save has
+  no penalty. The AC-30 fixture misses without applying the condition. Level
+  11/17 scaling and live interactive 80x24 keyboard play remain pending.
 
 - [x] Implement Obscuro from W&W PDF page 82 in both W&W catalogs. A visible
   creature within 60 feet makes a Dexterity save; failure blinds it until

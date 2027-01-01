@@ -2158,3 +2158,13 @@ failed end-of-turn save. The target AC shown in the resumed attack is reduced
 from 12 to 10. A successful initial save spends the third-level slot without
 applying the condition. Successful end-of-turn removal and live interactive
 80x24 keyboard review remain open.
+
+## Guide 13 Infirma Cerebra playtest — 2026-12-31
+
+Added `scripts/prepare-infirma-cerebra-playtest.ps1`, which prepares an
+Infirma Cerebra attack plus Incarcerous as the first-save follow-up. Strict
+Academy validation and doctor pass. The level-five hit transcript deals two
+d6 and applies the short penalty condition; after resume, the Incarcerous
+Strength save records a separate d4 penalty and consumes it. A second save has
+no penalty. The AC-30 fixture misses and applies no condition. Level 11/17
+scaling and live interactive 80x24 keyboard review remain open.
