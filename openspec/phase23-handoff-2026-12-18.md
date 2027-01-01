@@ -2179,3 +2179,15 @@ The success transcript applies no condition and the opponent attack resolves.
 Because this action batch removes the failed-save condition before another
 attack, it cannot expose a separate attack roll with the blindfold modifiers.
 Live interactive 80x24 keyboard review remains open.
+
+## Guide 13 Colloshoo transcript playtest — 2026-12-31
+
+Added `scripts/prepare-colloshoo-playtest.ps1` to prepare a shoe-wearing duel
+target and configurable Dexterity and Strength-check outcomes. Strict Academy
+validation and doctor pass for four isolated variants. A failed Dexterity save
+totals -2 against DC 10, applies Colloshoo and Prone, and the failed Strength
+escape check spends the response without an attack. Both conditions survive
+quit/resume; Colloshoo has 9 rounds remaining. A successful Strength check
+removes Colloshoo, and the no-check variant removes it by action. A successful
+Dexterity save applies no condition and allows the opponent attack. Live
+interactive 80x24 keyboard review remains open.

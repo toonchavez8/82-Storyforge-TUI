@@ -2909,7 +2909,17 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   `f14777b7c7d57784eeaa822066965c7e8d7b1d06a99fe1690021fa331f0e0040`.
   All 665 workspace tests, formatting, locked check, strict Clippy, strict
   Academy and standalone W&W validation, D&D 2014/2024 validation, and Academy
-  doctor pass. Manual TUI playtesting remains open.
+  doctor pass. `scripts/prepare-colloshoo-playtest.ps1` now creates shoe-wearing
+  duel targets and configurable Dexterity and Strength-check outcomes. Strict
+  validation and doctor pass for the failed-save, successful-save, successful
+  escape-check, and action-removal fixtures. Transcript play records a Dexterity
+  total of -2 against DC 10; failure by 12 applies Colloshoo and Prone. The
+  configured failed Strength check spends the opponent's response without an
+  attack; both conditions survive quit/resume, with restraint at 9 rounds. A
+  successful Strength check removes Colloshoo, while the no-check route removes
+  it by action. A successful Dexterity save applies no condition and the
+  opponent attack resolves. Live interactive 80x24 keyboard review remains
+  pending.
 
 - [x] Implement Healing School's Accelerated Recovery feature from W&W PDF
   page 22 in both W&W catalogs. The typed `BonusSpellHealing` feature effect
