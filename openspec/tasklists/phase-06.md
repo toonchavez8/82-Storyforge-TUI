@@ -3065,17 +3065,27 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   Core requires both a listed skill and a matching situation tag. Content
   validation checks skill references, rejects empty or duplicate skills/tags,
   and restricts the passive to atomic features. The tags rely on authored
-  content to identify the situation. No persistent field changed; save schema
-  11 remains current. Academy `.105` to `.106` accepts exact previous
+  content to identify the situation. No persistent save field changed. At the
+  implementation milestone, schema 11 was current and Academy `.105` to `.106`
+  accepted exact previous
   ruleset/campaign fingerprints
   `9d33849686af1e4cb42b86299c83e57e0a50ddf405211ce7d5078a29b066d11a` /
   `352871df58ff16cfdc02f8d1d6454e4f8f5feb21d35d0c1951e77b0cbb05ed44`;
   standalone W&W `.99` to `.100` accepts adjacent patch saves. All 686 workspace
   tests, formatting, locked check, strict Clippy, strict Academy/W&W, D&D
-  2014/2024 validation, and Academy doctor pass. Current fingerprints are
+  2014/2024 validation, and Academy doctor passed at that milestone. Its
+  fingerprints were
   `8d054c5d6eca0a71a5c7def15a8c7c9a80dd0f352801a411c2dcacd86765b6c9` /
   `da7ac2821bf1ebb02cc33217a9e62dc05a7009f75377ef53c0f8ead1d9401896`.
-  Manual TUI playtesting remains pending.
+  On 2026-12-31, a transcript fixture tested Investigation, Insight, and
+  Perception checks tagged for Dark magic or a Dark wizard, plus wrong-skill
+  and wrong-tag controls. The three matching checks used Advantage; both
+  controls stayed Normal. Without Dark Traces, all five checks stayed Normal.
+  Quit/resume retained the feature and showed it on the Character screen. The
+  focused core test passed; strict validation reported zero warnings/errors and
+  `doctor` reported `ok` for both fixtures. The feature is seeded directly in
+  disposable saves, so normal level-up selection and live interactive keyboard
+  review remain open.
 
 - [x] Add Magizoology's level-10 Survivalist choices from W&W PDF page 25 to both packs. The level-up flow conditionally requires a Herbology-or-Survival proficiency pick and then Expertise in a skill the character is proficient in. Group travel, resting watch, and Hit Dice benefits remain open because party and rest-group state are not modeled. Academy .106 to .107 checks exact prior fingerprints; standalone W&W .100 to .101 accepts adjacent patch saves. Save schema 11 is unchanged.
 

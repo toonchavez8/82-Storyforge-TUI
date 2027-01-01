@@ -2268,3 +2268,19 @@ passed. Strict validation reported zero warnings and errors, and `doctor`
 reported `ok` for all three fixtures. The feature and proficiencies are seeded
 directly in these disposable saves, so normal level-up selection and live
 interactive keyboard review remain open. No new D&D source material was used.
+
+## Guide 13 Dark Traces transcript playtest — 2026-12-31
+
+Added `scripts/fixtures/dark-traces-checks.ron` and
+`scripts/prepare-dark-traces-playtest.ps1`. The isolated Academy feature fixture
+checks Investigation, Insight, and Perception against the `DetectDarkMagic` or
+`DetectDarkWizard` tags, then checks Persuasion with a detection tag and
+Investigation with an unrelated tag. The three matching checks rolled with
+Advantage; both controls stayed Normal. In the no-feature baseline all five
+checks stayed Normal. The Character screen after quit/resume still listed Dark
+Traces. The focused core test
+`dark_traces_grants_advantage_for_tagged_detection_checks_by_skill` passed.
+Strict validation reported zero warnings and errors, and `doctor` reported
+`ok` for both fixtures. The feature is seeded directly in the disposable save,
+so normal level-up selection and live interactive keyboard review remain open.
+No new D&D source material was used.
