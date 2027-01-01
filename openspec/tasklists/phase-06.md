@@ -2796,7 +2796,14 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   Doctor fingerprints are ruleset
   `6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94` and
   campaign `7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd`.
-  Manual TUI movement, action-save, and save/resume playtesting remains pending.
+  `scripts/prepare-tarantallegra-playtest.ps1` prepares a movement-configured
+  Academy duel with deterministic hit and Wisdom-save outcomes. Strict pack
+  validation and doctor pass. Transcript play logs 30 feet spent at unchanged
+  separation, then one failed Wisdom save that spends the opponent's action
+  without an attack. The one-round dance marker expires; after resume the
+  longer condition remains, and later responses do not spend movement again.
+  A guaranteed successful Wisdom save also ends the condition. Live
+  interactive 80x24 keyboard play remains pending.
 
 - [x] Implement Impedimenta from W&W PDF page 77 in both W&W catalogs. A
   failed Wisdom save applies the condition for up to 1 minute: half speed,

@@ -2135,3 +2135,15 @@ condition lasts into the saved round, the opponent attacks with Disadvantage,
 and a resumed Diffindo cast makes its Dexterity save with Disadvantage before
 removing the condition. On success, the slot is spent and the condition is not
 applied. Interactive 80x24 keyboard review remains open.
+
+## Guide 13 Tarantallegra movement playtest — 2026-12-31
+
+Added `scripts/prepare-tarantallegra-playtest.ps1`, which reuses the isolated
+Academy duel setup and configures the practice-ring opponent for a deterministic
+spell hit and selectable Wisdom-save outcome. Strict validation and doctor
+pass. Failure transcript spends 30 feet of movement at unchanged separation,
+then makes one Wisdom save using the target's action without an attack. The
+one-round dance marker expires, while the longer condition survives resume;
+later responses do not spend movement dancing again. Success transcript ends
+the condition on the action save. Interactive 80x24 keyboard review remains
+open.
