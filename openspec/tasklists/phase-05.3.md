@@ -260,8 +260,10 @@ for these choices, and brewing still requires an authored formula and supplies.
 - [x] Implement Magizoology's level-10 Survivalist skill choices from W&W PDF
   page 25 in both ruleset packs. Choosing Survivalist grants Herbology or
   Survival proficiency, then requires Expertise in a proficient choice; other
-  level-10 features do not require these dependent picks. The remaining group
-  travel, watch, and Hit Dice benefits still need party/rest-group support.
+  level-10 features do not require these dependent picks. The original
+  implementation milestone left group travel, watch, and Hit Die benefits open;
+  the dated Survivalist sections below record those later Phase 5.3 completions.
+  Shared group short-rest processing remains unsupported.
 - [x] Add typed item definitions and `GrantItem` effects, model all three
   Student's Packs and background gear in the Academy catalog, and show item
   names with grouped quantities in the generic Equipment sheet panel. Advance

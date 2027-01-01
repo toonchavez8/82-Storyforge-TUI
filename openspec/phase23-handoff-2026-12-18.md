@@ -2284,3 +2284,15 @@ Strict validation reported zero warnings and errors, and `doctor` reported
 `ok` for both fixtures. The feature is seeded directly in the disposable save,
 so normal level-up selection and live interactive keyboard review remain open.
 No new D&D source material was used.
+
+## Guide 13 Survivalist record reconciliation — 2026-12-31
+
+The Phase 6 Survivalist summary and the initial Phase 5.3 item still described
+terrain travel, watch protection, and Hit Die rerolls as unsupported. Later
+Phase 5.3 entries and the continuation guide already record those features and
+their terminal playchecks. The remaining system gap is shared group short-rest
+processing. The level-10 Herbology-or-Survival and Expertise sequence has a
+focused TUI test for its conditional requirements and candidate filtering, but
+there is no documented terminal transcript through the normal level-up flow.
+The tasklists now distinguish that playcheck from the completed Survivalist
+travel, watch, and Hit Die work. No gameplay code changed in this reconciliation.
