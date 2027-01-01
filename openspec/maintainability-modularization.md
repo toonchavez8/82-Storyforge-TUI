@@ -153,6 +153,7 @@ where ownership is clear.
 | Core `campaign_progress.rs` | Arc, pressure, decision and saved progress models; validation and runtime transitions now live in `campaign_progress/rules.rs` |
 | Core `simulation.rs` | Stable facade; schedule, calendar, restock, living-world, boundary, and rumor model/planning/replay responsibilities live in named children |
 | TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
+| TUI `ui/creation.rs` | Creation presentation facade; catalog details, stage summaries, selectable rows, and ability editors live in `creation/{details,story,actions}.rs` |
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
@@ -947,3 +948,17 @@ tests pass (2,084 passed, 11 ignored), including all 108 terminal transcripts.
 Strict Academy and Wands & Wizards validation report zero diagnostics; Academy
 doctor reports `ok`. No interaction path changed, so the transcript suite
 continues to exercise combat action and reaction routes.
+
+## Creation rendering modules — 2026-12-31
+
+Moved structured option details to `ui/creation/details.rs`, stage guidance
+and character review to `story.rs`, and selectable rows and ability editors to
+`actions.rs`. `creation.rs` keeps the names used by the parent UI through a
+small facade. Method bodies are preserved, and parent-UI visibility remains
+bounded by the facade. Rendering does not move selection validation or draft
+mutation from App and core.
+
+Formatting, the locked workspace check, strict Clippy, and all-feature workspace
+tests pass (2,084 passed, 11 ignored), including all 108 terminal transcripts.
+Strict Academy and Wands & Wizards validation report zero diagnostics; Academy
+doctor reports `ok`.

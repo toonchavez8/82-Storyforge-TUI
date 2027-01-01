@@ -2090,3 +2090,15 @@ Formatting, locked workspace check, strict Clippy, all-feature tests (2,084
 passed, 11 ignored), Academy and W&W strict validation, and Academy doctor
 pass. All 108 terminal transcripts pass. Guide 23 and the production-file
 audit remain open.
+
+## Guide 23 creation rendering modules — 2026-12-31
+
+Split character-creation presentation into structured option details, the
+stage summary, and selectable/action rows with ability editors. The facade
+preserves parent-UI entry points. Rendering method bodies are preserved;
+selection validation and draft changes remain in their owners.
+
+Formatting, locked workspace check, strict Clippy, all-feature tests (2,084
+passed, 11 ignored), strict Academy and W&W validation, and Academy doctor
+pass. All 108 terminal transcripts pass. Guide 23 and the production-file
+audit remain open.

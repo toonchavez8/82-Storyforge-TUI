@@ -5425,3 +5425,17 @@ command ordering, key binding, event shape, or save representation changed.
 all-target/all-feature Clippy, and all-feature workspace tests pass (2,084
 passed, 11 ignored), including all 108 terminal transcripts. Strict Academy
 and W&W validation report zero diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 creation rendering modules — 2026-12-31
+
+Moved structured option detail rendering to `ui/creation/details.rs`, the
+stage and final character summary to `story.rs`, and option rows plus ability
+editors to `actions.rs`. `creation.rs` re-exports the parent-UI entry points.
+Method bodies are preserved, and the facade maintains the existing parent-UI
+visibility boundary. Draft eligibility, selection validation, and mutations
+remain in App/core.
+
+Formatting, locked check, strict all-target/all-feature Clippy, and the
+all-feature workspace suite pass (2,084 passed, 11 ignored), including all 108
+terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`.
