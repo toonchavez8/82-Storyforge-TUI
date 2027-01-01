@@ -2770,7 +2770,14 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   `6d675514596cf9574cf6b3537fa26e177507f790ceb5343d1a5e3dd39e90ed94` and
   campaign `7eece12703558520a852e6d29501a93e57e9114c9c36829129aed243c7ce67cd`.
   The TUI integration test covers the failed save, restrained response, and
-  save/resume; manual TUI playtesting remains pending.
+  save/resume. `scripts/prepare-incarcerous-playtest.ps1` now prepares an
+  isolated Academy save with a configurable Strength modifier. Strict pack
+  validation and doctor pass. Transcript play confirms both Strength-save
+  outcomes; a failed save applies the condition, an enemy attack uses
+  Disadvantage, and a resumed save retains the condition. Diffindo then rolls
+  its Dexterity save with Disadvantage and removes the condition. A guaranteed
+  successful save spends the slot without applying the condition. Live
+  interactive 80x24 keyboard play remains pending.
 
 - [x] Implement Tarantallegra's source-described movement cost in the supported
   one-opponent duel. The typed `dancing_in_place` condition tag makes the

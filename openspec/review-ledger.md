@@ -5460,3 +5460,5 @@ Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
 Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including all
 108 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
+
+| 2026-12-31 | Phase 6 Incarcerous terminal/save-resume / Guide 13 | Transcript verified; interactive keyboard review open | Added `scripts/prepare-incarcerous-playtest.ps1` with a configurable Strength modifier. Strict validation and doctor pass. Failure transcript applies the 24-hour condition, demonstrates the opponent attack at Disadvantage, resumes with the condition present, then clears it with Diffindo after a Disadvantage Dexterity save. Success transcript spends the level-two slot without applying the condition. The interactive 80x24 keyboard route remains to be played. | Continue Phase 6 / Guide 13 toward Phase 23 / Guide 23; npm/npx remains out of scope. |

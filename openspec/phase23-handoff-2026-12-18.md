@@ -2121,3 +2121,17 @@ preserved. No command or gameplay state moved into rendering.
 Formatting, locked check, strict Clippy, all-feature tests (2,084 passed, 11
 ignored), strict Academy and W&W validation, Academy doctor, and all 108
 terminal transcripts pass. The Guide 23 production-file audit remains open.
+
+## Guide 13 Incarcerous terminal fixture — 2026-12-31
+
+Added `scripts/prepare-incarcerous-playtest.ps1`. It copies the Academy pack,
+updates save fingerprints from the current campaign, adds Incarcerous to the
+isolated character, and configures the practice-ring opponent's Strength save.
+The default modifier guarantees failure; `-StrengthSaveModifier 20` guarantees
+success. The prepared copies pass strict validation and doctor.
+
+Transcript play verified the failed and successful saves. On failure, the
+condition lasts into the saved round, the opponent attacks with Disadvantage,
+and a resumed Diffindo cast makes its Dexterity save with Disadvantage before
+removing the condition. On success, the slot is spent and the condition is not
+applied. Interactive 80x24 keyboard review remains open.
