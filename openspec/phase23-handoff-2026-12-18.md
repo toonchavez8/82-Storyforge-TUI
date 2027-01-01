@@ -2110,3 +2110,14 @@ labels and lists, reaction prompts, recent updates, and status text already
 have focused modules ranging from 144 to 454 lines. No further rendering split
 was justified. The production-file audit remains open for the other workspace
 modules.
+
+## Guide 23 story rendering modules — 2026-12-31
+
+Split narrative panel, scene art, and detail-grid rendering from action lists
+and contextual hints. The story facade preserves entry points used elsewhere
+in `ui`. Both children remain read-only, and the original method bodies are
+preserved. No command or gameplay state moved into rendering.
+
+Formatting, locked check, strict Clippy, all-feature tests (2,084 passed, 11
+ignored), strict Academy and W&W validation, Academy doctor, and all 108
+terminal transcripts pass. The Guide 23 production-file audit remains open.

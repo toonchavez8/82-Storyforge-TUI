@@ -5447,3 +5447,16 @@ panels, action rendering, pending reactions, combat updates, and status text to
 focused files. Those children range from 144 to 454 lines and each owns one
 clear rendering responsibility; no further split is justified by the current
 boundaries.
+
+## Guide 23 story rendering modules — 2026-12-31
+
+Moved narrative panel text, scene art, and the detail grid into
+`ui/story/panel.rs`; action-panel routing, map/story choices, and contextual
+shortcuts now live in `ui/story/actions.rs`. The facade preserves parent-UI
+entry points. Method bodies remain intact, and both children only render the
+state supplied by App.
+
+Formatting, `cargo check --workspace --locked`, strict all-target/all-feature
+Clippy, and all-feature tests pass (2,084 passed, 11 ignored), including all
+108 terminal transcripts. Strict Academy and W&W validation report zero
+diagnostics; Academy doctor reports `ok`.

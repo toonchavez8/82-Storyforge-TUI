@@ -154,6 +154,7 @@ where ownership is clear.
 | Core `simulation.rs` | Stable facade; schedule, calendar, restock, living-world, boundary, and rumor model/planning/replay responsibilities live in named children |
 | TUI `ui/character.rs` | Character sheet layout, dynamic fields and display formatting |
 | TUI `ui/creation.rs` | Creation presentation facade; catalog details, stage summaries, selectable rows, and ability editors live in `creation/{details,story,actions}.rs` |
+| TUI `ui/story.rs` | Story facade; narrative panel and detail-grid rendering live in `story/panel.rs`, while action lists and contextual shortcuts live in `story/actions.rs` |
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
 | TUI `ui/combat.rs` | Combat-rendering facade; battle panels, actions, pending reactions, combat updates, and status render in `ui/combat/{battle,actions,reactions,updates,status}.rs` |
@@ -971,3 +972,17 @@ and lists, `reactions.rs` owns pending prompts, `updates.rs` owns recent
 combat summaries and health presentation, and `status.rs` owns condition,
 exhaustion, and separation text. The children range from 144 to 454 lines and
 each has one clear rendering responsibility, so no additional split is needed.
+
+## Story panel and actions modules — 2026-12-31
+
+Moved narrative text, scene art, and the standard-mode detail grid into
+`ui/story/panel.rs`. The actions pane, map and story action lists, and
+contextual shortcut hints now live in `ui/story/actions.rs`. The parent facade
+keeps the functions used by the rest of `ui`; both children remain read-only
+renderers. Method bodies are preserved, with the existing parent-UI visibility
+boundary retained.
+
+Formatting, locked workspace check, strict Clippy, all-feature tests (2,084
+passed, 11 ignored), and all 108 terminal transcripts pass. Strict Academy and
+Wands & Wizards validation report zero diagnostics; Academy doctor reports
+`ok`.
