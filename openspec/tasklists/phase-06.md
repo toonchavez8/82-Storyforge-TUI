@@ -2976,17 +2976,27 @@ Phase 6 / Guide 13 remains active toward Guide 23 / Phase 23 / version
   the caster's Dexterity modifier, rounded up, to spell attack rolls. Core
   recomputes the bonus during replay; spell save DCs and weapon attacks remain
   on their existing formulas. Content validation restricts the passive to
-  atomic features. No persistent field changed; save schema 11 remains
-  current. Academy `.101` to `.102` requires exact predecessor fingerprints
+  atomic features. No persistent field changed in this feature slice; schema
+  11 was current at the time. Academy `.101` to `.102` requires exact
+  predecessor fingerprints
   `851362778b8c241aa12b1e00d893569cbce9e2e875ca69f3743109b2c9281e19` /
   `d32edbc76df1b937d62d52b2312fa53934ea361630994bb40d7158dea0f26a0a`;
   standalone W&W `.95` to `.96` accepts adjacent patch saves. The Academy
   migration/resume test preserves character state. All 674 workspace tests,
   formatting, locked check, strict Clippy, strict Academy and W&W, D&D
-  2014/2024 validation, and Academy doctor pass. Current doctor fingerprints
-  are ruleset `99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9`
+  2014/2024 validation, and Academy doctor pass. At that milestone, doctor
+  fingerprints were ruleset
+  `99c7c3aa0e2770fc92b11268ff99dab37841458ddce738d0045c8999d5d7c7b9`
   and campaign `5ad6dc950d2427bd2e3c584341f5c9e00e031800674f5c3131fe8d189489e5b2`.
-  Manual TUI playtesting remains open.
+  Transcript playtesting (2026-12-31) uses
+  `scripts/prepare-target-practice-playtest.ps1`. With the feature absent, the
+  level-five Devicto attack modifier is +2. In the isolated feature fixture,
+  Dexterity 16 grants +2 and raises the modifier to +4; the recorded attack is
+  22 vs AC 12. After quit/resume, the character sheet still shows Target
+  Practice and Dexterity +3. Strict validation reports zero warnings and
+  errors; `doctor` reports `ok`. The fixture seeds the feature directly, so
+  level-up selection is not covered. Live interactive keyboard review remains
+  open.
 
 - [x] Implement Healing School's level-10 Phoenix Song from W&W PDF page 22
   in both W&W catalogs. It grants Persuasion proficiency and Advantage on

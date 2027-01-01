@@ -2217,3 +2217,17 @@ zero warnings and errors; `doctor` reports `ok`. This rerun used transcript
 input; the earlier interactive 80x24 route and Memories resume are documented
 in the Phase 5.3 tasklist and review ledger. No new D&D rules material was
 used.
+
+## Guide 13 Target Practice transcript playtest — 2026-12-31
+
+Added `scripts/prepare-target-practice-playtest.ps1` to grant the feature in
+an isolated Academy save and use the known Devicto spell in the practice-ring
+duel. The baseline fixture without Target Practice records a +2 spell attack
+modifier. With Target Practice and Dexterity 16 (+3), the attack modifier is
++4, including the feature's +2 rounded-up bonus; the recorded d20 roll of 18
+totals 22 against AC 12. Quit/resume preserves the attack event and the
+character sheet shows Target Practice and Dexterity +3. Strict Academy
+validation reports zero warnings and errors; `doctor` reports `ok`. This
+fixture seeds the feature directly, so the normal level-up selection path and
+live interactive keyboard review remain open. No new D&D source material was
+used.
