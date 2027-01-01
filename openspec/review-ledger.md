@@ -5439,3 +5439,11 @@ Formatting, locked check, strict all-target/all-feature Clippy, and the
 all-feature workspace suite pass (2,084 passed, 11 ignored), including all 108
 terminal transcripts. Strict Academy and W&W validation report zero
 diagnostics; Academy doctor reports `ok`.
+
+## Guide 23 combat renderer audit — 2026-12-31
+
+Reviewed `ui/combat.rs` and its child modules. The facade delegates battle
+panels, action rendering, pending reactions, combat updates, and status text to
+focused files. Those children range from 144 to 454 lines and each owns one
+clear rendering responsibility; no further split is justified by the current
+boundaries.

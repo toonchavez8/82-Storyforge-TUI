@@ -156,7 +156,7 @@ where ownership is clear.
 | TUI `ui/creation.rs` | Creation presentation facade; catalog details, stage summaries, selectable rows, and ability editors live in `creation/{details,story,actions}.rs` |
 | Core `combat/` modules | Continue reviewing action, AI, battlefield, objective, and reaction boundaries |
 | Core `inventory.rs` | Item instances, equipment, capacity and validation |
-| TUI `ui/combat.rs` | Combat display, actions and reaction prompts |
+| TUI `ui/combat.rs` | Combat-rendering facade; battle panels, actions, pending reactions, combat updates, and status render in `ui/combat/{battle,actions,reactions,updates,status}.rs` |
 | TUI `ui/layout.rs` | Main frame selection and compact/standard body layout; chrome, dice-tray, and shared pane rendering live in `ui/layout/{chrome,dice_tray,panes}.rs` |
 | TUI `ui/world.rs` | Focused-screen dispatch and shared world text helpers; screen renderers live in `ui/world/{campaign,companions,investigations,regions,relationships,school}.rs` |
 | TUI `app.rs` | Shared application state and workflow coordination; save-file operations live in `app/save_io.rs`, save envelope models in `app/save_types.rs`, rest selection flows in `app/rest/{short,long}.rs`, and navigation and transient workflow types in their owning app modules |
@@ -962,3 +962,12 @@ Formatting, the locked workspace check, strict Clippy, and all-feature workspace
 tests pass (2,084 passed, 11 ignored), including all 108 terminal transcripts.
 Strict Academy and Wands & Wizards validation report zero diagnostics; Academy
 doctor reports `ok`.
+
+## Combat renderer audit — 2026-12-31
+
+Reviewed `ui/combat.rs` and its children. The root is already a facade;
+`battle.rs` owns duel panels, `actions.rs` owns player-facing action labels
+and lists, `reactions.rs` owns pending prompts, `updates.rs` owns recent
+combat summaries and health presentation, and `status.rs` owns condition,
+exhaustion, and separation text. The children range from 144 to 454 lines and
+each has one clear rendering responsibility, so no additional split is needed.

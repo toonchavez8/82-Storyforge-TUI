@@ -2102,3 +2102,11 @@ Formatting, locked workspace check, strict Clippy, all-feature tests (2,084
 passed, 11 ignored), strict Academy and W&W validation, and Academy doctor
 pass. All 108 terminal transcripts pass. Guide 23 and the production-file
 audit remain open.
+
+## Guide 23 combat renderer audit — 2026-12-31
+
+Reviewed the combat rendering facade and its children. Battle panels, action
+labels and lists, reaction prompts, recent updates, and status text already
+have focused modules ranging from 144 to 454 lines. No further rendering split
+was justified. The production-file audit remains open for the other workspace
+modules.
